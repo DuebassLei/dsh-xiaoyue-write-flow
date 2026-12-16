@@ -1,0 +1,61 @@
+name: ✨ 功能与体验建议（Feature Request）
+description: 提出新能力设想、交互打磨建议或工作流优化方案
+title: "[Feature]: "
+labels: ["enhancement", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        欢迎提出改进想法！本项目坚持**本地优先、零运行时依赖、克制高质感**的设计原则。
+        如果只是想微调写作口吻、标题套路或生图提示词，通常可以直接在 `~/.dsh/dsh-xiaoyue-write-flow/skills/` 下覆盖本地技能，无需改动核心代码。
+
+  - type: dropdown
+    id: module
+    attributes:
+      label: 涉及的工坊 / 模块
+      options:
+        - 01 备稿与商单
+        - 02 稿面精修与质检
+        - 03 视觉与暗房图库
+        - 04 公众号排版与直推草稿箱
+        - 05 一稿多发与小红书画布
+        - 06 排期日历、数据复盘与个人文风
+        - 整体交互体验 / 视觉细节
+        - CLI 与外部 Agent 集成
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: 你遇到的真实创作痛点
+      description: 请先描述你在实际写稿、排版或分发中卡在哪一步，而不是只写想要什么按钮
+      placeholder: 例如：每次从飞书导入含多张截图的长文时，...
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 你期望的交互或解决方案
+      description: 简述你理想中的使用流程；如有参考截图或草图也可以直接粘贴
+    validations:
+      required: true
+
+  - type: textarea
+    id: workaround
+    attributes:
+      label: 目前的替代做法（可选）
+      description: 你现在是如何绕过或手动处理这个问题的？
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: scope_check
+    attributes:
+      label: 定位确认
+      options:
+        - label: 我已确认该需求无法仅通过本地 `skills/` 提示词覆盖解决
+          required: true
+        - label: 我已搜索过现有 Issues，确认没有重复建议
+          required: true

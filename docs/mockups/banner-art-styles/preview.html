@@ -1,0 +1,799 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>开头横幅艺术典藏 · 审稿预览</title>
+<style>
+  :root {
+    --bg: #F4F2ED;
+    --surface: #FCFBF8;
+    --ink: #181715;
+    --ink-2: #57534E;
+    --ink-3: #8C867D;
+    --border: #E4E0D8;
+    --accent: #C9643E;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Helvetica Neue', sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: rgba(252, 251, 248, 0.92);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+    padding: 14px 28px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px 24px;
+  }
+  .brand {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+  }
+  .brand h1 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+  }
+  .brand span {
+    font-size: 12px;
+    color: var(--ink-3);
+    letter-spacing: 0.5px;
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 18px;
+  }
+  .ctrl-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .ctrl-label {
+    font-size: 12px;
+    color: var(--ink-3);
+    white-space: nowrap;
+  }
+  .swatches {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .swatch {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: 2px solid transparent;
+    cursor: pointer;
+    padding: 0;
+    position: relative;
+    transition: transform 0.16s ease, box-shadow 0.16s ease;
+  }
+  .swatch:hover { transform: scale(1.12); }
+  .swatch.active {
+    box-shadow: 0 0 0 2px #FCFBF8, 0 0 0 3.5px var(--ink);
+  }
+  .seg {
+    display: inline-flex;
+    background: #EAE6DE;
+    border-radius: 8px;
+    padding: 3px;
+    gap: 2px;
+  }
+  .seg button {
+    border: 0;
+    background: transparent;
+    color: var(--ink-2);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 5px 11px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+  }
+  .seg button.active {
+    background: #FFFFFF;
+    color: var(--ink);
+    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+  }
+  .btn {
+    border: 1px solid var(--border);
+    background: #FFFFFF;
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 6px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .btn:hover {
+    border-color: #C7C1B6;
+    background: #FAF8F4;
+  }
+
+  .container {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 32px 24px 80px;
+    display: flex;
+    flex-direction: column;
+    gap: 36px;
+  }
+  .intro {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid var(--border);
+  }
+  .intro p {
+    margin: 0;
+    font-size: 13.5px;
+    color: var(--ink-2);
+    line-height: 1.65;
+  }
+  .palette-pill {
+    font-size: 12px;
+    color: var(--ink-2);
+    background: #FFFFFF;
+    border: 1px solid var(--border);
+    padding: 5px 12px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .palette-pill i {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    display: inline-block;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 2px 12px rgba(24, 23, 21, 0.03);
+  }
+  .card-head {
+    padding: 18px 22px 14px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    border-bottom: 1px solid #EFECE5;
+  }
+  .card-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .card-num {
+    font-family: ui-monospace, Menlo, monospace;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ink-3);
+    letter-spacing: 1px;
+  }
+  .card-title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+  }
+  .card-tag {
+    font-size: 11px;
+    color: var(--ink-2);
+    background: #EFECE5;
+    padding: 2px 8px;
+    border-radius: 999px;
+  }
+  .card-ok {
+    font-size: 11px;
+    color: #157347;
+    background: #E7F5EE;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-weight: 600;
+  }
+  .card-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .card-desc {
+    margin: 0;
+    padding: 10px 22px 0;
+    font-size: 13px;
+    color: var(--ink-2);
+    line-height: 1.6;
+  }
+  .stage {
+    padding: 24px 22px 28px;
+    display: flex;
+    justify-content: center;
+  }
+  .viewport {
+    width: 100%;
+    max-width: 680px;
+    transition: max-width 0.25s cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  body.is-mobile .viewport {
+    max-width: 358px;
+    background: #FFFFFF;
+    padding: 14px 12px;
+    border-radius: 18px;
+    border: 1px solid #E2DED6;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.06);
+  }
+  body.is-mobile .viewport.is-dark-paper {
+    background: #11100F;
+    border-color: #2C2925;
+  }
+  .viewport-label {
+    display: none;
+    font-size: 11px;
+    color: var(--ink-3);
+    text-align: center;
+    margin-top: 10px;
+  }
+  body.is-mobile .viewport-label {
+    display: block;
+  }
+  .svg-mount svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .card-foot {
+    padding: 12px 22px 16px;
+    background: #F7F5F0;
+    border-top: 1px solid #EFECE5;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+  .card-foot strong { color: var(--ink-2); font-weight: 600; }
+
+  @media (max-width: 640px) {
+    .topbar { padding: 12px 16px; }
+    .container { padding: 20px 14px 60px; }
+    .card-head, .stage { padding-inline: 14px; }
+  }
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <h1>开头横幅 · 艺术典藏四款预览</h1>
+      <span>纯内联 SVG + SMIL · 公众号零删减规范</span>
+    </div>
+    <div class="controls">
+      <div class="ctrl-group">
+        <span class="ctrl-label">配色</span>
+        <div class="swatches" id="swatches"></div>
+      </div>
+      <div class="ctrl-group">
+        <span class="ctrl-label">视口</span>
+        <div class="seg" id="viewport-seg">
+          <button type="button" data-vp="desktop" class="active">桌面 680px</button>
+          <button type="button" data-vp="mobile">手机 375px</button>
+        </div>
+      </div>
+      <button type="button" class="btn" id="replay-all">↻ 重播全部动效</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="intro">
+      <p>以下四款横幅均使用 <strong>1246px 标准画布</strong>与 <strong>纯 SVG SMIL 动效</strong>实时渲染（无渐变、无滤镜、无 id/class/style），可直接切换配色和手机视口审稿。</p>
+      <span class="palette-pill" id="palette-pill"><i></i><span></span></span>
+    </div>
+
+    <div id="cards"></div>
+  </main>
+
+<script>
+// 与 dsh-xiaoyue-write-flow 保持一致的配色表
+const THEMES = {
+  orange:  { name: '品牌橙', main: '#C9643E', soft: '#FCF6F2', tint: '#F7E3D5', line: '#DAB196', noirAccent: '#E29876' },
+  blue:    { name: '科技蓝', main: '#2952B6', soft: '#F4F8FD', tint: '#DDE8FB', line: '#A6BBE2', noirAccent: '#8CB4F5' },
+  teal:    { name: '薄荷绿', main: '#0C7D6C', soft: '#F3F9F7', tint: '#D8EDE6', line: '#9BC5B9', noirAccent: '#6ED4B8' },
+  ink:     { name: '墨黑',   main: '#1A1D23', soft: '#F9F7F4', tint: '#EAE7E1', line: '#BFBAB2', noirAccent: '#C8B08A' },
+  navy:    { name: '藏青金', main: '#183053', soft: '#F5F8FB', tint: '#E0E8F3', line: '#CAAD71', noirAccent: '#D4B982' },
+  forest:  { name: '松柏金', main: '#184731', soft: '#F5F8F6', tint: '#E0EAE2', line: '#CAAD71', noirAccent: '#CEB47C' },
+  rose:    { name: '胭脂红', main: '#A6344C', soft: '#FDF5F6', tint: '#FAE0E3', line: '#DEABB2', noirAccent: '#E691A3' },
+  cocoa:   { name: '可可棕', main: '#603F2C', soft: '#F9F7F5', tint: '#EEE5DF', line: '#C8B7A9', noirAccent: '#D4B499' },
+};
+
+const CW = 1246;
+const TT = 3.2;
+const EASE = '0.23 1 0.32 1';
+const SERIF = "'Songti SC','STSong','Source Han Serif SC','Noto Serif SC',Georgia,serif";
+const SANS = "'PingFang SC','Helvetica Neue',sans-serif";
+const MONO = "Menlo,Consolas,'SF Mono',monospace";
+
+const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const R = v => Number(v.toFixed(1));
+const kt = ts => ts.map(t => Math.max(0, Math.min(1, +(t / TT).toFixed(4)))).join(';');
+
+function Fz(attr, vals, ts, spline = null, typ = null) {
+  let ex = '';
+  if (spline) {
+    const sp = Array.isArray(spline) ? spline : Array(ts.length - 1).fill(spline);
+    ex = ` calcMode="spline" keySplines="${sp.join(';')}"`;
+  }
+  if (typ) return `<animateTransform attributeName="transform" type="${typ}" values="${vals.join(';')}" keyTimes="${kt(ts)}"${ex} dur="${TT}s" fill="freeze"/>`;
+  return `<animate attributeName="${attr}" values="${vals.join(';')}" keyTimes="${kt(ts)}"${ex} dur="${TT}s" fill="freeze"/>`;
+}
+const fIn = (t, d = 0.35) => Fz('opacity', [0, 0, 1, 1], [0, t, t + d, TT]);
+const fRise = (t, inner, dy = 18, d = 0.45) =>
+  `<g opacity="0">${fIn(t, d)}<g>${Fz(null, [`0 ${dy}`, `0 ${dy}`, '0 0', '0 0'], [0, t, t + d, TT], ['0 0 1 1', EASE, '0 0 1 1'], 'translate')}${inner}</g></g>`;
+const fStroke = (len, t, d = 0.6) => Fz('stroke-dashoffset', [len, len, 0, 0], [0, t, t + d, TT], ['0 0 1 1', EASE, '0 0 1 1']);
+
+function avatarBadge(cx, cy, r, bg, textCol = '#FFFFFF', ch = '林', ringCol = null) {
+  const fs = Math.round(r * 0.92);
+  const ring = ringCol ? `<circle cx="${cx}" cy="${cy}" r="${r + 5}" fill="none" stroke="${ringCol}" stroke-width="1.4"/>` : '';
+  return `${ring}<circle cx="${cx}" cy="${cy}" r="${r}" fill="${bg}"/><text x="${cx}" y="${Math.round(cy + fs * 0.34)}" font-size="${fs}" font-weight="800" fill="${textCol}" text-anchor="middle" font-family="${SANS}">${esc(ch)}</text>`;
+}
+
+// =========================================================================
+// 1. 策展画框（gallery）
+// =========================================================================
+function buildGallery(T, motif = 'arch') {
+  const H = 480;
+  const M = T.main, LT = T.tint, LN = T.line, BG = T.soft;
+  const INK = '#161513', MUT = '#68645D', RULE = '#DCD8CE';
+  const cross = (x, y) =>
+    `<g opacity="0">${fIn(0.08, 0.25)}<line x1="${x - 7}" y1="${y}" x2="${x + 7}" y2="${y}" stroke="#B3ADA2" stroke-width="1.2"/><line x1="${x}" y1="${y - 7}" x2="${x}" y2="${y + 7}" stroke="#B3ADA2" stroke-width="1.2"/></g>`;
+
+  // 六种图文共生展品版式（内衬画框 x:784..1170, y:72..360, 中心 977, 216）
+  const cx = 977, cy = 216;
+  let art = '';
+  let plateLeft = 'PLATE I';
+  let plateRight = 'AGENT · 94%';
+  if (motif === 'arch') {
+    // 碑铭拱门：建筑拱券 + 拱心主题大字 + 底标
+    plateLeft = 'PLATE I · ARCH';
+    plateRight = '实测提效 94%';
+    art =
+      `<path d="M865 332V198A112 112 0 0 1 1089 198V332Z" fill="${LT}"/>` +
+      `<path d="M881 332V200A96 96 0 0 1 1073 200V332" fill="none" stroke="${M}" stroke-width="2" stroke-dasharray="620" stroke-dashoffset="620">${fStroke(620, 0.5, 0.85)}</path>` +
+      `<line x1="834" y1="332" x2="1120" y2="332" stroke="${INK}" stroke-width="1.6"/>` +
+      `<line x1="868" y1="342" x2="1086" y2="342" stroke="${LN}" stroke-width="1.2"/>` +
+      `<g opacity="0">${fIn(0.75, 0.4)}<circle cx="${cx}" cy="144" r="13" fill="${M}"/>` +
+      `<circle cx="${cx}" cy="144" r="13" fill="none" stroke="${M}" stroke-width="1.4" opacity="0">` +
+      `<animate attributeName="r" values="13;28;28" keyTimes="0;0.6;1" dur="5.2s" begin="${TT}s" repeatCount="indefinite"/>` +
+      `<animate attributeName="opacity" values="0.55;0;0" keyTimes="0;0.6;1" dur="5.2s" begin="${TT}s" repeatCount="indefinite"/></circle></g>` +
+      fRise(0.85,
+        `<text x="${cx}" y="230" font-size="38" font-weight="700" letter-spacing="4" fill="${INK}" text-anchor="middle" font-family="${SERIF}">一语成片</text>` +
+        `<line x1="947" y1="250" x2="1007" y2="250" stroke="${M}" stroke-width="1.8"/>` +
+        `<text x="${cx}" y="290" font-size="22" letter-spacing="2" fill="${MUT}" text-anchor="middle" font-family="${SERIF}">粗剪至交付收口</text>`, 10, 0.42);
+  } else if (motif === 'orbit') {
+    // 星轨星图：核心概念核 + 3个文章模块卫星标签 + 巡航光点
+    plateLeft = 'PLATE II · ORBIT';
+    plateRight = '3 大核心链路';
+    art =
+      `<g opacity="0">${fIn(0.42, 0.45)}` +
+      `<circle cx="${cx}" cy="${cy}" r="110" fill="none" stroke="${RULE}" stroke-width="1.2"/>` +
+      `<ellipse cx="${cx}" cy="${cy}" rx="146" ry="54" fill="none" stroke="${LN}" stroke-width="1.4" transform="rotate(-22 ${cx} ${cy})"/>` +
+      `<ellipse cx="${cx}" cy="${cy}" rx="146" ry="54" fill="none" stroke="${M}" stroke-width="1.4" stroke-dasharray="6 8" transform="rotate(22 ${cx} ${cy})"/>` +
+      `<g><animateTransform attributeName="transform" type="rotate" from="0 ${cx} ${cy}" to="360 ${cx} ${cy}" dur="15s" repeatCount="indefinite"/>` +
+      `<circle cx="${cx + 110}" cy="${cy}" r="5.5" fill="${M}"/></g>` +
+      `<circle cx="${cx}" cy="${cy}" r="50" fill="${LT}"/>` +
+      `<circle cx="${cx}" cy="${cy}" r="42" fill="#FCFCFA" stroke="${M}" stroke-width="1.8"/>` +
+      `<text x="${cx}" y="${cy + 8}" font-size="22" font-weight="700" letter-spacing="2" fill="${M}" text-anchor="middle" font-family="${MONO}">AGENT</text></g>` +
+      fRise(0.72, `<rect x="806" y="96" width="94" height="38" rx="19" fill="#FCFCFA" stroke="${LN}" stroke-width="1.5"/><text x="853" y="123" font-size="21" font-weight="600" fill="${INK}" text-anchor="middle" font-family="${SERIF}">粗剪</text>`, 8, 0.35) +
+      fRise(0.86, `<rect x="1054" y="112" width="94" height="38" rx="19" fill="#FCFCFA" stroke="${M}" stroke-width="1.5"/><text x="1101" y="139" font-size="21" font-weight="600" fill="${M}" text-anchor="middle" font-family="${SERIF}">节奏</text>`, 8, 0.35) +
+      fRise(1.0, `<rect x="834" y="296" width="94" height="38" rx="19" fill="${M}"/><text x="881" y="323" font-size="21" font-weight="700" fill="#FFFFFF" text-anchor="middle" font-family="${SERIF}">成片</text>`, 8, 0.35);
+  } else if (motif === 'steps') {
+    // 拾级阶梯：三级建筑阶梯 + 文章流程短句 + 圆月
+    plateLeft = 'PLATE III · STEPS';
+    plateRight = '三步闭环';
+    const rows = [
+      [812, 272, 330, 52, LT, INK, '01  输入大白话需求', false],
+      [856, 206, 286, 52, LT, INK, '02  自动拆镜与粗剪', true],
+      [904, 140, 238, 52, M, '#FFFFFF', '03  成片直接交付', false],
+    ];
+    art = rows.map(([x, y, w, h, fill, tc, label, bordered], i) =>
+      fRise(0.45 + i * 0.16,
+        `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}"${bordered ? ` stroke="${LN}" stroke-width="1.5"` : ''}/>` +
+        `<text x="${x + 20}" y="${y + 34}" font-size="22" font-weight="${i === 2 ? '700' : '600'}" letter-spacing="1" fill="${tc}" font-family="${SERIF}">${label}</text>`, 14, 0.38)
+    ).join('') +
+    `<g opacity="0">${fIn(1.05, 0.35)}<circle cx="850" cy="156" r="20" fill="${M}">` +
+    `<animate attributeName="r" values="20;23;20" dur="4.5s" begin="${TT}s" repeatCount="indefinite"/></circle>` +
+    `<line x1="812" y1="334" x2="1142" y2="334" stroke="${INK}" stroke-width="1.6"/></g>`;
+  } else if (motif === 'prism') {
+    // 对立双联：新旧范式对称展板 + 中缝棱镜菱形
+    plateLeft = 'PLATE IV · CONTRAST';
+    plateRight = '范式切换';
+    art =
+      fRise(0.48,
+        `<rect x="806" y="104" width="162" height="224" fill="#FCFCFA" stroke="${RULE}" stroke-width="1.5"/>` +
+        `<text x="887" y="142" font-size="17" font-weight="700" letter-spacing="2.5" fill="${MUT}" text-anchor="middle" font-family="${MONO}">BEFORE</text>` +
+        `<line x1="855" y1="158" x2="919" y2="158" stroke="${RULE}" stroke-width="1.2"/>` +
+        `<text x="887" y="214" font-size="27" font-weight="600" fill="${MUT}" text-anchor="middle" font-family="${SERIF}">手写指令</text>` +
+        `<text x="887" y="278" font-size="26" font-weight="600" fill="${MUT}" text-anchor="middle" font-family="${SERIF}">3 小时</text>` +
+        `<line x1="846" y1="270" x2="928" y2="270" stroke="${MUT}" stroke-width="1.5"/>`, 12, 0.4) +
+      fRise(0.66,
+        `<rect x="986" y="104" width="162" height="224" fill="${M}"/>` +
+        `<text x="1067" y="142" font-size="17" font-weight="700" letter-spacing="2.5" fill="#FFFFFF" fill-opacity="0.8" text-anchor="middle" font-family="${MONO}">AFTER</text>` +
+        `<line x1="1035" y1="158" x2="1099" y2="158" stroke="#FFFFFF" stroke-opacity="0.4" stroke-width="1.2"/>` +
+        `<text x="1067" y="214" font-size="27" font-weight="700" fill="#FFFFFF" text-anchor="middle" font-family="${SERIF}">自然语言</text>` +
+        `<text x="1067" y="278" font-size="28" font-weight="700" fill="#FFFFFF" text-anchor="middle" font-family="${SERIF}">8 分钟</text>`, 12, 0.4) +
+      `<g opacity="0">${fIn(0.95, 0.35)}` +
+      `<polygon points="977,196 995,216 977,236 959,216" fill="#FCFCFA" stroke="${M}" stroke-width="2"/>` +
+      `<circle cx="977" cy="216" r="4.5" fill="${M}"><animate attributeName="opacity" values="1;0.35;1" dur="4.2s" begin="${TT}s" repeatCount="indefinite"/></circle></g>`;
+  } else if (motif === 'quote') {
+    // 馆藏金句：纯版画级文字展品（适合观点/随笔/书评）
+    plateLeft = 'PLATE V · EXCERPT';
+    plateRight = '核心观点';
+    art =
+      `<g opacity="0">${fIn(0.45, 0.45)}` +
+      `<rect x="806" y="96" width="342" height="240" fill="#FCFCFA" stroke="${RULE}" stroke-width="1.2"/>` +
+      `<text x="824" y="188" font-size="118" font-weight="700" fill="${LT}" font-family="Georgia,serif">“</text></g>` +
+      fRise(0.65,
+        `<text x="${cx}" y="196" font-size="30" font-weight="700" letter-spacing="2" fill="${INK}" text-anchor="middle" font-family="${SERIF}">好工具不教人学指令</text>` +
+        `<text x="${cx}" y="246" font-size="30" font-weight="700" letter-spacing="2" fill="${M}" text-anchor="middle" font-family="${SERIF}">而是直接听懂意图</text>` +
+        `<line x1="945" y1="278" x2="1009" y2="278" stroke="${LN}" stroke-width="1.5"/>` +
+        `<text x="${cx}" y="312" font-size="19" letter-spacing="2" fill="${MUT}" text-anchor="middle" font-family="${SERIF}">— 策展摘录 · CHATCUT</text>`, 10, 0.42);
+  } else {
+    // 精密刻度：腕表/天文仪细线刻度环 + 核心数据
+    plateLeft = 'PLATE VI · METRIC';
+    plateRight = '24 组实测';
+    const rArc = 104, circ = Math.round(2 * Math.PI * rArc);
+    art =
+      `<g opacity="0">${fIn(0.45, 0.45)}` +
+      `<circle cx="${cx}" cy="204" r="114" fill="none" stroke="${LN}" stroke-width="5" stroke-dasharray="2 12.9"/>` +
+      `<circle cx="${cx}" cy="204" r="94" fill="#FCFCFA" stroke="${RULE}" stroke-width="1.2"/></g>` +
+      `<circle cx="${cx}" cy="204" r="${rArc}" fill="none" stroke="${M}" stroke-width="2.6" stroke-dasharray="${circ}" stroke-dashoffset="${circ}" transform="rotate(-90 ${cx} 204)">${Fz('stroke-dashoffset', [circ, circ, Math.round(circ * 0.24), Math.round(circ * 0.24)], [0, 0.55, 1.35, TT], ['0 0 1 1', EASE, '0 0 1 1'])}</circle>` +
+      fRise(0.8,
+        `<text x="${cx}" y="208" font-size="58" font-weight="700" letter-spacing="-1" fill="${INK}" text-anchor="middle" font-family="Georgia,serif">3.2×</text>` +
+        `<text x="${cx}" y="248" font-size="22" font-weight="600" letter-spacing="3" fill="${M}" text-anchor="middle" font-family="${SERIF}">交付提效</text>` +
+        `<text x="${cx}" y="344" font-size="19" letter-spacing="1.5" fill="${MUT}" text-anchor="middle" font-family="${SERIF}">24 组素材实测均值</text>`, 10, 0.42);
+  }
+
+  const perim = 2 * (1206 + 440);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${CW} ${H}" width="100%" style="display:block;width:100%;height:auto;max-width:${CW}px;margin:0 auto;background:transparent;font-family:${SANS}">` +
+    `<rect x="2" y="2" width="1242" height="476" fill="#FCFCFA" stroke="${RULE}" stroke-width="2"/>` +
+    `<rect x="20" y="20" width="1206" height="440" fill="none" stroke="${LT}" stroke-width="1.5" stroke-dasharray="${perim}" stroke-dashoffset="${perim}">${fStroke(perim, 0.1, 0.75)}</rect>` +
+    cross(36, 36) + cross(1210, 36) + cross(36, 444) + cross(1210, 444) +
+    // Left curatorial column
+    `<g opacity="0">${fIn(0.25, 0.35)}<polygon points="82,78 90,86 82,94 74,86" fill="${M}"/>` +
+    `<text x="106" y="94" font-size="22" font-weight="600" letter-spacing="4" fill="${M}" font-family="${SERIF}">EXHIBITION · CHATCUT 2.0</text></g>` +
+    `<line x1="510" y1="86" x2="510" y2="86" stroke="${RULE}" stroke-width="1.5">${Fz('x2', [510, 510, 718, 718], [0, 0.35, 0.85, TT], ['0 0 1 1', EASE, '0 0 1 1'])}</line>` +
+    fRise(0.35, `<text x="74" y="196" font-size="70" font-weight="700" letter-spacing="3" fill="${INK}" font-family="${SERIF}">剪辑提示词写不好</text>`, 18, 0.45) +
+    fRise(0.55, `<text x="74" y="288" font-size="70" font-weight="700" letter-spacing="3" fill="${M}" font-family="${SERIF}">交给视频 Agent</text>`, 18, 0.45) +
+    fRise(0.75, `<text x="74" y="346" font-size="25" letter-spacing="1.2" fill="${MUT}" font-family="${SERIF}">一句大白话，从粗剪到成片自动收口</text>`, 10, 0.4) +
+    `<line x1="74" y1="376" x2="74" y2="376" stroke="#E7E2D8" stroke-width="1.2">${Fz('x2', [74, 74, 718, 718], [0, 0.8, 1.25, TT], ['0 0 1 1', EASE, '0 0 1 1'])}</line>` +
+    fRise(0.9, avatarBadge(100, 412, 22, M, '#FFFFFF', '林', LN) +
+      `<text x="140" y="421" font-size="25" font-weight="700" fill="${INK}" font-family="${SERIF}">小钥</text>` +
+      `<text x="718" y="420" font-size="19" letter-spacing="3" fill="${MUT}" text-anchor="end" font-family="${SERIF}">NO. 01</text>`, 8, 0.35) +
+    // Right exhibition frame
+    `<g opacity="0">${fIn(0.35, 0.4)}<rect x="768" y="56" width="418" height="368" fill="#FFFFFF" stroke="${RULE}" stroke-width="1.5"/>` +
+    `<rect x="784" y="72" width="386" height="288" fill="${BG}"/></g>` +
+    art +
+    `<g opacity="0">${fIn(1.0, 0.35)}` +
+    `<text x="786" y="400" font-size="19" letter-spacing="2.5" fill="${MUT}" font-family="${SERIF}">${plateLeft}</text>` +
+    `<text x="1168" y="401" font-size="23" font-weight="700" letter-spacing="1.5" fill="${M}" text-anchor="end" font-family="${SERIF}">${plateRight}</text></g>` +
+  `</svg>`;
+}
+
+// =========================================================================
+// 2. 瑞士网格（swiss）
+// =========================================================================
+function buildSwiss(T) {
+  const H = 460;
+  const M = T.main, LT = T.tint;
+  const K = '#111111', MUT = '#52525B';
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${CW} ${H}" width="100%" style="display:block;width:100%;height:auto;max-width:${CW}px;margin:0 auto;background:transparent;font-family:${SANS}">` +
+    `<rect x="2" y="2" width="1242" height="456" fill="#FFFFFF" stroke="${K}" stroke-width="3"/>` +
+    `<rect x="2" y="2" width="0" height="12" fill="${M}">${Fz('width', [0, 0, 1242, 1242], [0, 0.08, 0.55, TT], ['0 0 1 1', EASE, '0 0 1 1'])}</rect>` +
+    // Structural grid lines
+    `<line x1="820" y1="14" x2="820" y2="14" stroke="${K}" stroke-width="2">${Fz('y2', [14, 14, 352, 352], [0, 0.2, 0.65, TT], ['0 0 1 1', EASE, '0 0 1 1'])}</line>` +
+    `<line x1="2" y1="352" x2="2" y2="352" stroke="${K}" stroke-width="2">${Fz('x2', [2, 2, 1244, 1244], [0, 0.25, 0.72, TT], ['0 0 1 1', EASE, '0 0 1 1'])}</line>` +
+    `<line x1="820" y1="104" x2="820" y2="104" stroke="${K}" stroke-width="2">${Fz('x2', [820, 820, 1244, 1244], [0, 0.35, 0.7, TT], ['0 0 1 1', EASE, '0 0 1 1'])}</line>` +
+    // Top-left hero title cell
+    fRise(0.28, `<rect x="48" y="48" width="212" height="40" fill="${K}"/><text x="154" y="76" font-size="21" font-weight="800" letter-spacing="2.5" fill="#FFFFFF" text-anchor="middle" font-family="${MONO}">ISSUE // 01</text>`, 10, 0.35) +
+    fRise(0.42, `<text x="46" y="196" font-size="82" font-weight="900" letter-spacing="-2" fill="${K}">剪辑提示词写不好</text>`, 20, 0.45) +
+    fRise(0.60, `<text x="46" y="298" font-size="82" font-weight="900" letter-spacing="-2" fill="${M}">交给视频 Agent</text>`, 20, 0.45) +
+    // Top-right meta + monumental index
+    `<g opacity="0">${fIn(0.45, 0.35)}<text x="852" y="68" font-size="22" font-weight="700" letter-spacing="2" fill="${MUT}" font-family="${MONO}">CHATCUT // TEST</text>` +
+    `<rect x="1186" y="48" width="18" height="18" fill="${M}"><animate attributeName="opacity" values="1;0.18;1" dur="2.2s" begin="${TT}s" repeatCount="indefinite"/></rect></g>` +
+    `<rect x="822" y="246" width="0" height="104" fill="${LT}">${Fz('width', [0, 0, 190, 190], [0, 0.65, 1.05, TT], ['0 0 1 1', EASE, '0 0 1 1'])}</rect>` +
+    fRise(0.7, `<text x="1032" y="286" font-size="148" font-weight="900" letter-spacing="-6" fill="${K}" text-anchor="middle" font-family="Helvetica,Arial,sans-serif">2.0</text>` +
+      `<text x="852" y="330" font-size="20" font-weight="800" letter-spacing="2" fill="${M}" font-family="${MONO}">VERSION · AGENT</text>`, 16, 0.45) +
+    // Bottom bar: author + tags + Bauhaus arrow
+    fRise(0.9, `<rect x="48" y="378" width="52" height="52" fill="${M}"/><text x="74" y="414" font-size="28" font-weight="900" fill="#FFFFFF" text-anchor="middle">林</text>` +
+      `<text x="118" y="414" font-size="27" font-weight="900" fill="${K}">小钥</text>`, 10, 0.35) +
+    fRise(1.02,
+      `<rect x="466" y="382" width="152" height="44" fill="#FFFFFF" stroke="${K}" stroke-width="2"/><text x="542" y="412" font-size="22" font-weight="800" fill="${K}" text-anchor="middle">AI 广告</text>` +
+      `<rect x="634" y="382" width="166" height="44" fill="${M}"/><text x="717" y="412" font-size="22" font-weight="800" fill="#FFFFFF" text-anchor="middle">口播剪辑</text>` +
+      `<rect x="816" y="382" width="166" height="44" fill="#FFFFFF" stroke="${K}" stroke-width="2"/><text x="899" y="412" font-size="22" font-weight="800" fill="${K}" text-anchor="middle">复刻爆款</text>`, 10, 0.35) +
+    `<g opacity="0">${fIn(1.15, 0.3)}<path d="M1126 404H1196M1174 382L1196 404L1174 426" fill="none" stroke="${K}" stroke-width="4" stroke-linecap="square"/></g>` +
+  `</svg>`;
+}
+
+// =========================================================================
+// 3. 宋版书笺（scroll）
+// =========================================================================
+function buildScroll(T) {
+  const H = 480;
+  const M = T.main, LN = T.line;
+  const PAPER = '#FAF7F0', INK = '#1F1B18', MUT = '#5C5449', RULE = '#DDD4C2', SEAL = '#B33A2E';
+  const perimOut = 2 * (1222 + 456);
+  const vertChars = Array.from('化繁为简，一语成片');
+  const vertText = vertChars.map((ch, i) =>
+    `<text x="1104" y="${102 + i * 38}" font-size="32" font-weight="600" fill="${INK}" text-anchor="middle" font-family="${SERIF}">${esc(ch)}</text>`
+  ).join('');
+  const subVert = Array.from('丙午实测手记').map((ch, i) =>
+    `<text x="986" y="${102 + i * 32}" font-size="23" font-weight="400" fill="${MUT}" text-anchor="middle" font-family="${SERIF}">${esc(ch)}</text>`
+  ).join('');
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${CW} ${H}" width="100%" style="display:block;width:100%;height:auto;max-width:${CW}px;margin:0 auto;background:transparent;font-family:${SERIF}">` +
+    `<rect x="0" y="0" width="${CW}" height="${H}" fill="${PAPER}"/>` +
+    // 宋版四周双边
+    `<rect x="14" y="14" width="1218" height="452" fill="none" stroke="${M}" stroke-width="3" stroke-dasharray="${perimOut}" stroke-dashoffset="${perimOut}">${fStroke(perimOut, 0.08, 0.85)}</rect>` +
+    `<rect x="26" y="26" width="1194" height="428" fill="none" stroke="${LN}" stroke-width="1.2" opacity="0">${fIn(0.25, 0.45)}</rect>` +
+    // 版心竖界线与鱼尾
+    `<line x1="872" y1="54" x2="872" y2="54" stroke="${RULE}" stroke-width="1.5">${Fz('y2', [54, 54, 426, 426], [0, 0.3, 0.8, TT], ['0 0 1 1', EASE, '0 0 1 1'])}</line>` +
+    `<g opacity="0">${fIn(0.55, 0.35)}<polygon points="866,192 872,216 878,192 872,199" fill="${M}"/><polygon points="866,288 872,264 878,288 872,281" fill="${M}"/><circle cx="872" cy="240" r="3" fill="${M}"/></g>` +
+    // 左主区：卷次牌记 + 宋体双行大题 + 鱼尾横线 + 题记与署名
+    fRise(0.3, `<rect x="74" y="64" width="218" height="48" fill="${PAPER}" stroke="${M}" stroke-width="2"/><rect x="80" y="70" width="206" height="36" fill="#FFFFFF" stroke="${LN}" stroke-width="1"/>` +
+      `<text x="183" y="96" font-size="23" font-weight="700" letter-spacing="4" fill="${M}" text-anchor="middle" font-family="${SERIF}">卷壹 · 实测</text>`, 10, 0.4) +
+    fRise(0.45, `<text x="74" y="202" font-size="74" font-weight="700" letter-spacing="4" fill="${INK}" font-family="${SERIF}">剪辑提示词写不好</text>`, 16, 0.48) +
+    fRise(0.65, `<text x="74" y="294" font-size="74" font-weight="700" letter-spacing="4" fill="${M}" font-family="${SERIF}">交给视频 Agent</text>`, 16, 0.48) +
+    // 横向细线与小鱼尾
+    `<line x1="74" y1="336" x2="74" y2="336" stroke="${RULE}" stroke-width="1.2">${Fz('x2', [74, 74, 796, 796], [0, 0.75, 1.2, TT], ['0 0 1 1', EASE, '0 0 1 1'])}</line>` +
+    `<g opacity="0">${fIn(0.95, 0.3)}<polygon points="74,331 94,336 74,341 79,336" fill="${M}"/></g>` +
+    fRise(0.88, `<text x="74" y="378" font-size="25" letter-spacing="1.5" fill="${MUT}" font-family="${SERIF}">一句大白话，从粗剪到成片自动收口</text>`, 8, 0.35) +
+    fRise(1.0, avatarBadge(96, 418, 19, M, '#FAF7F0', '林', LN) +
+      `<text x="130" y="426" font-size="24" font-weight="700" letter-spacing="1.5" fill="${INK}" font-family="${SERIF}">小钥</text>`, 8, 0.35) +
+    // 右留白区：乌丝栏竖排题眼 + 落款 + 朱砂方印
+    `<g opacity="0">${fIn(0.65, 0.45)}` +
+      `<line x1="1066" y1="64" x2="1066" y2="416" stroke="${RULE}" stroke-width="1"/>` +
+      `<line x1="1142" y1="64" x2="1142" y2="416" stroke="${RULE}" stroke-width="1"/>` +
+      `${vertText}${subVert}</g>` +
+    // 朱砂阴文方印（落印动效）
+    `<g opacity="0">${fIn(1.35, 0.12)}<g transform="translate(986 352)"><g>` +
+      `${Fz(null, ['1.42', '1.42', '0.95', '1', '1'], [0, 1.35, 1.56, 1.68, TT], ['0 0 1 1', '0.5 0 0.9 1', '0.3 0 0.6 1', '0 0 1 1'], 'scale')}` +
+      `<g transform="translate(-986 -352)">` +
+      `<rect x="952" y="318" width="68" height="68" rx="4" fill="${SEAL}"/>` +
+      `<rect x="957" y="323" width="58" height="58" rx="2" fill="none" stroke="${PAPER}" stroke-width="1.2" opacity="0.7"/>` +
+      `<text x="986" y="348" font-size="24" font-weight="700" fill="${PAPER}" text-anchor="middle" font-family="${SERIF}">实</text>` +
+      `<text x="986" y="374" font-size="24" font-weight="700" fill="${PAPER}" text-anchor="middle" font-family="${SERIF}">测</text>` +
+      `</g></g></g></g>` +
+  `</svg>`;
+}
+
+// =========================================================================
+// 4. 黑金画报（noir）
+// =========================================================================
+function buildNoir(T) {
+  const H = 480;
+  const GOLD = T.noirAccent || '#C8B08A';
+  const BG = '#11100F', PANEL = '#191715', BORDER = '#2E2A25', INK = '#F5F2EC', MUT = '#A0998E';
+  const cx = 978, cy = 240;
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${CW} ${H}" width="100%" style="display:block;width:100%;height:auto;max-width:${CW}px;margin:0 auto;background:transparent;font-family:${SANS}">` +
+    `<rect x="2" y="2" width="1242" height="476" rx="6" fill="${BG}" stroke="${BORDER}" stroke-width="2"/>` +
+    // 左侧垂直香槟金光柱
+    `<rect x="2" y="2" width="6" height="0" rx="2" fill="${GOLD}">${Fz('height', [0, 0, 476, 476], [0, 0.08, 0.65, TT], ['0 0 1 1', EASE, '0 0 1 1'])}</rect>` +
+    // 右侧光学光圈景深（纯矢量低透明多层叠加，无渐变）
+    `<g opacity="0">${fIn(0.3, 0.55)}` +
+      `<line x1="${cx}" y1="24" x2="${cx}" y2="456" stroke="${GOLD}" stroke-width="1" stroke-opacity="0.12"/>` +
+      `<line x1="744" y1="${cy}" x2="1212" y2="${cy}" stroke="${GOLD}" stroke-width="1" stroke-opacity="0.12"/>` +
+      `<circle cx="${cx}" cy="${cy}" r="212" fill="none" stroke="${GOLD}" stroke-width="1" stroke-opacity="0.11"/>` +
+      `<circle cx="${cx}" cy="${cy}" r="172" fill="none" stroke="${GOLD}" stroke-width="1.2" stroke-opacity="0.24" stroke-dasharray="4 10"/>` +
+      `<circle cx="${cx}" cy="${cy}" r="134" fill="none" stroke="${GOLD}" stroke-width="1.2" stroke-opacity="0.34"/>` +
+      `<circle cx="${cx}" cy="${cy}" r="112" fill="${PANEL}" stroke="${GOLD}" stroke-width="1.6" stroke-opacity="0.62"/>` +
+      // 慢速巡航轨道光点
+      `<g><animateTransform attributeName="transform" type="rotate" from="0 ${cx} ${cy}" to="360 ${cx} ${cy}" dur="14s" repeatCount="indefinite"/>` +
+      `<circle cx="${cx + 172}" cy="${cy}" r="4.5" fill="${GOLD}"/>` +
+      `<circle cx="${cx + 172}" cy="${cy}" r="10" fill="${GOLD}" fill-opacity="0.22"/></g>` +
+      // 十字星芒
+      `<path d="M1076 116Q1078 130 1092 132Q1078 134 1076 148Q1074 134 1060 132Q1074 130 1076 116Z" fill="${GOLD}">` +
+      `<animate attributeName="opacity" values="0.9;0.35;0.9" dur="4s" repeatCount="indefinite"/></path>` +
+    `</g>` +
+    // 光圈中心焦点击穿
+    fRise(0.75,
+      `<text x="${cx}" y="252" font-size="78" font-weight="800" letter-spacing="-2" fill="${INK}" text-anchor="middle" font-family="Georgia,Helvetica,sans-serif">94%</text>` +
+      `<rect x="${cx - 22}" y="272" width="44" height="2" fill="${GOLD}"/>` +
+      `<text x="${cx}" y="306" font-size="22" font-weight="600" letter-spacing="2.5" fill="${GOLD}" text-anchor="middle" font-family="${SERIF}">剪辑耗时直降</text>`, 12, 0.45) +
+    // 左侧排版
+    `<g opacity="0">${fIn(0.22, 0.35)}<rect x="74" y="79" width="28" height="2.2" fill="${GOLD}"/>` +
+    `<text x="116" y="88" font-size="22" font-weight="700" letter-spacing="3.5" fill="${GOLD}" font-family="${MONO}">MONOGRAPH · CHATCUT 2.0</text></g>` +
+    fRise(0.38, `<text x="74" y="196" font-size="72" font-weight="700" letter-spacing="2.5" fill="${INK}" font-family="${SERIF}">剪辑提示词写不好</text>`, 18, 0.45) +
+    fRise(0.56, `<text x="74" y="290" font-size="72" font-weight="700" letter-spacing="2.5" fill="${GOLD}" font-family="${SERIF}">交给视频 Agent</text>`, 18, 0.45) +
+    `<rect x="74" y="324" width="0" height="2.5" fill="${GOLD}">${Fz('width', [0, 0, 64, 64], [0, 0.72, 1.1, TT], ['0 0 1 1', EASE, '0 0 1 1'])}</rect>` +
+    fRise(0.82, `<text x="74" y="366" font-size="24" letter-spacing="1" fill="${MUT}" font-family="${SERIF}">一句大白话，从粗剪到成片自动收口</text>`, 10, 0.38) +
+    fRise(0.95, avatarBadge(96, 420, 20, '#26221E', GOLD, '林', GOLD) +
+      `<text x="134" y="429" font-size="25" font-weight="700" letter-spacing="1" fill="${INK}" font-family="${SERIF}">小钥</text>`, 8, 0.35) +
+  `</svg>`;
+}
+
+// 公众号安全校验（与 banner.js checkSpec 一致）
+function isWechatSafe(svg) {
+  return !(/\s(id|class)="/.test(svg) || svg.includes('<style') || svg.includes('<script') || svg.includes('Gradient') || svg.includes('<use'));
+}
+
+const ITEMS = [
+  {
+    id: 'gallery',
+    num: '01',
+    name: '策展画框',
+    en: 'GALLERY',
+    tag: '画廊 / 杂志 / 极简 / 雅致',
+    desc: '宣白双层装裱框 + 四角十字准星 + 右侧 6 种图文共生展品版式（随文章语义自动择型并填入核心词、流程、对比、金句或数据）。',
+    hasMotifs: true,
+    render: (T, st) => buildGallery(T, st.motif),
+  },
+  {
+    id: 'swiss',
+    num: '02',
+    name: '瑞士网格',
+    en: 'SWISS',
+    tag: '瑞士 / 极客 / 极简 / 醒目',
+    desc: '彻底零圆角、2.5px 纯黑构成网格与 148px 巨号裁切数字。极强视觉秩序与信息密度，适合新版本实测与硬核评测。',
+    render: T => buildSwiss(T),
+  },
+  {
+    id: 'scroll',
+    num: '03',
+    name: '宋版书笺',
+    en: 'SCROLL',
+    tag: '宋韵 / 雅致 / 报刊 / 杂志',
+    desc: '宣纸四周双边、卷次牌记、版心鱼尾、乌丝栏竖排题眼与朱砂落印动效。东方古典书卷气，手机端字号饱满清晰。',
+    render: T => buildScroll(T),
+  },
+  {
+    id: 'noir',
+    num: '04',
+    name: '黑金画报',
+    en: 'NOIR',
+    tag: '黑金 / 暗夜 / 极客 / 质感',
+    desc: '暖黑曜石基底、多层低透明同心细线光圈景深、慢速轨道光点与高对比核心数据击穿。补齐深色电影感开场。',
+    darkPaper: true,
+    render: T => buildNoir(T),
+  },
+];
+
+const state = { theme: 'orange', viewport: 'desktop', motif: 'arch' };
+
+const swatchesEl = document.getElementById('swatches');
+const cardsEl = document.getElementById('cards');
+const pillEl = document.getElementById('palette-pill');
+
+function renderSwatches() {
+  swatchesEl.innerHTML = Object.entries(THEMES).map(([k, t]) =>
+    `<button type="button" class="swatch${k === state.theme ? ' active' : ''}" data-theme="${k}" title="${t.name}" style="background:${t.main}"></button>`
+  ).join('');
+  const T = THEMES[state.theme];
+  pillEl.querySelector('i').style.background = T.main;
+  pillEl.querySelector('span').textContent = `当前配色：${T.name} (${T.main})`;
+}
+
+function mountCard(item) {
+  const T = THEMES[state.theme];
+  const svg = item.render(T, state);
+  const safe = isWechatSafe(svg);
+  const mount = document.getElementById(`mount-${item.id}`);
+  if (mount) mount.innerHTML = svg;
+  const badge = document.getElementById(`safe-${item.id}`);
+  if (badge) {
+    badge.textContent = safe ? '✓ 公众号 SVG 校验通过' : '⚠ 发现不兼容写法';
+  }
+}
+
+function renderAllCards() {
+  cardsEl.innerHTML = ITEMS.map(item => `
+    <section class="card">
+      <div class="card-head">
+        <div class="card-title-wrap">
+          <span class="card-num">${item.num} · ${item.en}</span>
+          <h2 class="card-title">${item.name}</h2>
+          <span class="card-tag">搭档：${item.tag}</span>
+          <span class="card-ok" id="safe-${item.id}">✓ 公众号 SVG 校验通过</span>
+        </div>
+        <div class="card-actions">
+          ${item.hasMotifs ? `
+            <div class="seg" id="motif-seg">
+              <button type="button" data-motif="arch" class="${state.motif === 'arch' ? 'active' : ''}">碑铭拱门</button>
+              <button type="button" data-motif="orbit" class="${state.motif === 'orbit' ? 'active' : ''}">星轨星图</button>
+              <button type="button" data-motif="steps" class="${state.motif === 'steps' ? 'active' : ''}">拾级阶梯</button>
+              <button type="button" data-motif="prism" class="${state.motif === 'prism' ? 'active' : ''}">对立双联</button>
+              <button type="button" data-motif="quote" class="${state.motif === 'quote' ? 'active' : ''}">馆藏金句</button>
+              <button type="button" data-motif="dial" class="${state.motif === 'dial' ? 'active' : ''}">精密刻度</button>
+            </div>
+          ` : ''}
+          <button type="button" class="btn" data-replay="${item.id}">↻ 重播动效</button>
+        </div>
+      </div>
+      <p class="card-desc">${item.desc}</p>
+      <div class="stage">
+        <div class="viewport${item.darkPaper ? ' is-dark-paper' : ''}">
+          <div class="svg-mount" id="mount-${item.id}"></div>
+          <div class="viewport-label">375px 手机公众号实读宽度模拟</div>
+        </div>
+      </div>
+      <div class="card-foot">
+        <span>画布：<strong>1246 × ${item.id === 'swiss' ? '460' : '480'}</strong></span>
+        <span>最小可读字号：<strong>≥ 20px（主标题 70–82px）</strong></span>
+      </div>
+    </section>
+  `).join('');
+
+  ITEMS.forEach(mountCard);
+
+  const motifSeg = document.getElementById('motif-seg');
+  if (motifSeg) {
+    motifSeg.addEventListener('click', e => {
+      const btn = e.target.closest('button[data-motif]');
+      if (!btn) return;
+      state.motif = btn.dataset.motif;
+      motifSeg.querySelectorAll('button').forEach(b => b.classList.toggle('active', b === btn));
+      mountCard(ITEMS[0]);
+    });
+  }
+}
+
+swatchesEl.addEventListener('click', e => {
+  const btn = e.target.closest('button[data-theme]');
+  if (!btn) return;
+  state.theme = btn.dataset.theme;
+  renderSwatches();
+  ITEMS.forEach(mountCard);
+});
+
+document.getElementById('viewport-seg').addEventListener('click', e => {
+  const btn = e.target.closest('button[data-vp]');
+  if (!btn) return;
+  state.viewport = btn.dataset.vp;
+  document.querySelectorAll('#viewport-seg button').forEach(b => b.classList.toggle('active', b === btn));
+  document.body.classList.toggle('is-mobile', state.viewport === 'mobile');
+});
+
+cardsEl.addEventListener('click', e => {
+  const btn = e.target.closest('button[data-replay]');
+  if (!btn) return;
+  const item = ITEMS.find(x => x.id === btn.dataset.replay);
+  if (item) mountCard(item);
+});
+
+document.getElementById('replay-all').addEventListener('click', () => {
+  ITEMS.forEach(mountCard);
+});
+
+renderSwatches();
+renderAllCards();
+</script>
+</body>
+</html>

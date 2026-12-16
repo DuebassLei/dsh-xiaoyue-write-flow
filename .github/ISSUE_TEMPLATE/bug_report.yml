@@ -1,0 +1,98 @@
+name: 🐛 缺陷反馈（Bug Report）
+description: 反馈功能异常、报错崩溃、外部服务接入或 CLI 执行问题（公众号排版/渲染兼容请优先使用「排版渲染兼容」模板）
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！为了避免反复追问环境信息、加快定位速度，请尽量填写完整的复现条件。
+        **重要提示**：切勿在日志或截图中泄露任何 API Key、公众号 AppSecret、Cloudinary Secret、OAuth Token 或 `settings.json` 原文。
+
+  - type: dropdown
+    id: entrypoint
+    attributes:
+      label: 运行入口
+      description: 你的「小钥写作工作流」是通过哪种方式运行的？
+      options:
+        - DeepSeek Harness 桌面版
+        - DeepSeek Harness 网页版
+        - 独立 CLI（dsh-xiaoyue-write-flow）
+        - 源码本地预览（npm run dev）
+    validations:
+      required: true
+
+  - type: dropdown
+    id: module
+    attributes:
+      label: 所属工坊 / 模块
+      description: 问题主要发生在哪个功能区域？
+      options:
+        - 01 备稿与商单（速记 / 排期袋 / 甲方要点 / 外部成稿）
+        - 02 稿面精修与质检（按段改稿 / Diff / 朱雀检测 / 发布体检）
+        - 03 视觉与暗房（封面 / 插图 / SVG 动画卡 / 图库暗房精修）
+        - 04 公众号排版与直推草稿箱
+        - 05 一稿多发与小红书自由画布
+        - 06 排期日历、数据复盘（XLS）与个人文风
+        - 安装、更新、构建或服务凭证配置
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: 插件版本与运行环境
+      description: 请注明插件版本、操作系统、Node.js 版本及 DSH 版本
+      placeholder: 例如：dsh-xiaoyue-write-flow v0.4.8 | macOS 15.2 (arm64) | Node v22.11.0 | DSH 0.2.2-rc.1
+    validations:
+      required: true
+
+  - type: input
+    id: providers
+    attributes:
+      label: 涉及的外部服务 / 模型（可选）
+      description: 若问题与生图、改稿模型、质检、图床或草稿箱推送有关，请注明具体提供方与模型名
+      placeholder: 例如：火山方舟 Seedream / ChatGPT 订阅通道 / 自定义 OpenAI 兼容接口 / 朱雀 API / Cloudinary
+    validations:
+      required: false
+
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题现象与预期行为
+      description: 请清晰说明实际发生了什么，以及你预期应该发生什么
+      placeholder: |
+        实际现象：...
+        预期行为：...
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 最小复现步骤
+      description: 请按顺序列出能稳定复现问题的最短操作路径
+      placeholder: |
+        1. 打开 ...
+        2. 执行 ...
+        3. 观察到报错 / 异常 ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 错误日志、终端输出或截图（可选）
+      description: 可直接粘贴截图，或贴入脱敏后的控制台 / CLI 报错信息（CLI 问题建议附带 `--json` 输出）
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: 提交前自检
+      options:
+        - label: 我已确认升级到最新版本，且在现有 Issues 中未找到相同问题
+          required: true
+        - label: 我已检查所有日志与截图，确认不含任何 API Key、AppSecret、Token 或本地隐私路径
+          required: true

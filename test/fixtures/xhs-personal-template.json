@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "id": "xpt_8f43ab12",
+  "name": "青绿山水 · 横卷",
+  "nameCustomized": false,
+  "revision": 2,
+  "createdAt": "2026-12-14T10:00:00.000Z",
+  "updatedAt": "2026-12-14T10:00:05.000Z",
+  "lastUsedAt": null,
+  "source": { "articleId": "a1", "runId": "r6", "fingerprint": "sha256:example" },
+  "extraction": { "status": "ready", "eligiblePages": 7, "totalPages": 8, "referencePage": 2 },
+  "spec": {
+    "deckStyle": "editorial",
+    "tweaks": {
+      "preset": "emerald",
+      "surface": "#F6FAF8",
+      "cardBg": "#FFFFFF",
+      "ink": "#10231F",
+      "accent": "#127C64",
+      "accent2": "#C84B36",
+      "radius": 4,
+      "font": "serif",
+      "decor": "none",
+      "endMood": "light"
+    },
+    "palette": { "paper": "#F6FAF8", "ink": "#10231F", "primary": "#127C64", "accent": "#C84B36" },
+    "type": { "title": { "family": "Songti SC, Noto Serif SC, serif", "size": 64, "weight": 700 }, "body": { "size": 30, "weight": 400 } },
+    "grid": { "left": 68, "width": 944, "header": true, "folio": "top-right" },
+    "sharedCss": ".xhs-artboard .scroll-rule { border-top: 1px solid var(--xhs-accent-line); }",
+    "layouts": [
+      {
+        "role": "end",
+        "pattern": "question-landscape-note",
+        "regions": [
+          { "slot": "title", "box": [0.06, 0.12, 0.88, 0.22] },
+          { "slot": "art", "box": [0.06, 0.41, 0.88, 0.29] },
+          { "slot": "action", "optional": true, "box": [0.06, 0.75, 0.88, 0.13] }
+        ]
+      }
+    ],
+    "exemplars": [
+      {
+        "role": "interior",
+        "kind": "steps",
+        "topology": "header+main+ol+svg+footer",
+        "pageCss": ".xhs-artboard .river-step { border-left: 2px solid var(--xhs-accent); }",
+        "skeletonHtml": "<header class=\"cd-header\"><span>{{badge}}</span><span>{{folio}}</span></header><main class=\"cd-main\"><h1>{{heading}}</h1><ol><li class=\"river-step\">{{item}}</li></ol><svg viewBox=\"0 0 944 220\" aria-hidden=\"true\"><path d=\"M0 170 Q240 110 480 156 T944 132 L944 220 L0 220 Z\" fill=\"var(--xhs-accent)\" fill-opacity=\"0.18\" /><circle cx=\"820\" cy=\"56\" r=\"18\" fill=\"var(--xhs-accent-2)\" /></svg></main>"
+      }
+    ],
+    "motifs": [
+      { "name": "远山与归舟", "variation": "近浓远淡，舟随水路移动", "evidence": [1, 3, 8], "confidence": "high" }
+    ],
+    "rhythm": "开篇见山，内页留出文字区，末页以横景收束"
+  }
+}

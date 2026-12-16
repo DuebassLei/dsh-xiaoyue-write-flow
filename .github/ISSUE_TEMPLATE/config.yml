@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 📖 使用文档与快速开始（README）
+    url: https://github.com/DuebassLei/dsh-xiaoyue-write-flow#readme
+    about: 安装方式（DSH / CLI）、六大工坊说明、模型与图床配置指南，提 Issue 前请先查阅
+  - name: 📦 版本发布与更新日志（Releases）
+    url: https://github.com/DuebassLei/dsh-xiaoyue-write-flow/releases
+    about: 查看最新版本变更记录，确认问题是否已在最新版中修复
+  - name: ⌨️ CLI 命令速查与自定义技能
+    url: https://github.com/DuebassLei/dsh-xiaoyue-write-flow/blob/main/skills/xiaoyue-write-flow-cli/SKILL.md
+    about: 外部 Agent（Claude Code / Cursor / Codex）接入方式与 CLI 子命令参考

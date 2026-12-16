@@ -1,0 +1,95 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>备稿</title><link rel="stylesheet" href="shared.css">
+<style>
+.capture{margin:38px 0 0;display:flex;align-items:flex-end;gap:18px;padding:0 0 12px;border-bottom:1px solid var(--line);transition:border-color .16s ease}
+.capture:hover,.capture:focus-within{border-bottom-color:var(--ink)}
+.capture .ph{flex:1;font-family:var(--serif);font-size:20px;color:var(--ink3);letter-spacing:.02em;cursor:text}
+.capture .opt{font-size:13px;color:var(--ink2);display:flex;gap:16px;align-items:center;white-space:nowrap}
+.capture kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--line);padding:1px 6px;border-radius:4px;color:var(--ink3);background:var(--sheet)}
+.cap-hint{margin-top:10px;font-size:12px;color:var(--ink3)}
+.split{display:grid;grid-template-columns:1fr 300px;gap:56px}
+.bags{display:grid;grid-template-columns:1fr 1fr;gap:40px 24px;margin-top:42px}
+.bag{position:relative;background:var(--sheet);border:1px solid var(--line);padding:24px 22px 16px;min-height:192px;display:flex;flex-direction:column;transition:border-color .15s ease}
+.bag:hover{border-color:var(--ink3)}
+.bag::before{content:attr(data-tab);position:absolute;top:-23px;left:-1px;height:23px;padding:0 14px;display:flex;align-items:center;font-family:var(--serif);font-size:12px;letter-spacing:.2em;color:var(--ink2);background:var(--sheet);border:1px solid var(--line);border-bottom:0;clip-path:polygon(0 0,calc(100% - 8px) 0,100% 100%,0 100%)}
+.bag.sp{border-color:var(--kraft-line);background:linear-gradient(180deg,rgba(234,224,206,.28) 0,var(--sheet) 72px)}
+.bag.sp::before{background:var(--kraft);border-color:var(--kraft-line);color:var(--cinnabar);font-weight:600}
+.bag h4{font-family:var(--serif);font-size:18px;line-height:1.5;font-weight:600}
+.bag p{margin-top:10px;font-size:13px;line-height:1.75;color:var(--ink2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.bag p.bad{color:var(--cinnabar)}
+.bag .ft{margin-top:auto;padding-top:16px;display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--ink3);border-top:1px dashed var(--line)}
+.due{font-size:13px;color:var(--ink2)}
+.due b{font-family:var(--serif);font-weight:600;font-size:14px;margin-right:6px;color:var(--ink)}
+.due.hot b,.due.hot{color:var(--cinnabar)}
+.stamp{position:absolute;top:18px;right:18px;width:46px;height:46px;border:1.5px solid var(--cinnabar);border-radius:50%;display:grid;place-items:center;font-family:var(--serif);font-size:13px;font-weight:700;color:var(--cinnabar);transform:rotate(-12deg);opacity:.85;line-height:1.1;text-align:center}
+.history{margin-top:28px;font-size:13px;color:var(--ink2);display:flex;gap:10px;align-items:center}
+.history::after{content:'';flex:1;height:1px;background:var(--hair)}
+.slips{margin-top:10px}
+.slip{display:grid;grid-template-columns:22px 1fr;gap:12px;padding:14px 0;border-bottom:1px solid var(--hair)}
+.slip i{font-style:normal;font-family:var(--serif);font-size:11px;width:22px;height:22px;display:grid;place-items:center;border:1px solid var(--line);color:var(--ink2);background:var(--sheet)}
+.slip .tx{font-size:14px;line-height:1.7;color:var(--ink)}
+.slip .tx a{color:var(--ink2);border-bottom:1px dotted var(--ink3)}
+.slip .tm{display:block;margin-top:3px;font-family:var(--mono);font-size:11px;color:var(--ink3)}
+.slip .shot{display:block;margin-top:8px;width:120px;height:68px;border:1px solid var(--line);background:repeating-linear-gradient(135deg,transparent 0 7px,rgba(93,88,79,.08) 7px 8px),var(--sheet)}
+.slips-ft{margin-top:18px;display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--ink3)}
+</style></head><body data-page="prep"><div class="app"><nav class="rail"></nav>
+<main><div class="col">
+ <header><div class="mast"><h1>备稿</h1><span class="date">十二月五日　星期六</span></div>
+  <div class="tools"><div class="search">搜纸条和选题袋<kbd>⌘K</kbd></div><a class="btn dark">＋ 新选题袋</a></div></header>
+ <div class="rule"></div>
+ <div class="proof"><span class="label">备稿提示</span>
+  <span class="item red">Lovart 合作稿今天交，要点卡还空着</span>
+  <span class="item"><b>2</b>袋 3 天内交</span>
+  <span class="item calm"><b>14</b>张纸条还没归袋</span>
+  <a class="ulink all">先整理纸条</a></div>
+
+ <div class="capture"><span class="ph">随手记一条，链接、截图、半句话都行…</span>
+  <span class="opt"><span>投到 <b style="color:var(--ink);font-weight:500">散纸条</b> ▾</span><span>拖图进来</span><kbd>N</kbd></span></div>
+ <p class="cap-hint">回车记下，⌘ 回车记完接着写下一条。</p>
+
+ <div class="split">
+  <section>
+   <div class="sec"><h3>选题袋</h3><em>6</em><span class="hint">按交稿日排</span></div>
+   <div class="bags">
+    <article class="bag sp" data-tab="合作"><span class="stamp">今日<br>交</span>
+     <h4>Lovart 品牌合作：<br>让设计 Agent 接一周真实需求</h4>
+     <p class="bad">要点卡还空着，合作方、卖点、必带信息都没填。</p>
+     <div class="ft"><span>料 4 条</span><span class="due hot"><b>今天交</b>12/05 周六</span></div></article>
+    <article class="bag" data-tab="自选">
+     <h4>Step 5 Preview 实测，<br>一张截图做出完整应用</h4>
+     <p>阶跃的长程评测，有人跑了 6 小时没掉线，我想拿自己的老项目再跑一遍对比。</p>
+     <div class="ft"><span>料 11 条 · 选用 8</span><span class="due hot"><b>剩 2 天</b>12/07 周一</span></div></article>
+    <article class="bag" data-tab="自选">
+     <h4>Opus 5.5 发布跟进</h4>
+     <p>[截图] 官方基准对比表.png</p>
+     <div class="ft"><span>料 7 条 · 选用 7</span><span class="due"><b>剩 3 天</b>12/08 周二</span></div></article>
+    <article class="bag" data-tab="自选">
+     <h4>让 Agent 翻一遍吃灰的邮箱</h4>
+     <p>五个邮箱，十年的报价单和合同，看它能不能理出一个能问答的知识库。</p>
+     <div class="ft"><span>料 5 条</span><span class="due"><b>剩 9 天</b>12/14 周一</span></div></article>
+    <article class="bag" data-tab="自选">
+     <h4>给我妈做一个吃药提醒 Agent</h4>
+     <p>周三漏了一次，原因是她把手机静音了。提醒得换个通道。</p>
+     <div class="ft"><span>料 3 条</span><span class="due mute"><b style="color:var(--ink3)">没定日子</b></span></div></article>
+    <article class="bag" data-tab="自选">
+     <h4>视频 Agent 二刷</h4>
+     <p>还没有料，点开加一条，或把右边的纸条拖进来。</p>
+     <div class="ft"><span>料 0 条</span><span class="due mute"><b style="color:var(--ink3)">没定日子</b></span></div></article>
+   </div>
+   <div class="history">已放上稿面 12 袋 · 已归档 4 袋　查看 →</div>
+  </section>
+
+  <aside>
+   <div class="sec"><h3>散纸条</h3><em>14</em><span class="hint">拖到左边的袋子里</span></div>
+   <div class="slips">
+    <div class="slip"><i>链</i><div class="tx">阶跃 Step 5 的长程评测，有人跑了 6 小时没掉线 <a>x.com/…/1866</a><span class="tm">今天 11:42</span></div></div>
+    <div class="slip"><i>文</i><div class="tx">朱雀对短句急停很敏感，下篇开头试试一逗到底。<span class="tm">今天 10:05</span></div></div>
+    <div class="slip"><i>图</i><div class="tx">甲方群-Lovart-需求.png<span class="shot"></span><span class="tm">今天 09:30</span></div></div>
+    <div class="slip"><i>文</i><div class="tx">Codex 读项目的速度比我快，但它会把老注释当真。<span class="tm">昨天 23:18</span></div></div>
+    <div class="slip"><i>链</i><div class="tx">合成大鲸鱼 star 涨到 1.2k，评论区有人要排行榜 <a>github.com/…</a><span class="tm">昨天 21:02</span></div></div>
+    <div class="slip"><i>文</i><div class="tx">T3 Code 的补全在长文件里会卡，大概 3 千行开始。<span class="tm">12/03 16:40</span></div></div>
+   </div>
+   <div class="slips-ft"><span>另有 8 张</span><a class="ulink">选几张合成一个袋</a></div>
+  </aside>
+ </div>
+ <div class="colophon">小钥 · 编辑部</div>
+</div></main></div><script src="rail.js"></script></body></html>

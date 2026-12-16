@@ -1,0 +1,253 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>稿纸 · 正文编辑</title><link rel="stylesheet" href="shared.css">
+<style>
+/* 正文工作台：全高三栏，顶栏纤薄克制 */
+.app{height:900px;min-height:900px;overflow:hidden}
+.work{flex:1;min-width:0;display:flex;flex-direction:column}
+/* 顶部细栏 */
+.topbar{height:52px;flex:none;display:flex;align-items:center;gap:14px;padding:0 20px;border-bottom:1px solid var(--line);background:var(--paper)}
+.crumb{display:flex;align-items:center;gap:8px;min-width:0;font-size:13px;color:var(--ink3)}
+.crumb a.back{color:var(--ink2);font-family:var(--serif);font-size:14px;letter-spacing:.08em}
+.crumb a.back:hover{color:var(--ink)}
+.crumb .doc{color:var(--ink);font-weight:500;max-width:290px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crumb .chev{font-size:11px;color:var(--ink3)}
+.status-chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--cinnabar);padding:3px 9px;border-radius:999px;background:var(--cinnabar-soft);white-space:nowrap}
+.status-chip i{width:5px;height:5px;border-radius:50%;background:var(--cinnabar)}
+.top-mid{margin:0 auto;display:flex;align-items:center;gap:22px;height:100%}
+.vtab{height:100%;display:inline-flex;align-items:center;font-size:14px;color:var(--ink3);position:relative;cursor:pointer}
+.vtab:hover{color:var(--ink)}
+.vtab.on{color:var(--ink);font-weight:600}
+.vtab.on::after{content:'';position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--cinnabar)}
+.top-icons{display:flex;align-items:center;gap:6px}
+.ibtn{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:var(--ink2);cursor:pointer}
+.ibtn:hover,.ibtn.on{background:var(--rail-on);color:var(--ink)}
+.ibtn svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.6}
+
+/* 三栏主体 */
+.body{flex:1;min-height:0;display:grid;grid-template-columns:276px minmax(0,1fr) 316px}
+
+/* 左栏：改稿对话 */
+.chat{display:flex;flex-direction:column;border-right:1px solid var(--hair);padding:16px 16px 14px;min-height:0}
+.pane-head{display:flex;align-items:baseline;justify-content:space-between;padding-bottom:12px;border-bottom:1px solid var(--hair);margin-bottom:14px}
+.pane-head b{font-family:var(--serif);font-size:14px;letter-spacing:.18em;color:var(--ink)}
+.pane-head span{font-size:11px;color:var(--ink3)}
+.msgs{flex:1;overflow:hidden;display:flex;flex-direction:column;gap:14px}
+.msg-u{align-self:flex-end;max-width:90%;padding:9px 12px;border-radius:12px 12px 3px 12px;background:var(--rail-on);font-size:13px;line-height:1.65;color:var(--ink)}
+.msg-a{display:flex;flex-direction:column;gap:8px;font-size:13px;line-height:1.72;color:var(--ink2)}
+.msg-a strong{color:var(--ink);font-weight:500}
+.receipt{display:flex;align-items:center;justify-content:space-between;padding:7px 10px;border-radius:7px;background:var(--sheet);border:1px solid var(--line);font-size:12px;color:var(--ink2)}
+.receipt b{color:var(--cinnabar);font-weight:500}
+.receipt a{color:var(--ink);border-bottom:1px solid var(--ink3)}
+.composer{margin-top:auto;padding-top:12px;border-top:1px solid var(--hair)}
+.comp-box{display:flex;align-items:center;gap:8px;padding:7px 8px 7px 12px;border-radius:10px;background:var(--sheet);border:1px solid var(--line)}
+.comp-box .comp-ph{flex:1;font-size:13px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.send-btn{flex:none;width:28px;height:28px;border-radius:50%;background:var(--ink);color:var(--btn-ink-fg);display:grid;place-items:center;font-size:13px}
+
+/* 中栏：稿纸（深色模式下也保持温润浅宣纸，贴近读者真实阅读态） */
+.canvas{overflow:hidden;padding:24px 26px 32px;display:flex;justify-content:center}
+.sheet-grid{width:100%;max-width:610px;display:grid;grid-template-columns:minmax(0,446px) 148px;column-gap:16px;align-content:start}
+.paper-block{position:relative;padding:8px 26px 8px 38px;background:#FBF9F4;color:#23211E;border-left:1px solid #DFD8CA;border-right:1px solid #DFD8CA;font-size:15px;line-height:1.85}
+html[data-theme="dark"] .paper-block{background:#F6F2E8;border-color:#342F28}
+.paper-block.first{padding-top:26px;border-top:1px solid #DFD8CA;border-radius:10px 10px 0 0}
+.paper-block.last{padding-bottom:28px;border-bottom:1px solid #DFD8CA;border-radius:0 0 10px 10px}
+html[data-theme="dark"] .paper-block.first{border-top-color:#342F28}
+html[data-theme="dark"] .paper-block.last{border-bottom-color:#342F28}
+.pno{position:absolute;left:0;top:11px;width:30px;text-align:right;font-family:var(--mono);font-size:11px;color:#716B60;font-variant-numeric:tabular-nums}
+.paper-block.flag{background:#FCF4EF}
+html[data-theme="dark"] .paper-block.flag{background:#F8ECE4}
+.paper-block.flag::before{content:'';position:absolute;left:-1px;top:0;bottom:0;width:2.5px;background:#A84B2C}
+.paper-block.flag .pno{color:#A84B2C;font-weight:600}
+.doc-kicker{font-size:12px;color:#716B60;font-variant-numeric:tabular-nums;margin-bottom:8px;letter-spacing:.04em}
+.doc-title{text-wrap:balance;word-break:keep-all;overflow-wrap:anywhere;font-family:var(--serif);font-size:24px;line-height:1.42;font-weight:700;color:#1B1A17;padding-bottom:10px;border-bottom:1px solid #E9E2D4;margin-bottom:6px}
+.doc-h2{font-family:var(--serif);font-size:16px;font-weight:700;color:#1B1A17;padding-top:8px;display:flex;align-items:baseline;gap:8px}
+.paper-block.h .pno{top:22px}
+.doc-h2 i{font-style:normal;font-family:var(--mono);font-size:11px;color:#A84B2C;letter-spacing:.08em}
+.hl{background:linear-gradient(transparent 58%,#F5DFC2 58%);font-weight:600;color:#1B1A17;padding:0 2px}
+/* 纸边批注 */
+/* 批注卡浮在纸边，不撑高段落；多张相撞时由实现向下顺延 */
+.margin{height:0;overflow:visible;padding-top:9px;font-size:12px;line-height:1.6;color:var(--ink3)}
+.margin-card{padding:8px 10px;border-left:2px solid var(--cinnabar);background:var(--sheet);border-radius:0 6px 6px 0;color:var(--ink2)}
+.margin-card b{display:block;font-family:var(--mono);font-size:11px;color:var(--cinnabar);margin-bottom:3px}
+.margin-acts{display:flex;gap:10px;margin-top:6px;font-size:11px}
+.margin-acts a{color:var(--ink);border-bottom:1px solid var(--ink3)}
+.margin-ok{display:inline-flex;align-items:center;gap:5px;color:var(--ok);font-size:11px;padding-top:4px}
+
+/* 右栏：稿面工具 */
+.side{display:flex;flex-direction:column;border-left:1px solid var(--hair);padding:0 18px 18px;min-height:0}
+.side-tabs{display:flex;gap:22px;height:46px;align-items:center;border-bottom:1px solid var(--hair);flex:none}
+.stab{height:100%;display:inline-flex;align-items:center;gap:5px;font-size:13px;color:var(--ink3);position:relative;cursor:pointer}
+.stab.on{color:var(--ink);font-weight:600}
+.stab.on::after{content:'';position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--cinnabar)}
+.stab em{font-style:normal;font-family:var(--mono);font-size:11px;padding:0 5px;border-radius:999px;background:var(--cinnabar-soft);color:var(--cinnabar)}
+
+/* 五道工序微缩印条 */
+.mini-steps{display:flex;align-items:center;justify-content:space-between;padding:16px 0 14px;border-bottom:1px solid var(--hair)}
+.ms{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;color:var(--ink3)}
+.ms i{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-family:var(--serif);font-size:13px;font-weight:600;border:1px solid var(--line);color:var(--ink3);background:var(--sheet)}
+.ms.done i{background:var(--ink);border-color:var(--ink);color:var(--btn-ink-fg)}
+.ms.next i{border:1.5px solid var(--cinnabar);color:var(--cinnabar);background:var(--cinnabar-soft)}
+.ms.next{color:var(--cinnabar);font-weight:500}
+.ms-line{flex:1;height:1px;background:var(--line);margin:-14px 4px 0}
+.ms-line.done{background:var(--ink)}
+
+.side-sec{padding:16px 0;border-bottom:1px solid var(--hair)}
+.side-sec:last-child{border-bottom:0}
+.s-head{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:10px}
+.s-head h4{font-family:var(--serif);font-size:14px;font-weight:600;letter-spacing:.15em}
+.s-head span{font-family:var(--mono);font-size:11px;color:var(--ink3)}
+.verdict{font-family:var(--serif);font-size:18px;line-height:1.5;font-weight:600;color:var(--ink);margin-bottom:6px}
+.verdict-sub{font-size:12px;line-height:1.65;color:var(--ink2);margin-bottom:14px}
+.side-btns{display:flex;gap:8px;align-items:center}
+.flag-list{display:flex;flex-direction:column;gap:2px}
+.fl{display:grid;grid-template-columns:28px 1fr auto;gap:8px;align-items:center;padding:8px 6px;margin:0 -6px;border-radius:6px;font-size:13px}
+.fl:hover,.fl.cur{background:var(--row-hover)}
+.fl.cur{background:var(--cinnabar-soft)}
+.fl b{font-family:var(--mono);font-size:11px;color:var(--cinnabar)}
+.fl span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
+.fl em{font-style:normal;font-family:var(--mono);font-size:11px;color:var(--ink3)}
+.pf-row{display:flex;align-items:center;justify-content:space-between;padding:6px 0;font-size:13px;color:var(--ink2)}
+.pf-row b{font-weight:500;color:var(--ok);font-size:12px}
+.pf-row b.warn{color:var(--cinnabar)}
+</style></head><body data-page="editor"><div class="app"><nav class="rail"></nav>
+<div class="work">
+ <div class="topbar">
+  <div class="crumb">
+   <a class="back" href="index.html">稿面</a>
+   <span>/</span>
+   <span class="doc">实测 MiniMax 的 2.7 万亿大模型 M4 — 至暗之后，终见曙光。</span>
+   <span class="chev">▾</span>
+  </div>
+  <span class="status-chip"><i></i>标红 12 段</span>
+
+  <div class="top-mid">
+   <span class="vtab on">稿面</span>
+   <span class="vtab">排版预览</span>
+   <span class="vtab">一稿多发</span>
+  </div>
+
+  <div class="top-icons">
+   <span class="ibtn" title="正文目录"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg></span>
+   <span class="ibtn" title="查找与替换"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span>
+   <span class="ibtn" title="撤销"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></span>
+   <span class="ibtn on" title="改稿对话"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
+  </div>
+ </div>
+
+ <div class="body">
+  <!-- 左栏：改稿对话 -->
+  <aside class="chat">
+   <div class="pane-head"><b>改稿对话</b><span>遵循你的口吻</span></div>
+   <div class="msgs">
+    <div class="msg-u">第 03 段有点像新闻通稿，帮我拆成短句，换成我平时聊实测的口吻。</div>
+    <div class="msg-a">
+     <div>已按你的口吻重写第 03 段：去掉了「不仅如此」「值得关注的是」这类公关腔，直接从四小时代码库实测的卡点切入。</div>
+     <div class="receipt"><span>改了 <b>第 03 段</b> · 减 24 字</span><a>看对比</a></div>
+    </div>
+    <div class="msg-u">顺便看看第 04 段朱雀标红的地方，别改丢我的实测数据。</div>
+    <div class="msg-a">
+     <div>第 04 段之所以被朱雀标到 <strong>0.78</strong>，是因为连用了三组对称排比句。已备好口语拆散版，所有 <strong>2.7T / 4 小时 / 14 个文件</strong> 的数字原样保留。</div>
+     <div class="receipt"><span>待确认 <b>第 04 段</b></span><a>跳到第 04 段</a></div>
+    </div>
+   </div>
+   <div class="composer">
+    <div class="comp-box"><span class="comp-ph">说说怎么改这段，或点稿纸直接编辑…</span><span class="send-btn">↑</span></div>
+   </div>
+  </aside>
+
+  <!-- 中栏：稿纸与纸边批注 -->
+  <main class="canvas">
+   <div class="sheet-grid">
+    <div class="paper-block first">
+     <div class="doc-kicker">6,997 字 · 约 17 分钟读完 · 今天 10:22 修订</div>
+     <div class="doc-title">实测 MiniMax 的 2.7 万亿大模型 M4 — 至暗之后，终见曙光。</div>
+    </div>
+    <div class="margin"></div>
+
+    <div class="paper-block">
+     <span class="pno">01</span>
+     说实话，前阵子国产模型集体哑火那几周，我差点把 MiniMax 从常用列表里删了。直到昨晚拿到 M4 的实测权限，顺手把手里最脏的一个重构活丢了进去。
+    </div>
+    <div class="margin"><span class="margin-ok">✓ 口吻自然 · 0.14</span></div>
+
+    <div class="paper-block h">
+     <span class="pno">02</span>
+     <div class="doc-h2">把 2.7 万亿拉进代码库，连跑四小时</div>
+    </div>
+    <div class="margin"></div>
+
+    <div class="paper-block">
+     <span class="pno">03</span>
+     我不爱看跑分榜单，那玩意儿现在卷得跟手机安兔兔一样。真正能试出成色的，是让它接手一个<span class="hl">十几个文件互相咬合的老项目</span>，看它改到第三小时会不会开始胡言乱语。
+    </div>
+    <div class="margin"><span class="margin-ok">✓ 已按口吻改写</span></div>
+
+    <div class="paper-block flag">
+     <span class="pno">04</span>
+     不仅如此，M4 在长程规划上的稳定性同样令人印象深刻：它既能精准拆解复杂依赖，又能及时回溯错误路径，更能保持上下文风格的高度一致。
+    </div>
+    <div class="margin">
+     <div class="margin-card">
+      <b>朱雀 0.78 · 第 04 段</b>
+      连用「不仅如此 / 既能…又能…更能」对称排比，AI 味偏重。
+      <div class="margin-acts"><a>AI 改这段</a><a>自己改</a></div>
+     </div>
+    </div>
+
+    <div class="paper-block">
+     <span class="pno">05</span>
+     讲道理，看到它第三次自己翻出日志、把前两轮的错误补丁回滚干净那一刻，我确实有点坐不住了——这才是干活的样子，不是在猜下一个词。
+    </div>
+    <div class="margin"></div>
+
+    <div class="paper-block last">
+     <span class="pno">06</span>
+     接下来我把 14 个文件的真实 diff、耗时和翻车记录全部摊开，咱们一条一条验。
+    </div>
+    <div class="margin"></div>
+   </div>
+  </main>
+
+  <!-- 右栏：稿面工具 -->
+  <aside class="side">
+   <div class="side-tabs">
+    <span class="stab">文章</span>
+    <span class="stab">配图</span>
+    <span class="stab on">质检 <em>12</em></span>
+   </div>
+
+   <div class="mini-steps">
+    <div class="ms done"><i>文</i><span>正文</span></div><div class="ms-line done"></div>
+    <div class="ms done"><i>题</i><span>标题</span></div><div class="ms-line"></div>
+    <div class="ms next"><i>检</i><span>质检</span></div><div class="ms-line"></div>
+    <div class="ms"><i>封</i><span>封面</span></div><div class="ms-line"></div>
+    <div class="ms"><i>幅</i><span>横幅</span></div>
+   </div>
+
+   <div class="side-sec">
+    <div class="s-head"><h4>朱雀质检</h4><span>第 2 轮</span></div>
+    <div class="verdict">还有 12 段标红待处理</div>
+    <p class="verdict-sub">已跳过 2 段噪声带；其余 10 段可一键按你的口吻改写，不丢数据与专有名词。</p>
+    <div class="side-btns">
+     <a class="btn dark sm">一键改 10 段</a>
+     <a class="btn line sm">重新检测</a>
+    </div>
+   </div>
+
+   <div class="side-sec">
+    <div class="s-head"><h4>标红段落</h4><span>点一下定位</span></div>
+    <div class="flag-list">
+     <div class="fl cur"><b>04</b><span>不仅如此，M4 在长程规划上的稳定性…</span><em>0.78</em></div>
+     <div class="fl"><b>11</b><span>从底层架构来看，这次升级意味着…</span><em>0.74</em></div>
+     <div class="fl"><b>19</b><span>总而言之，这场竞赛的核心不再是…</span><em>0.71</em></div>
+     <div class="fl"><b>27</b><span>值得注意的是，工具链的演进往往…</span><em>0.66</em></div>
+    </div>
+   </div>
+
+   <div class="side-sec">
+    <div class="s-head"><h4>发车体检</h4><span>2 / 3 通过</span></div>
+    <div class="pf-row"><span>违禁词与外链格式</span><b>通过</b></div>
+    <div class="pf-row"><span>未保存段落与飞书转存</span><b>通过</b></div>
+    <div class="pf-row"><span>头条封面与顶部横幅</span><b class="warn">未补齐</b></div>
+   </div>
+  </aside>
+ </div>
+</div></div><script src="rail.js"></script></body></html>

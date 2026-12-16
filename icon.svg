@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
+  <title id="title">小钥写作工作流</title>
+  <desc id="desc">墨黑圆角底色上的象牙白钢笔尖，笔尖中央点亮朱砂红 AI 星芒，下方配有朱砂红印章笔托。</desc>
+  <defs>
+    <linearGradient id="bg" x1="20" y1="16" x2="236" y2="244" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#272624"/>
+      <stop offset="1" stop-color="#111110"/>
+    </linearGradient>
+    <clipPath id="nib-clip">
+      <path d="M128 36C153 68 185 108 189 135C191 149 179 165 165 177H91C77 165 65 149 67 135C71 108 103 68 128 36Z"/>
+    </clipPath>
+  </defs>
+
+  <rect width="256" height="256" rx="58" fill="url(#bg)"/>
+  <rect x="1.5" y="1.5" width="253" height="253" rx="56.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.1" stroke-width="2"/>
+
+  <path d="M128 36C153 68 185 108 189 135C191 149 179 165 165 177H91C77 165 65 149 67 135C71 108 103 68 128 36Z" fill="#FAF7F2"/>
+  <rect x="123" y="36" width="10" height="82" fill="#171716" clip-path="url(#nib-clip)"/>
+  <path d="M128 102C130.6 116.5 137.5 123.4 152 126C137.5 128.6 130.6 135.5 128 150C125.4 135.5 118.5 128.6 104 126C118.5 123.4 125.4 116.5 128 102Z" fill="#FF5A2C"/>
+  <rect x="86" y="193" width="84" height="22" rx="11" fill="#FF5A2C"/>
+</svg>

@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>小钥写作工作流 · 本地优先的中文创作工作台</title>
+  <meta name="description" content="从灵感备稿、按段精修、朱雀质检、暗房生图到公众号排版直推与小红书一稿多发。支持 DeepSeek Harness 与 CLI。">
+  <meta name="theme-color" content="#f8f7ef">
+  <link rel="icon" href="assets/studio.svg">
+  <link rel="stylesheet" href="home.css">
+</head>
+<body>
+  <header id="siteHeader">
+    <div class="wrap bar">
+      <a class="brand" href="#"><img src="assets/studio.svg" width="36" height="36" alt="">小钥写作工作流</a>
+      <nav id="nav" aria-label="主导航">
+        <a href="#workflow">创作流程</a>
+        <a href="#darkroom">配图与排版</a>
+        <a href="#install">安装指南</a>
+        <a href="#faq">常见问题</a>
+      </nav>
+      <div class="tools">
+        <a class="github" href="https://github.com/DuebassLei/dsh-xiaoyue-write-flow" target="_blank" rel="noopener noreferrer" aria-label="GitHub 源码">
+          <svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor" aria-hidden="true"><path d="M12 .7a11.6 11.6 0 0 0-3.67 22.6c.58.1.8-.25.8-.56v-2.17c-3.25.71-3.94-1.39-3.94-1.39-.53-1.34-1.3-1.7-1.3-1.7-1.05-.72.08-.7.08-.7 1.17.08 1.79 1.2 1.79 1.2 1.04 1.79 2.72 1.27 3.39.98.1-.75.41-1.27.74-1.56-2.58-.29-5.3-1.29-5.3-5.76 0-1.27.46-2.31 1.2-3.13-.12-.3-.52-1.48.12-3.09 0 0 .98-.31 3.2 1.2a11.2 11.2 0 0 1 5.84 0c2.22-1.51 3.2-1.2 3.2-1.2.64 1.61.24 2.79.12 3.09.74.82 1.2 1.86 1.2 3.13 0 4.48-2.73 5.46-5.32 5.75.42.36.79 1.07.79 2.16v3.19c0 .31.21.67.8.56A11.6 11.6 0 0 0 12 .7Z"/></svg>
+          <span>GitHub</span>
+        </a>
+        <a class="btn" href="#install">开始使用 <span aria-hidden="true">↗</span></a>
+        <button id="menu" aria-expanded="false" aria-controls="nav" aria-label="导航菜单"></button>
+      </div>
+    </div>
+  </header>
+  <main>
+    <section class="hero">
+      <div class="wrap intro">
+        <p class="eyebrow">本地优先 · 开源中文创作工作台</p>
+        <h1>从灵感落笔，<br>到成稿发布<span class="seal" aria-hidden="true">成稿</span></h1>
+        <p class="desc">写稿、AI 精修、配图排版，都在一张桌面上。<br>一键推到公众号草稿箱，也能转成小红书图文。</p>
+        <div class="actions">
+          <a href="#install" class="btn">免费开始使用 <svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 10h16m-6-6 6 6-6 6"/></svg></a>
+          <a href="#preview" class="tour"><svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M7 3v14"/></svg>浏览工作台</a>
+        </div>
+        <div class="river" aria-hidden="true">
+          <div class="river-print">
+            <img id="riverArt" src="assets/river.webp" width="3000" height="1360" alt="" fetchpriority="high">
+            <svg class="river-light" viewBox="0 0 160 48" fill="none" stroke-linecap="round" focusable="false">
+              <path stroke="#fffef5" stroke-width="1.4" d="M9 8h22m7 0h7M50 17h21m6 0h9M22 29h12m4 0h20M100 24h15m4 0h7M68 40h10"/>
+              <path stroke="#e9a16c" stroke-width=".8" d="M70 10h15m5 0h6M83 22h8M71 33h6m3 0h9M82 43h5"/>
+            </svg>
+          </div>
+        </div>
+      </div>
+      <figure class="wrap preview" id="preview">
+        <button class="plate-frame" data-zoom-src="assets/typeset.webp" data-zoom-caption="公众号排版预览">
+          <img src="assets/typeset.webp" alt="放大查看公众号排版预览" width="2176" height="1360">
+        </button>
+        <figcaption class="caption">
+          <button data-view="workbench" aria-pressed="false">稿件总览</button>
+          <button data-view="editor" aria-pressed="false">按段精修</button>
+          <button data-view="typeset" aria-pressed="true">排版预览</button>
+        </figcaption>
+      </figure>
+    </section>
+    <section class="section" id="workflow">
+      <div class="wrap">
+        <div class="chapter">
+          <div class="chapter-mark"><span class="chapter-no">壹</span><span class="chapter-label">创作流程</span></div>
+          <div>
+            <h2 class="section-title">一篇文章，从备稿到复盘</h2>
+          </div>
+        </div>
+
+        <ol class="stages" id="stages" aria-label="创作流程"></ol>
+        <div class="folio">
+          <div id="stageText" aria-live="polite"></div>
+          <figure class="folio-figure">
+            <button type="button" class="folio-frame" id="folioFrame" data-zoom-src="assets/prep.webp" data-zoom-caption="">
+              <img id="folioImg" src="assets/prep.webp" alt="" loading="lazy" width="2000" height="1259">
+            </button>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section class="section darkroom" id="darkroom">
+      <div class="wrap">
+        <div class="chapter">
+          <div class="chapter-mark"><span class="chapter-no">贰</span><span class="chapter-label">暗房与排版</span></div>
+          <div>
+            <h2 class="section-title">配好图，再为不同平台排版</h2>
+          </div>
+        </div>
+
+        <figure class="plate">
+          <button type="button" class="plate-frame" data-zoom-src="assets/darkroom.webp" data-zoom-caption="全屏暗房画布：标注图层、局部重绘、前后拖动对比与版本链管理">
+            <img src="assets/darkroom.webp" alt="全屏暗房画布真实界面：支持标注图层、局部重绘与前后滑杆对比" loading="lazy" width="2000" height="1259" style="aspect-ratio:2000/1259">
+          </button>
+          <figcaption class="caption"><span>全屏暗房 · 标注图层、局部重绘与前后对比</span></figcaption>
+        </figure>
+
+        <div class="notes">
+          <div class="note"><i>i.</i><h3>七种生图方式</h3><p>火山方舟、阿里云百炼、MiniMax、Gemini、OpenAI、ChatGPT 订阅通道与自定义兼容接口，随手切换。</p></div>
+          <div class="note"><i>ii.</i><h3>无痕局部重绘</h3><p>框选、箭头、编号与马赛克各自成层；涂抹重绘时，选区外像素逐字节保持原样。</p></div>
+          <div class="note"><i>iii.</i><h3>一键回写文章</h3><p>拖动滑杆对比修改前后，满意即绑定为头条封面或替换正文插图，自动保留最近五版。</p></div>
+        </div>
+
+        <div class="duo">
+          <div class="reveal">
+            <button type="button" class="plate-frame" data-zoom-src="assets/layout.webp" data-zoom-caption="公众号排版预览：15 套正文皮肤、装裱组件与直推草稿箱">
+              <img src="assets/layout.webp" alt="公众号排版预览界面：多套主题皮肤与信息流实时预览" loading="lazy" width="2000" height="1259">
+            </button>
+            <h3>排好版，直推公众号草稿箱</h3>
+            <p>搭配正文样式和配色，插入图注、视频卡或 SVG 动画。预览手机上的阅读效果，再复制到公众号编辑器或推送到草稿箱。</p>
+          </div>
+          <div class="reveal">
+            <button type="button" class="plate-frame" data-zoom-src="assets/xhs.webp" data-zoom-caption="小红书图文自由画布：10 套风格、多版同屏对比与 2× 高清导出">
+              <img src="assets/xhs.webp" alt="小红书图文自由画布界面：多版本风格切换与卡片网格排版" loading="lazy" width="2000" height="1259">
+            </button>
+            <h3>把长文转成小红书图文</h3>
+            <p>同一篇文章可以试排四版，放在一张画布上比较。选好后导出 2160 × 2880 高清图，也可生成即刻短文、X 串推和 Markdown。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="install">
+      <div class="wrap">
+        <div class="chapter">
+          <div class="chapter-mark"><span class="chapter-no">叁</span><span class="chapter-label">入口</span></div>
+          <div>
+            <h2 class="section-title">选择你的安装方式</h2>
+          </div>
+        </div>
+
+        <div class="tabs" role="tablist" aria-label="安装入口">
+          <button type="button" class="tab" role="tab" aria-selected="true" data-platform="dsh">DeepSeek Harness</button>
+          <button type="button" class="tab" role="tab" aria-selected="false" data-platform="cli">独立 CLI</button>
+        </div>
+
+        <div class="platform" role="tabpanel" id="panel" tabindex="0">
+          <div>
+            <h3 id="platformTitle"></h3>
+            <p class="platform-summary" id="platformSummary"></p>
+            <dl class="facts" id="platformFacts"></dl>
+          </div>
+          <div>
+            <div class="terminal">
+              <div class="terminal-bar"><span id="installLabel"></span></div>
+              <div class="terminal-cmd"><code id="installCmd"></code><button type="button" class="copy-btn" id="copyCmdBtn">复制</button></div>
+              <ol class="steps" id="installSteps"></ol>
+            </div>
+            <div class="platform-actions">
+              <a id="platformLink" href="#" target="_blank" rel="noopener noreferrer" class="link"></a>
+              <span class="platform-note" id="platformNote"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="faq" style="padding-top:0">
+      <div class="wrap">
+        <div class="chapter">
+          <div class="chapter-mark"><span class="chapter-no">肆</span><span class="chapter-label">问答</span></div>
+          <h2 class="section-title">常见问题</h2>
+        </div>
+        <div class="chapter faq">
+          <div class="faq-list">
+            <details class="faq-item" open>
+              <summary>我的文章、商单和 API 密钥会上传到第三方吗？<svg class="faq-plus" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M7 1v12M1 7h12" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg></summary>
+              <p class="faq-answer">默认保存在本地。稿件、备稿纸条、暗房图库与密钥只保存在你的本机磁盘，界面不会回传明文密钥。只有你主动点击 AI 改稿、生图、图床上传、在线质检或推草稿箱时，才由本机直连你自己配置的服务商接口。</p>
+            </details>
+            <details class="faq-item">
+              <summary>两个入口之间的数据互通吗？<svg class="faq-plus" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M7 1v12M1 7h12" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg></summary>
+              <p class="faq-answer">DeepSeek Harness 插件与独立 CLI 共享同一个本机数据目录（<code>~/.dsh/dsh-xiaoyue-write-flow/</code>），内置跨进程文件锁，随时切换无缝续写；也可配置 Cloudflare R2 或 Google Drive 进行云端增量同步。</p>
+            </details>
+            <details class="faq-item">
+              <summary>必须另外购买模型 API Key 吗？<svg class="faq-plus" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M7 1v12M1 7h12" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg></summary>
+              <p class="faq-answer">看入口。DeepSeek Harness 插件复用宿主模型，不必额外购买文本 Key。备稿管理、本地发布体检、公众号排版预览与一键复制，在两个入口下都免费且离线可用。</p>
+            </details>
+            <details class="faq-item">
+              <summary>怎么选最适合自己的入口？<svg class="faq-plus" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M7 1v12M1 7h12" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg></summary>
+              <p class="faq-answer">已经在用 DeepSeek Harness，装插件即可；习惯在 Claude Code、Cursor 或 Codex 里用自然语言驱动整条流水线，选独立 CLI。</p>
+            </details>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="coda">
+      <div class="wrap">
+        <span class="seal" aria-hidden="true">成稿</span>
+        <p class="coda-statement">认真对待每一段文字，<br>把时间还给表达。</p>
+        <div class="coda-actions">
+          <a href="#install" class="btn">开始使用
+            <svg class="arrow" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M1 7h12m0 0L8 2m5 5L8 12" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </a>
+          <a href="https://github.com/DuebassLei/dsh-xiaoyue-write-flow" target="_blank" rel="noopener noreferrer" class="link">在 GitHub 上查看</a>
+        </div>
+      </div>
+    </div>
+    <div class="wrap colophon">
+      <span>小钥 开源维护 · MIT License</span>
+      <nav aria-label="页脚">
+        <a href="https://github.com/DuebassLei/dsh-xiaoyue-write-flow" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/DuebassLei/dsh-xiaoyue-write-flow/issues" target="_blank" rel="noopener noreferrer">问题反馈</a>
+        <button type="button" data-open="privacyDialog">隐私说明</button>
+        <button type="button" data-open="qrDialog">微信交流</button>
+      </nav>
+    </div>
+  </footer>
+
+  <dialog class="modal" id="lightboxDialog" aria-label="产品截图放大预览">
+    <div class="lightbox">
+      <div class="lightbox-bar"><span id="lightboxCaption"></span><button type="button" class="modal-close" data-close>关闭 Esc</button></div>
+      <img id="lightboxImg" alt="">
+    </div>
+  </dialog>
+
+  <dialog class="modal" id="privacyDialog" aria-labelledby="privacyTitle">
+    <div class="sheet">
+      <div class="sheet-head"><h3 id="privacyTitle">隐私与本地存储</h3><button type="button" class="sheet-close" data-close>关闭</button></div>
+      <p>小钥写作工作流是本地优先（Local-First）的开源创作工具，不设官方云端账号，也不收集、追踪或出售你的文章、图片素材、行为日志与 API 密钥。</p>
+      <p>稿件、排版偏好与服务凭证均保存在本机；网络请求只在你主动触发 AI 改稿、生图、图床转存、朱雀质检或推送草稿箱时，由本机直连你配置的服务接口。</p>
+      <p>全部源码以 MIT 协议在 GitHub 公开，欢迎审计与自行构建。</p>
+    </div>
+  </dialog>
+
+  <dialog class="modal" id="qrDialog" aria-labelledby="qrTitle">
+    <div class="sheet">
+      <div class="sheet-head"><h3 id="qrTitle">与作者交流</h3><button type="button" class="sheet-close" data-close>关闭</button></div>
+      <div class="qr">
+        <img src="assets/wechat-author.jpg" alt="作者小钥微信二维码" width="200">
+        <p>微信扫码添加小钥，备注「小钥写作工作流」，聊聊写作工作流与新需求。</p>
+      </div>
+    </div>
+  </dialog>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    // 等长卷到达再开场，慢网和缓存命中都从同一帧开始。
+    const riverArt = $('riverArt');
+    const revealRiver = () => riverArt.parentElement.classList.add('is-ready');
+    if (riverArt.complete && riverArt.naturalWidth) revealRiver();
+    else riverArt.addEventListener('load', revealRiver, { once: true });
+
+    const menu = $('menu');
+    function toggleMenu(open) {
+      menu.setAttribute('aria-expanded', open);
+      $('nav').classList.toggle('open', open);
+    }
+    menu.onclick = () => {
+      const open = menu.getAttribute('aria-expanded') !== 'true';
+      toggleMenu(open);
+      if (open) $('nav').firstElementChild.focus();
+    };
+    document.addEventListener('click', e => {
+      if (!menu.contains(e.target)) toggleMenu(false);
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && menu.getAttribute('aria-expanded') === 'true') {
+        toggleMenu(false);
+        menu.focus();
+      }
+    });
+
+    const preview = document.querySelector('#preview .plate-frame');
+    const views = document.querySelectorAll('[data-view]');
+    views.forEach(view => view.onclick = () => {
+      views.forEach(btn => btn.setAttribute('aria-pressed', btn === view));
+      preview.dataset.zoomSrc = preview.firstElementChild.src = 'assets/' + view.dataset.view + '.webp';
+      preview.dataset.zoomCaption = view.textContent;
+      preview.firstElementChild.alt = '放大查看' + view.textContent;
+    });
+
+    const stages = {
+      prep: {
+        img: 'assets/prep.webp',
+        caption: '备稿与商单闭环：全局速记、交稿时间表与商单袋',
+        title: '把灵感和商单需求放在一起',
+        summary: '任意页面一键呼出浮窗记下想法、截图与链接，按交稿日期归入选题袋或商单袋，纯本地离线也能跑通。',
+        points: [
+          ['全局速记浮窗', '随时粘贴文字、截图与链接，关闭即回到原编辑选区。'],
+          ['商单袋自动提炼', '拖入 PDF 或 Word 需求文档，自动拆出卖点、必带项与禁忌红线。'],
+          ['双轨成稿出口', '可站内带料起草，也可导出备料单去外部工具写完再原地导入。']
+        ]
+      },
+      writing: {
+        img: 'assets/writing.webp',
+        caption: '成稿工作区：左侧对话定向改段、中间按段精修与右侧标题候选',
+        title: '选中哪一段，就改哪一段',
+        summary: '导入 Markdown 直入纸面稿纸，左侧一句话定向改段，正文支持插入组件、查找替换与飞书图片自动转存。',
+        points: [
+          ['按段定向精修', '只动选中段落，不破坏全文语气与结构，告别整篇重写失控。'],
+          ['逐字对比', '未保存内容自动本机暂存，随时查看任意一次改稿的逐字对比。'],
+          ['五印进度清晰可见', '正文、标题、质检、封面、横幅五道状态一目了然，拒绝漏项。']
+        ]
+      },
+      quality: {
+        img: 'assets/quality.webp',
+        caption: '朱雀 AI 味质检与零成本本地发布体检',
+        title: '发稿前，查漏图、错链和禁用词',
+        summary: '同时覆盖朱雀 AI 味检测与零成本本地发布体检，把外链失效、手机端文字墙与商单禁忌逐段标在纸边。',
+        points: [
+          ['朱雀纸边批注', '支持 API 在线检测或拖入 PDF 报告，标红段落支持并发改写或保留原样。'],
+          ['本地发布体检', '即时拦下飞书临时图、本地路径图、空标题或超长截断标题。'],
+          ['商单红线核对', '关联商单袋后自动核对必带信息与禁用表述，提供段落级定位。']
+        ]
+      },
+      schedule: {
+        img: 'assets/schedule.webp',
+        caption: '一周排期日历：下一篇倒计时、空版占位与过点提醒',
+        title: '看看这周还有哪天空着',
+        summary: '待排稿件按就绪状态筛选并拖拽排期，备稿袋的目标日以虚线占位，过点未发自动标红提醒确认。',
+        points: [
+          ['七日视图一目了然', '清晰看到本周已排篇目与空档，轻松规划头条与次条节奏。'],
+          ['备稿排期打通', '还没动笔的商单或选题先占好坑位，成稿后自动无缝接棒。'],
+          ['真实发表留档', '标记已发时记录真实发布时间，方便后续复盘前七天走势。']
+        ]
+      },
+      insights: {
+        img: 'assets/insights.webp',
+        caption: '数据复盘与个人写作风格沉淀',
+        title: '哪些文章值得再写一篇？',
+        summary: '导入公众号后台 XLS 报表，对比题材与标题套路表现，把复盘结论直接带入下一篇的改稿对话。',
+        points: [
+          ['多维复盘视图', '自动汇总每日阅读趋势、流量来源占比与单篇明细补齐。'],
+          ['复盘回流稿面', '关联实验记录后，打开新稿侧栏即提示本篇要验证的改法。'],
+          ['固化个人文风', '投喂一至五篇历史代表作提炼个人口吻，保存为本地写作技能。']
+        ]
+      }
+    };
+
+    const platforms = {
+      dsh: {
+        title: '在 DeepSeek Harness 里接着写',
+        summary: '在 DeepSeek Harness 桌面版或网页版侧栏一键进入完整工作台。纯 JS 零运行时依赖，macOS、Windows、Linux 全平台通用，与 CLI 实时共享同一份本地数据目录。',
+        facts: [
+          ['适合人群', 'DeepSeek Harness 桌面版与网页版重度用户'],
+          ['模型配置', '直接复用 DSH 宿主模型，支持按写作、标题、视觉分槽位分配'],
+          ['数据互通', '读写本机 ~/.dsh/dsh-xiaoyue-write-flow/，内置跨进程文件锁']
+        ],
+        label: '桌面版命令行安装（网页版将 desktop 改为 web）',
+        cmd: 'dsh plugin --profile desktop add dsh-xiaoyue-write-flow',
+        steps: [
+          '也可直接在 DeepSeek Harness 的「插件 → 添加插件」中输入 <strong>dsh-xiaoyue-write-flow</strong> 一键安装。',
+          '安装桌面版前请完全退出 DeepSeek Harness，完成后重新打开。',
+          '重启后在左侧边栏点击「小钥写作工作流」图标即可开始使用。'
+        ],
+        linkHref: 'https://github.com/DuebassLei/dsh-xiaoyue-write-flow#方式一deepseek-harness-插件',
+        linkText: '查看完整 DSH 文档',
+        note: '需 DSH 0.2.x'
+      },
+      cli: {
+        title: '在终端或编程助手里处理稿件',
+        summary: '不装任何宿主即可完整调用全部 13 个子命令，均支持 JSON 结构化输出与标准输入管道。搭配内置 Skill 文件，直接用自然语言让外部 Agent 帮你排版、体检、转小红书并推草稿箱。',
+        facts: [
+          ['适合人群', 'Claude Code / Cursor / Codex 用户与自动化脚本玩家'],
+          ['核心能力', '备稿、体检、排版、SVG 卡、封面、小红书导出、推草稿箱全覆盖'],
+          ['数据互通', '与 DSH 共享本机目录，命令行产出立即可视化精修']
+        ],
+        label: '全局安装或通过 npx 免安装试用（需 Node.js 20+）',
+        cmd: 'npm install -g dsh-xiaoyue-write-flow',
+        steps: [
+          '执行上方命令全局安装，运行 <code>dsh-xiaoyue-write-flow --help</code> 查看全部 13 个子命令。',
+          '想先免安装体验，可直接运行 <code>npx dsh-xiaoyue-write-flow --help</code>。',
+          '在 Claude Code 或 Cursor 中加载内置 <code>dsh-xiaoyue-write-flow-cli</code> 技能，即可用自然语言调用。'
+        ],
+        linkHref: 'https://github.com/DuebassLei/dsh-xiaoyue-write-flow#方式二独立-cli-与外部-agent',
+        linkText: '查看 13 个子命令速查',
+        note: '零运行时依赖 · 支持 --json'
+      }
+    };
+
+
+    const names = ['备稿', '精修', '质检', '排期', '复盘'];
+    const entries = Object.values(stages);
+    const stagesEl = $('stages');
+    stagesEl.innerHTML = names.map((name, i) =>
+      `<li><button aria-pressed="false"><small>0${i+1}</small>${name}</button></li>`
+    ).join('');
+    const buttons = [...stagesEl.querySelectorAll('button')];
+    function show(i) {
+      const stage = entries[i];
+      buttons.forEach((btn, j) => btn.setAttribute('aria-pressed', i === j));
+      $('folioImg').src = $('folioFrame').dataset.zoomSrc = stage.img;
+      $('folioImg').alt = $('folioFrame').dataset.zoomCaption = stage.caption;
+      $('stageText').innerHTML = `<h3>${stage.title}</h3><p>${stage.summary}</p>
+        <dl>${stage.points.map(([label, detail]) => `<dt>${label}</dt><dd>${detail}</dd>`).join('')}</dl>`;
+    }
+    buttons.forEach((btn, i) => btn.onclick = () => show(i));
+    show(0);
+
+    const tabs = document.querySelectorAll('[data-platform]');
+    function setPlatform(key) {
+      const p = platforms[key];
+      tabs.forEach(t => {
+        const active = t.dataset.platform === key;
+        t.id = 'tab-' + t.dataset.platform;
+        t.tabIndex = active ? 0 : -1;
+        t.setAttribute('aria-selected', active);
+        t.setAttribute('aria-controls', 'panel');
+      });
+      $('panel').setAttribute('aria-labelledby', 'tab-' + key);
+      $('platformTitle').textContent = p.title;
+      $('platformSummary').textContent = p.summary;
+      $('platformFacts').innerHTML = p.facts.map(([dt, dd]) => `<div class="fact"><dt>${dt}</dt><dd>${dd}</dd></div>`).join('');
+      $('installLabel').textContent = p.label;
+      $('installCmd').textContent = p.cmd;
+      $('installSteps').innerHTML = p.steps.map((s) => `<li><span>${s}</span></li>`).join('');
+      $('platformLink').href = p.linkHref;
+      $('platformLink').textContent = p.linkText;
+      $('platformNote').textContent = p.note;
+      $('copyCmdBtn').textContent = '复制';
+    }
+    tabs.forEach((t) => t.addEventListener('click', () => setPlatform(t.dataset.platform)));
+    document.querySelector('.tabs').onkeydown = e => {
+      const index = [...tabs].indexOf(e.target);
+      const next = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: tabs.length - 1 }[e.key];
+      if (next === undefined) return;
+      e.preventDefault();
+      const tab = tabs[(next + tabs.length) % tabs.length];
+      tab.click();
+      tab.focus();
+    };
+    setPlatform('dsh');
+
+    $('copyCmdBtn').addEventListener('click', async (e) => {
+      try { await navigator.clipboard.writeText($('installCmd').textContent); e.target.textContent = '已复制'; }
+      catch { e.target.textContent = '请手动复制'; }
+      setTimeout(() => { e.target.textContent = '复制'; }, 1800);
+    });
+
+    const lightbox = $('lightboxDialog');
+    document.addEventListener('click', (e) => {
+      const zoom = e.target.closest('[data-zoom-src]');
+      if (zoom) {
+        $('lightboxImg').src = zoom.dataset.zoomSrc;
+        $('lightboxImg').alt = $('lightboxCaption').textContent = zoom.dataset.zoomCaption || '';
+        lightbox.showModal();
+        lightbox.scrollTo(0, 0);
+        return;
+      }
+      const open = e.target.closest('[data-open]');
+      if (open) return $(open.dataset.open).showModal();
+      if (e.target.closest('[data-close]') || e.target.tagName === 'DIALOG') e.target.closest('dialog')?.close();
+    });
+  </script>
+</body>
+</html>

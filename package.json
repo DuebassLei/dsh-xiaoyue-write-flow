@@ -1,0 +1,87 @@
+{
+  "name": "dsh-xiaoyue-write-flow",
+  "version": "0.4.17",
+  "description": "DeepSeek Harness 插件「小钥写作工作流」：写稿、按段改稿、朱雀报告质检、公众号排版预览和一键复制。",
+  "type": "module",
+  "main": "src/host.js",
+  "bin": {
+    "dsh-xiaoyue-write-flow": "./bin/dsh-xiaoyue-write-flow.js"
+  },
+  "exports": {
+    ".": "./src/host.js",
+    "./client": "./dist/client.js",
+    "./icon": "./icon.svg",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-renderer",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar"
+      ]
+    }
+  },
+  "engines": {
+    "node": ">=20",
+    "dsh": ">=0.2.1-rc.5 <0.2.2-0 || >=0.2.2-rc.1 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0"
+  },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "dsh-plugin",
+    "wechat"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DuebassLei/dsh-xiaoyue-write-flow.git"
+  },
+  "homepage": "https://github.com/DuebassLei/dsh-xiaoyue-write-flow#readme",
+  "license": "MIT",
+  "author": "小钥",
+  "icon": "./icon.svg",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "watch": "node scripts/build.mjs --watch",
+    "dev": "node scripts/dev.mjs",
+    "test": "node scripts/test.mjs",
+    "prepack": "npm run build",
+    "check:package": "node scripts/check-package.mjs",
+    "smoke:package": "node scripts/smoke-package.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "gifenc": "^1.0.3",
+    "jpeg-js": "^0.4.4",
+    "pngjs": "^7.0.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "saxes": "6.0.0",
+    "unpdf": "1.4.0",
+    "yauzl": "3.4.0"
+  },
+  "files": [
+    "bin",
+    "src",
+    "client/article-score.js",
+    "client/review-model.js",
+    "client/xhs-alpine-css.js",
+    "client/xhs-notebook-css.js",
+    "client/xhs-card-balance.js",
+    "client/xhs-free-layout.js",
+    "client/xhs-card-decor.js",
+    "client/xhs-card-html.js",
+    "dist",
+    "skills",
+    "vendor",
+    "icon.svg",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE"
+  ]
+}

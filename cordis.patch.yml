@@ -1,0 +1,4 @@
+# dsh-xiaoyue-write-flow：同一个包提供 host 半片和浏览器半片
+- insert:
+    - id: dsh-xiaoyue-write-flow
+      name: 'dsh-xiaoyue-write-flow'

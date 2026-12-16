@@ -1,0 +1,68 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>技能</title><link rel="stylesheet" href="shared.css">
+<style>
+.first-sec{margin-top:34px}
+.spec{display:grid;grid-template-columns:120px 1fr 200px;gap:32px;padding:30px 0;border-bottom:1px solid var(--line);align-items:start}
+.spec:first-of-type{border-top:1px solid var(--ink)}
+.spec .lb{font-family:var(--serif);font-size:18px;font-weight:600;letter-spacing:.3em}
+.spec .lb small{display:block;margin-top:8px;font-family:var(--sans);font-size:12px;font-weight:400;letter-spacing:0;color:var(--ink3)}
+.spec .acts{display:flex;flex-direction:column;align-items:flex-end;gap:12px}
+.quote{font-family:var(--serif);font-size:20px;line-height:1.75;color:var(--ink);position:relative;padding-left:22px}
+.quote::before{content:'';position:absolute;left:0;top:6px;bottom:6px;width:2px;background:var(--cinnabar)}
+.facts{margin-top:16px;display:flex;gap:26px;font-size:12px;color:var(--ink3)}
+.facts b{font-family:var(--mono);font-weight:500;color:var(--ink2)}
+.swatches{display:flex;gap:18px}
+.sw{width:200px}
+.sw .im{aspect-ratio:2.35/1;border:1px solid var(--line);position:relative;overflow:hidden}
+.sw .im.dark{background:radial-gradient(120% 120% at 50% 120%,#c86a3a 0,#3a1d12 45%,#121110 75%)}
+.sw .im.dark::after{content:'至暗之后，\A终见曙光。';white-space:pre;position:absolute;left:14px;top:18px;font-family:var(--serif);font-size:15px;line-height:1.4;color:#f2d7b8}
+.sw .im.warm{background:#efe6d6}
+.sw .im.warm::after{content:'一稿 · 多发';position:absolute;left:14px;bottom:12px;font-family:var(--serif);font-size:15px;color:#1b1a17;letter-spacing:.2em}
+.sw .im.warm::before{content:'';position:absolute;right:16px;top:14px;width:42px;height:42px;border-radius:50%;background:#A84B2C;opacity:.9}
+.sw span{display:block;margin-top:8px;font-size:13px;color:var(--ink2)}
+.sw.add .im{border-style:dashed;display:grid;place-items:center;background:transparent;font-size:13px;color:var(--ink3);cursor:pointer}
+.empty-s{font-family:var(--serif);font-size:16px;color:var(--ink2);line-height:1.8}
+.empty-s span{display:block;font-family:var(--sans);font-size:13px;color:var(--ink3)}
+.builtin-head{display:flex;align-items:baseline;gap:12px;margin:52px 0 18px}
+.seals{display:grid;grid-template-columns:1fr 1fr;gap:0 48px;border-top:1px solid var(--line)}
+.sk{display:grid;grid-template-columns:38px 1fr auto;gap:16px;align-items:center;padding:14px 0;border-bottom:1px solid var(--hair)}
+.sk i{font-style:normal;width:34px;height:34px;display:grid;place-items:center;font-family:var(--serif);font-size:16px;font-weight:700;color:var(--ink);border:1.5px solid var(--ink);border-radius:3px}
+.sk.mine i{color:var(--cinnabar);border-color:var(--cinnabar);background:var(--cinnabar-soft)}
+.sk b{font-size:14px;font-weight:500}
+.sk p{font-size:12px;color:var(--ink3);margin-top:2px}
+.sk code{font-family:var(--mono);font-size:11px;color:var(--ink3)}
+.sk .mine-t{font-size:12px;color:var(--cinnabar)}
+.foot{margin-top:18px;font-size:13px;color:var(--ink3);display:flex;gap:10px;align-items:center}
+.foot code{font-family:var(--mono);font-size:12px;color:var(--ink2);background:var(--sheet);border:1px solid var(--line);padding:2px 8px}
+</style></head><body data-page="skills"><div class="app"><nav class="rail"></nav>
+<main><div class="col">
+ <header><div class="mast"><h1>技能</h1><span class="date">决定 AI 怎么写、怎么画</span></div><div class="tools"><a class="btn line">导入几篇我的文章</a></div></header>
+ <div class="rule"></div>
+
+ <div class="sec first-sec"><h3>你的风格</h3><span class="hint">写稿、做图时自动带上</span></div>
+ <div class="spec"><div class="lb">口吻<small>从 12 篇文章里学的</small></div>
+  <div><p class="quote">Agent 翻邮箱只用了 21 秒，我攒这 5 单却花了大半年。效率最低的那个环节，原来是我自己。</p>
+   <div class="facts"><span>逗句比 <b>2.3</b></span><span>冒号 <b>0.9</b> / 千字</span><span>口头禅 <b>说实话 · 讲道理 · 老程序员碎碎念</b></span></div></div>
+  <div class="acts"><a class="btn line sm">看全部规则</a><a class="ulink">再喂几篇</a></div></div>
+ <div class="spec"><div class="lb">封面<small>2 套自定义</small></div>
+  <div class="swatches"><div class="sw"><div class="im dark"></div><span>Field Report · 暗场暖光</span></div><div class="sw"><div class="im warm"></div><span>宣纸朱印</span></div><div class="sw add"><div class="im">＋ 从参考图新建</div></div></div>
+  <div class="acts"><a class="ulink">管理封面风格</a></div></div>
+ <div class="spec"><div class="lb">插图<small>还没有自定义</small></div>
+  <div class="empty-s">还在用内置的 6 种插图风格。<span>丢一张你喜欢的插图进来，它会学成一套，以后正文插图按这个画。</span></div>
+  <div class="acts"><a class="btn line sm">从一张图新建</a></div></div>
+
+ <div class="builtin-head"><div class="sec" style="margin:0"><h3>内置技能</h3><em>10</em><span class="hint">1 项用的是你的版本，其余都是内置，一般不用动</span></div></div>
+ <div class="seals">
+  <div class="sk"><i>写</i><div><b>写作</b><p>写正文、对话改稿</p></div><code>writer.md</code></div>
+  <div class="sk"><i>题</i><div><b>标题</b><p>出标题候选和摘要</p></div><code>headline.md</code></div>
+  <div class="sk mine"><i>去</i><div><b>去 AI 味</b><p>改写朱雀标红的段落</p></div><span class="mine-t">你的版本</span></div>
+  <div class="sk"><i>朱</i><div><b>朱雀流程</b><p>按报告逐段改，什么时候停手</p></div><code>zhuque.md</code></div>
+  <div class="sk"><i>幅</i><div><b>开头横幅</b><p>按文章写横幅规格</p></div><code>banner.md</code></div>
+  <div class="sk"><i>封</i><div><b>封面生成</b><p>按文章和所选风格写封面提示词</p></div><code>cover.md</code></div>
+  <div class="sk"><i>图</i><div><b>正文插图</b><p>识别插图位置，按风格生成插图</p></div><code>inline-diagram.md</code></div>
+  <div class="sk"><i>卡</i><div><b>公众号动画卡片</b><p>按段落生成概念、步骤、对比、数据与演示卡</p></div><code>wechat-svg-cards.md</code></div>
+  <div class="sk"><i>串</i><div><b>一稿多发 · 串推</b><p>从母稿压出即刻动态串或 X 串推</p></div><code>repurpose-thread.md</code></div>
+  <div class="sk"><i>书</i><div><b>一稿多发 · 小红书</b><p>把母稿拆成 5～8 页小红书卡片和文案</p></div><code>repurpose-xhs.md</code></div>
+ </div>
+ <p class="foot">想换成你自己的版本，把同名文件放进 <code>~/.dsh-xiaoyue-write-flow/skills</code><a class="ulink">复制路径</a></p>
+ <div class="colophon">小钥 · 编辑部</div>
+</div></main></div><script src="rail.js"></script></body></html>

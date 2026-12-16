@@ -1,0 +1,103 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>排期</title><link rel="stylesheet" href="shared.css">
+<style>
+.wknav{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink2)}
+.wknav a{padding:6px 10px;cursor:pointer}
+.wknav a.cur{color:var(--ink);border-bottom:1px solid var(--ink)}
+.next{display:grid;grid-template-columns:1fr auto;align-items:end;gap:40px;padding:48px 0 42px;border-bottom:1px solid var(--line)}
+.next .k{font-size:12px;color:var(--ink3);letter-spacing:.06em;display:flex;gap:10px;align-items:center}
+.next h2{text-wrap:balance;word-break:keep-all;overflow-wrap:anywhere;font-family:var(--serif);font-size:30px;line-height:1.45;font-weight:700;margin-top:14px}
+.next .m{margin-top:12px;font-size:13px;color:var(--ink3)}
+.next .m span+span::before{content:'·';margin:0 9px}
+.clock{text-align:right}
+.clock .n{font-family:var(--serif);font-size:64px;line-height:1;font-weight:400;letter-spacing:.02em;font-variant-numeric:tabular-nums}
+.clock .n small{font-size:20px;color:var(--ink3);margin:0 6px}
+.clock .c{margin-top:10px;font-size:12px;color:var(--ink3);letter-spacing:.1em}
+.week{display:grid;grid-template-columns:repeat(7,1fr);border-top:1px solid var(--ink);border-bottom:1px solid var(--hair);margin-top:42px}
+.day{border-right:1px solid var(--hair);min-height:296px;padding:0 12px 18px;position:relative;display:flex;flex-direction:column}
+.day:last-child{border-right:0}
+.dh{display:flex;align-items:baseline;justify-content:space-between;padding:14px 0 14px;border-bottom:1px solid var(--hair);margin-bottom:12px}
+.dh b{font-family:var(--serif);font-size:30px;font-weight:400;line-height:1;font-variant-numeric:tabular-nums}
+.dh span{font-size:12px;color:var(--ink3);letter-spacing:.1em}
+.day.past .dh b{color:var(--ink3)}
+.day.today{background:var(--sheet);border-right-color:var(--line);box-shadow:inset 1px 0 0 var(--line),inset 0 -1px 0 var(--line)}
+.day.today::before{content:'';position:absolute;top:-1px;left:0;right:0;height:3px;background:var(--cinnabar)}
+.day.today .dh b{color:var(--cinnabar);font-weight:600}
+.e{padding:9px 0 11px;border-bottom:1px dashed var(--line)}
+.e:last-child{border-bottom:0}
+.e .t{font-family:var(--mono);font-size:12px;color:var(--ink2);display:flex;align-items:center;gap:5px}
+.e h5{font-family:var(--serif);font-size:14px;line-height:1.58;font-weight:600;margin:5px 0 6px;color:var(--ink)}
+.e .s{font-size:12px;color:var(--ink3)}
+.e.over .t{color:var(--cinnabar)}
+.e.over .t::before{content:'';width:5px;height:5px;border-radius:50%;background:var(--cinnabar);flex:none}
+.e.over h5{color:var(--ink2);font-weight:500}
+.e.done .t{color:var(--ink3)}
+.e.done h5{color:var(--ink2);font-weight:400}
+.e.done .s{color:var(--ink2)}
+.e.done .s::before{content:'✓ ';color:var(--ink)}
+.e.ready .s{color:var(--ok)}
+.blank{flex:1;min-height:198px;margin-top:2px;border:1px dashed var(--line);display:grid;place-items:center;background:repeating-linear-gradient(135deg,transparent 0 9px,rgba(93,88,79,.055) 9px 10px);cursor:pointer}
+.blank span{font-family:var(--serif);font-size:13px;color:var(--ink2);letter-spacing:.3em;background:var(--paper);padding:3px 8px}
+.blank em{display:block;font-style:normal;font-size:12px;color:var(--ink2);letter-spacing:0;margin-top:6px;text-align:center}
+.over-list .r{display:grid;grid-template-columns:96px 1fr auto;gap:18px;align-items:center;height:52px;border-bottom:1px solid var(--hair)}
+.over-list .r .w{font-family:var(--mono);font-size:12px;color:var(--cinnabar)}
+.over-list .r .ti{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.over-list .acts{display:flex;gap:8px;align-items:center}
+.over-list .acts a.tx{font-size:13px;color:var(--ink2);padding:0 6px;cursor:pointer}
+.over-list .more{display:flex;align-items:center;gap:10px;margin-top:16px;font-size:13px;color:var(--ink2);cursor:pointer}
+.over-list .more::after{content:'';flex:1;height:1px;background:var(--hair)}
+.dock{display:grid;grid-template-columns:1fr 1fr;gap:0 40px}
+.dock .r{display:grid;grid-template-columns:44px 1fr auto;gap:14px;align-items:center;height:52px;border-bottom:1px solid var(--hair)}
+.dots{display:flex;gap:4px}.dots b{width:5px;height:5px;border-radius:50%;background:var(--ink)}.dots b.n{background:transparent;box-shadow:inset 0 0 0 1px var(--ink2)}.dots b.o{background:var(--line)}
+.dock .ti{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+</style></head><body data-page="schedule"><div class="app"><nav class="rail"></nav>
+<main><div class="col">
+ <header><div class="mast"><h1>排期</h1><span class="date">十二月第一周　11/30 – 12/06</span></div>
+  <div class="wknav"><a>‹ 上一周</a><a class="cur">本周</a><a>下一周 ›</a><span class="mono" style="margin-left:14px;font-size:11px;color:var(--ink3)">Asia/Shanghai</span></div></header>
+ <div class="rule"></div>
+ <div class="proof"><span class="label">发版提醒</span>
+  <span class="item"><b>6</b>篇过了发出时间，等你确认</span>
+  <span class="item calm"><b>1</b>篇今晚发</span>
+  <span class="item calm"><b>1</b>天空版</span>
+  <a class="ulink all">逐条确认</a></div>
+
+ <section class="next">
+  <div><div class="k"><span class="seal">下一篇</span>今天 20:00 · 星期六</div>
+   <h2>全球开源前三，阶跃放出旗舰：<br>Step 5 Preview 实测，一张截图做出完整应用</h2>
+   <div class="m"><span>五道工序已齐</span><span>8,214 字</span><span>封面已定</span></div></div>
+  <div class="clock"><div class="n">07<small>时</small>48<small>分</small></div><div class="c">距 离 推 送</div></div>
+ </section>
+
+ <div class="week">
+  <div class="day past"><div class="dh"><b>30</b><span>周一</span></div>
+   <div class="e over"><div class="t">23:32</div><h5>剪辑提示词我一直写不好，直到把活交给了一个视频 Agent</h5></div></div>
+  <div class="day past"><div class="dh"><b>1</b><span>周二</span></div>
+   <div class="e done"><div class="t">20:00</div><h5>Lovart 全新升级：这次不卷模型，卷工作流</h5><div class="s">已发 · 3,412 读</div></div></div>
+  <div class="day past"><div class="dh"><b>2</b><span>周三</span></div>
+   <div class="e over"><div class="t">23:58</div><h5>Claude Code 额度没了，我借了朋友的 Codex</h5></div></div>
+  <div class="day past"><div class="dh"><b>3</b><span>周四</span></div>
+   <div class="e over"><div class="t">07:27</div><h5>给 WorkBuddy 挂上 lumimax 后，它揪出了吴承恩的笔误</h5></div>
+   <div class="e over"><div class="t">18:33</div><h5>写了一堆 CLAUDE.md 还是拦不住 Agent</h5></div></div>
+  <div class="day past"><div class="dh"><b>4</b><span>周五</span></div>
+   <div class="e over"><div class="t">23:00</div><h5>本以为国产模型接不住，Step 5 半小时改十几个文件</h5></div></div>
+  <div class="day today"><div class="dh"><b>5</b><span>今天</span></div>
+   <div class="e ready"><div class="t">20:00</div><h5>全球开源前三，阶跃放出旗舰：Step 5 Preview 实测</h5><div class="s">✓ 已就绪</div></div></div>
+  <div class="day"><div class="dh"><b>6</b><span>周日</span></div>
+   <div class="blank"><div><span>空版</span><em>＋ 排一篇</em></div></div></div>
+ </div>
+
+ <div class="sec"><h3>过点待确认</h3><em>6</em><span class="hint">红点条目都在这集中处理，发了就标记，没发就改期</span><span class="right ulink">上周还有 1 篇 →</span></div>
+ <div class="over-list">
+  <div class="r"><span class="w">11/30 23:32</span><span class="ti">剪辑提示词我一直写不好，直到把活交给了一个视频 Agent</span><span class="acts"><a class="btn dark sm">标记已发</a><a class="btn line sm">改期</a><a class="tx">取消</a></span></div>
+  <div class="r"><span class="w">12/02 23:58</span><span class="ti">Claude Code 额度没了，我借了朋友的 Codex，结果它比我自己还了解我的项目</span><span class="acts"><a class="btn dark sm">标记已发</a><a class="btn line sm">改期</a><a class="tx">取消</a></span></div>
+  <div class="r"><span class="w">12/03 07:27</span><span class="ti">给 WorkBuddy 挂上 lumimax 后，我把西游记丢进去，它揪出了吴承恩的笔误</span><span class="acts"><a class="btn dark sm">标记已发</a><a class="btn line sm">改期</a><a class="tx">取消</a></span></div>
+  <div class="more">其余 3 篇 · 展开 ↓</div>
+ </div>
+
+ <div class="sec"><h3>待排</h3><em>3</em><span class="hint">拖到上面某一天，默认排到晚上 20:00</span></div>
+ <div class="dock">
+  <div class="r"><span class="dots"><b></b><b></b><b></b><b></b><b></b></span><span class="ti">等 AI 干活太无聊？我给 DeepSeek Harness 写了个「合成大鲸鱼」</span><span class="ulink">排到周日</span></div>
+  <div class="r"><span class="dots"><b></b><b></b><b class="n"></b><b class="o"></b><b class="o"></b></span><span class="ti">实测 MiniMax 的 2.7 万亿大模型 M4 — 至暗之后，终见曙光</span><span class="mute" style="font-size:12px">还差 3 项</span></div>
+  <div class="r"><span class="dots"><b></b><b></b><b class="n"></b><b class="o"></b><b class="o"></b></span><span class="ti">Gemini 4 Neon 发布，Google 彻底翻身，Opus 5.5 又被干翻了</span><span class="mute" style="font-size:12px">还差 3 项</span></div>
+ </div>
+ <div class="colophon">小钥 · 编辑部</div>
+</div></main></div><script src="rail.js"></script></body></html>

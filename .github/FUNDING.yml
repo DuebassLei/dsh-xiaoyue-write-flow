@@ -1,0 +1,3 @@
+# GitHub 顶部「Sponsor」按钮配置（指向仓库内的赞赏说明页）
+# 推送至默认分支后，请在仓库 Settings -> General -> Features 中勾选 Sponsorships
+custom: ["https://github.com/DuebassLei/dsh-xiaoyue-write-flow/blob/main/SPONSOR.md"]

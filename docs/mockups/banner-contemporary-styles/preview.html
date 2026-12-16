@@ -1,0 +1,903 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>动态内容艺术横幅 · 4 套新方案预览</title>
+<style>
+  :root {
+    --bg: #F0EFEA;
+    --surface: #FFFFFF;
+    --ink: #161618;
+    --muted: #5A5C64;
+    --border: #E0DFDA;
+    --radius: 14px;
+    --sans: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Helvetica Neue', sans-serif;
+    --serif: 'Songti SC', 'STSong', 'Source Han Serif SC', 'Noto Serif SC', Georgia, serif;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font-family: var(--sans); -webkit-font-smoothing: antialiased; }
+
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: rgba(252, 251, 248, 0.94);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+  }
+  .topbar-inner {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 13px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .brand {
+    font-size: 16px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+
+  .swatches {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .swatch {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: 2px solid transparent;
+    padding: 0;
+    cursor: pointer;
+    background: var(--c);
+    transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .swatch:hover { transform: scale(1.12); }
+  .swatch[aria-pressed="true"] {
+    box-shadow: 0 0 0 2px #FCFBF8, 0 0 0 4px var(--ink);
+    transform: scale(1.06);
+  }
+
+  .segmented {
+    display: inline-flex;
+    background: #E5E4DE;
+    padding: 3px;
+    border-radius: 8px;
+  }
+  .segmented button {
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 5px 11px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background-color 160ms ease, color 160ms ease;
+  }
+  .segmented button[aria-pressed="true"] {
+    background: #FFFFFF;
+    color: var(--ink);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  }
+
+  .replay-btn {
+    border: 1px solid var(--border);
+    background: #FFFFFF;
+    color: var(--ink);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 6px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background-color 160ms ease, border-color 160ms ease;
+  }
+  .replay-btn:hover { background: #F5F4F0; border-color: #C7C5BD; }
+
+  .page {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 36px 24px 88px;
+  }
+  .intro {
+    margin: 0 0 44px;
+    max-width: 70ch;
+  }
+  .intro h1 {
+    margin: 0 0 10px;
+    font-size: clamp(26px, 3.4vw, 38px);
+    line-height: 1.2;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+  .intro p {
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.75;
+    color: var(--muted);
+  }
+
+  .showcase {
+    display: flex;
+    flex-direction: column;
+    gap: 56px;
+  }
+  .banner-block {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .block-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .block-title-group h2 {
+    margin: 0 0 4px;
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+  .block-title-group p {
+    margin: 0;
+    font-size: 14px;
+    color: var(--muted);
+    line-height: 1.55;
+  }
+
+  .stage {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 34px 24px;
+    display: flex;
+    justify-content: center;
+  }
+  .article-frame {
+    width: 100%;
+    max-width: 600px;
+    transition: max-width 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  body.mobile-view .article-frame {
+    max-width: 334px;
+    outline: 1px dashed #B8B5AC;
+    outline-offset: 12px;
+  }
+  .article-title {
+    margin: 0 0 18px;
+    font-size: 20px;
+    font-weight: 800;
+    line-height: 1.4;
+    color: #161618;
+  }
+  body.mobile-view .article-title { font-size: 18px; }
+  .svg-mount svg { display: block; width: 100%; height: auto; }
+  .article-excerpt {
+    margin: 18px 0 0;
+    font-size: 15px;
+    line-height: 1.85;
+    color: #3F3F46;
+  }
+  body.mobile-view .article-excerpt { font-size: 14px; }
+
+  .meta-line {
+    font-size: 13px;
+    color: var(--muted);
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  @media (max-width: 640px) {
+    .topbar-inner { padding: 12px 16px; }
+    .page { padding: 24px 16px 64px; }
+    .stage { padding: 22px 14px; }
+  }
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">动态内容艺术横幅 · 4 套新方案</div>
+      <div class="controls">
+        <div class="swatches" id="swatches" role="group" aria-label="切换主题色"></div>
+        <div class="segmented" id="viewport-toggle" role="group" aria-label="切换预览宽度">
+          <button type="button" data-mode="desktop" aria-pressed="true">桌面 600px</button>
+          <button type="button" data-mode="mobile" aria-pressed="false">手机 334px</button>
+        </div>
+        <button type="button" class="replay-btn" id="replay-all">重播动画</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="page">
+    <section class="intro">
+      <h1>左栏艺术定调，右栏“活起来讲清文章”</h1>
+      <p>吸收「大字海报」与「标题卡」最打动人的动态内容表达（划掉旧痛点、终端逐行构建、对话交付流、分镜取景框扫描、播放头时间轴、Bento 数据联动与范式开关），用四套全新的视觉质感重新演绎。每一套的右栏都会按文章内容动态切换。</p>
+    </section>
+
+    <div class="showcase" id="showcase"></div>
+  </main>
+
+<script>
+const THEMES = {
+  orange: { name: '品牌橙', main: '#C9643E', soft: '#FCF5EE', tint: '#F5DFCE', line: '#D4A587', mark: '#F6DF9E', deep: '#171210', panel: '#221B18', bright: '#F09D78' },
+  blue:   { name: '科技蓝', main: '#2952B6', soft: '#F2F6FC', tint: '#D8E5FA', line: '#9AB3DE', mark: '#F3DF9E', deep: '#0D1322', panel: '#161F36', bright: '#7EA8FF' },
+  teal:   { name: '薄荷绿', main: '#0C7D6C', soft: '#F1F8F6', tint: '#D2EBE3', line: '#8FBDB0', mark: '#F4DF9F', deep: '#0A1917', panel: '#122825', bright: '#5BD6B8' },
+  ink:    { name: '墨黑',   main: '#1A1D23', soft: '#F6F4EF', tint: '#E5E1D8', line: '#B5AFA4', mark: '#E8CFA0', deep: '#111215', panel: '#1C1E24', bright: '#D4B98A' },
+  navy:   { name: '藏青金', main: '#183053', soft: '#F3F6FA', tint: '#DCE5F2', line: '#C6AA6E', mark: '#F1DC9E', deep: '#0C1524', panel: '#152338', bright: '#DFC080' },
+  violet: { name: '葡萄紫', main: '#5F3F98', soft: '#F6F3FC', tint: '#E6DFF7', line: '#B6A8D9', mark: '#F3DF9F', deep: '#140F21', panel: '#201836', bright: '#B69CFF' },
+  rose:   { name: '胭脂红', main: '#A6344C', soft: '#FCF3F5', tint: '#F6DCE0', line: '#D69FA8', mark: '#F5DFAA', deep: '#1C0E13', panel: '#2B161E', bright: '#F08CA0' },
+  forest: { name: '松柏金', main: '#184731', soft: '#F3F7F4', tint: '#DCE8DF', line: '#C4A86D', mark: '#F1DC9E', deep: '#0D1A13', panel: '#15291E', bright: '#D8BA7C' },
+};
+
+const SANS = "'PingFang SC','Hiragino Sans GB','Helvetica Neue','Microsoft YaHei',sans-serif";
+const SERIF = "'Songti SC','STSong','Source Han Serif SC','Noto Serif SC',Georgia,serif";
+const MONO = "Menlo,Consolas,'SF Mono',monospace";
+const TT = 3.8; // 入场动画总时长
+const EASE = '0.23 1 0.32 1';
+
+const state = {
+  theme: 'orange',
+  mobile: false,
+  variants: {
+    editorial: 'flip',
+    studio: 'terminal',
+    cinema: 'reel',
+    bento: 'metrics',
+  },
+};
+
+function esc(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+const kt = t => Math.max(0, Math.min(1, t / TT)).toFixed(4).replace(/0+$/, '').replace(/\.$/, '') || '0';
+
+function Fz(attr, vals, ts, spline = null, typ = null) {
+  const keys = ts.map(kt).join(';');
+  const vs = vals.join(';');
+  let ex = '';
+  if (spline) {
+    const sp = Array.isArray(spline) ? spline : Array(ts.length - 1).fill(spline);
+    ex = ` calcMode="spline" keySplines="${sp.join(';')}"`;
+  }
+  if (typ) return `<animateTransform attributeName="transform" type="${typ}" values="${vs}" keyTimes="${keys}"${ex} dur="${TT}s" fill="freeze"/>`;
+  return `<animate attributeName="${attr}" values="${vs}" keyTimes="${keys}"${ex} dur="${TT}s" fill="freeze"/>`;
+}
+
+const fIn = (t, d = 0.28) => Fz('opacity', [0, 0, 1, 1], [0, t, t + d, TT]);
+const fRise = (t, inner, dy = 16, d = 0.36) =>
+  `<g opacity="0">${fIn(t, d)}<g>${Fz(null, [`0 ${dy}`, `0 ${dy}`, '0 0', '0 0'], [0, t, t + d, TT], ['0 0 1 1', EASE, '0 0 1 1'], 'translate')}${inner}</g></g>`;
+const fPop = (cx, cy, t, inner, big = 1.07) =>
+  `<g opacity="0">${fIn(t, 0.08)}<g transform="translate(${cx} ${cy})"><g>${Fz(null, ['0.72', '0.72', String(big), '0.99', '1', '1'], [0, t, t + 0.18, t + 0.28, t + 0.36, TT], ['0 0 1 1', '0.3 0 0.6 1', '0.4 0 0.6 1', '0.4 0 0.6 1', '0 0 1 1'], 'scale')}<g transform="translate(${-cx} ${-cy})">${inner}</g></g></g></g>`;
+
+// 入场后循环轮流高亮（与标题卡一致）
+function cycleAnim(i, k, each = 1.6, low = 0.42) {
+  const e = 0.12 / k, s0 = i / k, s1 = (i + 1) / k;
+  let pts;
+  if (i === 0) pts = [[0, 1], [s1 - e, 1], [s1, low], [1 - e, low], [1, 1]];
+  else if (i === k - 1) pts = [[0, low], [s0, low], [s0 + e, 1], [1 - e, 1], [1, low]];
+  else pts = [[0, low], [s0, low], [s0 + e, 1], [s1 - e, 1], [s1, low], [1, low]];
+  const vals = pts.map(p => p[1]).join(';');
+  const keys = pts.map(p => Number(p[0].toFixed(4))).join(';');
+  return `<animate attributeName="opacity" values="${vals}" keyTimes="${keys}" dur="${(k * each).toFixed(1)}s" begin="${TT}s" repeatCount="indefinite"/>`;
+}
+
+// 扫光高光条（用于高亮成品卡）
+function shimmer(x, y, w, h, delay = TT) {
+  return `<path d="M${x + 16} ${y}h38l-${Math.round(h * 0.32)} ${h}h-38Z" fill="#FFFFFF" opacity="0">` +
+    `<animateTransform attributeName="transform" type="translate" values="0 0;${w - 50} 0;${w - 50} 0" keyTimes="0;0.34;1" dur="3.4s" begin="${delay}s" repeatCount="indefinite"/>` +
+    `<animate attributeName="opacity" values="0;0.26;0.26;0;0" keyTimes="0;0.05;0.28;0.34;1" dur="3.4s" begin="${delay}s" repeatCount="indefinite"/></path>`;
+}
+
+function avatarSvg(cx, cy, r, bg, fg, ch = '林', ring = '') {
+  const fs = Math.round(r * 0.9);
+  const outer = ring ? `<circle cx="${cx}" cy="${cy}" r="${r + 4}" fill="none" stroke="${ring}" stroke-width="1.3" stroke-opacity="0.7"/>` : '';
+  return outer + `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${bg}"/>` +
+    `<text x="${cx}" y="${Math.round(cy + fs * 0.35)}" font-size="${fs}" font-weight="800" fill="${fg}" text-anchor="middle" font-family="${SANS}">${esc(ch)}</text>`;
+}
+
+function checkSvg(cx, cy, r, bg = '#12A37F') {
+  return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${bg}" stroke="#FFFFFF" stroke-width="4"/>` +
+    `<path d="M${cx - r * 0.42} ${cy}l${r * 0.3} ${r * 0.32}l${r * 0.56} ${-r * 0.6}" fill="none" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>`;
+}
+
+// =========================================================================
+// 1. 刊物动态图解（editorial）— 温暖刊物纸底 + 宋体大字 + 右侧叙事动态图解
+// =========================================================================
+function buildEditorial(T, variant) {
+  let right = '';
+  const RX = 654, RW = 528;
+
+  if (variant === 'flip') {
+    // 剧场 A：旧痛点被划掉淡退 → 箭头生长 → 新范式卡片亮起扫光 + 绿勾
+    right =
+      // 旧痛点卡
+      fRise(0.45,
+        `<g>` +
+        `<animate attributeName="opacity" values="1;1;0.52;0.52" keyTimes="0;0.36;0.52;1" dur="${TT}s" fill="freeze"/>` +
+        `<rect x="${RX}" y="68" width="${RW}" height="122" rx="10" fill="#FFFFFF" stroke="#DDD7CC" stroke-width="1.8"/>` +
+        `<text x="${RX + 28}" y="110" font-size="24" font-weight="700" fill="#9A9389" font-family="${MONO}">OLD WAY</text>` +
+        `<text x="${RX + 28}" y="160" font-size="38" font-weight="800" fill="#4A4640">外挂 200 条零散规则</text>` +
+        `</g>` +
+        // 动态划掉的删除线
+        `<line x1="${RX + 24}" y1="146" x2="${RX + 24}" y2="146" stroke="${T.main}" stroke-width="4" stroke-linecap="round">` +
+        `${Fz('x2', [RX + 24, RX + 24, RX + 410, RX + 410], [0, 1.15, 1.55, TT], ['0 0 1 1', EASE, '0 0 1 1'])}` +
+        `</line>`, 14
+      ) +
+      // 中间生长的向下箭头
+      `<line x1="${RX + RW / 2}" y1="204" x2="${RX + RW / 2}" y2="204" stroke="${T.main}" stroke-width="4" stroke-linecap="round">` +
+      `${Fz('y2', [204, 204, 260, 260], [0, 1.55, 1.85, TT], ['0 0 1 1', EASE, '0 0 1 1'])}` +
+      `</line>` +
+      `<g opacity="0">${fIn(1.8, 0.12)}<path d="M${RX + RW / 2 - 12} 248L${RX + RW / 2} 262L${RX + RW / 2 + 12} 248" fill="none" stroke="${T.main}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g>` +
+      // 新范式高亮卡 + 扫光 + 绿勾
+      fPop(RX + RW / 2, 344, 1.95,
+        `<rect x="${RX}" y="276" width="${RW}" height="148" rx="12" fill="${T.main}"/>` +
+        `<text x="${RX + 30}" y="320" font-size="24" font-weight="700" fill="#FFFFFF" fill-opacity="0.82" font-family="${MONO}">NEW PARADIGM</text>` +
+        `<text x="${RX + 30}" y="372" font-size="42" font-weight="900" fill="#FFFFFF">把记性长进模型底层</text>` +
+        `<text x="${RX + 30}" y="406" font-size="24" font-weight="500" fill="#FFFFFF" fill-opacity="0.88">少写补丁，原生持续生效</text>` +
+        shimmer(RX, 276, RW, 148), 1.05
+      ) +
+      fPop(RX + RW - 8, 280, 2.45, checkSvg(RX + RW - 8, 280, 26), 1.25);
+  } else if (variant === 'steps') {
+    // 剧场 B：三步演进卡错峰浮现 + 入场后循环轮流高亮
+    const steps = [
+      { n: '01', t: '清理冗余外挂规则', s: '砍掉互相打架的补丁' },
+      { n: '02', t: '提炼稳定记忆结构', s: '把经验沉淀成原生权重' },
+      { n: '03', t: '跑通自进化闭环', s: '越用越顺手，不再反复教' },
+    ];
+    right =
+      `<line x1="${RX + 32}" y1="112" x2="${RX + 32}" y2="112" stroke="${T.line}" stroke-width="3">` +
+      `${Fz('y2', [112, 112, 376, 376], [0, 0.5, 1.45, TT], ['0 0 1 1', EASE, '0 0 1 1'])}` +
+      `</line>` +
+      steps.map((st, i) => {
+        const y = 66 + i * 124, ti = 0.55 + i * 0.32, last = i === 2;
+        return `<g>${cycleAnim(i, 3, 1.7, 0.45)}` +
+          fPop(RX + 32, y + 48, ti, `<circle cx="${RX + 32}" cy="${y + 48}" r="22" fill="${last ? T.main : '#FAF8F4'}" stroke="${T.main}" stroke-width="3"/>` +
+            `<text x="${RX + 32}" y="${y + 56}" font-size="22" font-weight="800" fill="${last ? '#FFFFFF' : T.main}" text-anchor="middle" font-family="${MONO}">${st.n}</text>`, 1.2) +
+          fRise(ti + 0.05,
+            `<rect x="${RX + 74}" y="${y}" width="${RW - 74}" height="100" rx="10" fill="${last ? T.main : '#FFFFFF'}" stroke="${last ? T.main : '#DDD7CC'}" stroke-width="1.8"/>` +
+            `<text x="${RX + 102}" y="${y + 46}" font-size="32" font-weight="800" fill="${last ? '#FFFFFF' : '#181614'}">${st.t}</text>` +
+            `<text x="${RX + 102}" y="${y + 82}" font-size="24" font-weight="500" fill="${last ? '#FFFFFF' : '#66605A'}" fill-opacity="${last ? 0.88 : 1}">${st.s}</text>` +
+            (last ? shimmer(RX + 74, y, RW - 74, 100) : ''), 14
+          ) + `</g>`;
+      }).join('');
+  } else {
+    // 剧场 C：动态对比柱状图生长 + 结论牌
+    right =
+      fRise(0.45,
+        `<rect x="${RX}" y="68" width="${RW}" height="240" rx="12" fill="#FFFFFF" stroke="#DDD7CC" stroke-width="1.8"/>` +
+        `<text x="${RX + 32}" y="114" font-size="26" font-weight="700" fill="#66605A">长任务一次通过率对比</text>` +
+        // 柱 1：旧方案
+        `<text x="${RX + 32}" y="166" font-size="26" font-weight="700" fill="#8C857B">外挂规则</text>` +
+        `<rect x="${RX + 158}" y="140" width="330" height="34" rx="17" fill="#F1EFEA"/>` +
+        `<rect x="${RX + 158}" y="140" width="0" height="34" rx="17" fill="#B8B2A8">${Fz('width', [0, 0, 128, 128], [0, 0.75, 1.35, TT], ['0 0 1 1', EASE, '0 0 1 1'])}</rect>` +
+        `<g opacity="0">${fIn(1.3, 0.2)}<text x="${RX + 300}" y="166" font-size="26" font-weight="800" fill="#8C857B">38%</text></g>` +
+        // 柱 2：新方案
+        `<text x="${RX + 32}" y="246" font-size="26" font-weight="800" fill="#181614">原生记忆</text>` +
+        `<rect x="${RX + 158}" y="220" width="330" height="34" rx="17" fill="${T.tint}"/>` +
+        `<rect x="${RX + 158}" y="220" width="0" height="34" rx="17" fill="${T.main}">${Fz('width', [0, 0, 294, 294], [0, 1.15, 1.85, TT], ['0 0 1 1', EASE, '0 0 1 1'])}</rect>` +
+        `<g opacity="0">${fIn(1.8, 0.2)}<text x="${RX + 464}" y="246" font-size="26" font-weight="900" fill="${T.main}" text-anchor="end">89%</text></g>`, 12
+      ) +
+      fPop(RX + RW / 2, 376, 1.95,
+        `<rect x="${RX}" y="330" width="${RW}" height="92" rx="12" fill="${T.main}"/>` +
+        `<text x="${RX + RW / 2}" y="388" font-size="34" font-weight="900" fill="#FFFFFF" text-anchor="middle">稳定性提升 2.3 倍 · 零重复调教</text>` +
+        shimmer(RX, 330, RW, 92), 1.05
+      );
+  }
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1246 490" width="100%" style="display:block;max-width:100%;height:auto;font-family:${SANS};">` +
+    `<rect x="0" y="0" width="1246" height="490" fill="#FAF8F4"/>` +
+    `<rect x="0" y="0" width="1246" height="6" fill="#181614"/>` +
+    `<rect x="0" y="484" width="1246" height="6" fill="#181614"/>` +
+    `<line x1="612" y1="54" x2="612" y2="54" stroke="#E2DDD3" stroke-width="1.5">${Fz('y2', [54, 54, 436, 436], [0, 0.2, 0.7, TT], ['0 0 1 1', EASE, '0 0 1 1'])}</line>` +
+    fRise(0.15, `<text x="64" y="156" font-size="74" font-weight="700" font-family="${SERIF}" fill="#181614" letter-spacing="1">写完两百条规则</text>`, 14) +
+    fRise(0.32, `<text x="64" y="252" font-size="74" font-weight="700" font-family="${SERIF}" fill="${T.main}" letter-spacing="1">我决定全删了</text>`, 14) +
+    `<rect x="64" y="286" width="0" height="5" fill="${T.main}">${Fz('width', [0, 0, 108, 108], [0, 0.5, 0.9, TT], ['0 0 1 1', EASE, '0 0 1 1'])}</rect>` +
+    fRise(0.55, `<text x="64" y="346" font-size="30" font-weight="400" fill="#5E5850">从外挂补丁到原生记忆的架构拐点</text>`, 10) +
+    fRise(0.72, avatarSvg(88, 420, 24, T.main, '#FFFFFF', '林', T.line) +
+      `<text x="128" y="430" font-size="28" font-weight="700" font-family="${SERIF}" fill="#181614">小钥</text>`, 8) +
+    right +
+    `</svg>`;
+}
+
+// =========================================================================
+// 2. 终端工作台（studio）— 深邃产品发布会暗底 + 实时终端 / AI对话 / 光点管线
+// =========================================================================
+function buildStudio(T, variant) {
+  let right = '';
+  const RX = 626, RW = 560;
+
+  if (variant === 'terminal') {
+    // 剧场 A：深色终端逐行打出命令 + 进度条跑满 + 绿勾 + 闪烁光标
+    right =
+      fPop(RX + RW / 2, 245, 0.35,
+        `<rect x="${RX}" y="54" width="${RW}" height="382" rx="16" fill="${T.panel}" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="1.5"/>` +
+        `<circle cx="${RX + 28}" cy="84" r="6" fill="#F87171"/>` +
+        `<circle cx="${RX + 50}" cy="84" r="6" fill="#FBBF24"/>` +
+        `<circle cx="${RX + 72}" cy="84" r="6" fill="#34D399"/>` +
+        `<line x1="${RX}" y1="112" x2="${RX + RW}" y2="112" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="1.2"/>`, 1.03
+      ) +
+      `<g opacity="0">${fIn(0.65, 0.14)}<text x="${RX + 28}" y="162" font-size="26" font-weight="700" fill="#F8FAFC" font-family="${MONO}"><tspan fill="${T.bright}">$ </tspan>memory build --native</text></g>` +
+      `<g opacity="0">${fIn(1.1, 0.14)}<text x="${RX + 28}" y="208" font-size="24" fill="#94A3B8" font-family="${MONO}">  scanning 214 rules...</text></g>` +
+      // 动态进度条
+      `<g opacity="0">${fIn(1.4, 0.12)}<rect x="${RX + 28}" y="234" width="${RW - 56}" height="14" rx="7" fill="#FFFFFF" fill-opacity="0.1"/>` +
+      `<rect x="${RX + 28}" y="234" width="0" height="14" rx="7" fill="${T.bright}">${Fz('width', [0, 0, RW - 56, RW - 56], [0, 1.45, 2.25, TT], ['0 0 1 1', EASE, '0 0 1 1'])}</rect></g>` +
+      `<g opacity="0">${fIn(2.3, 0.14)}<text x="${RX + 28}" y="298" font-size="26" font-weight="700" fill="#34D399" font-family="${MONO}">✓ 3 core weights synced</text></g>` +
+      `<g opacity="0">${fIn(2.65, 0.14)}<text x="${RX + 28}" y="346" font-size="26" font-weight="700" fill="${T.mark}" font-family="${MONO}">✓ zero prompt drift</text></g>` +
+      // 闪烁光标
+      `<g opacity="0">${fIn(2.95, 0.08)}<text x="${RX + 28}" y="398" font-size="26" font-weight="700" fill="${T.bright}" font-family="${MONO}">$</text>` +
+      `<rect x="${RX + 54}" y="376" width="13" height="26" rx="2" fill="#F8FAFC"><animate attributeName="opacity" values="1;1;0;0" keyTimes="0;0.5;0.5;1" dur="1s" begin="${TT}s" repeatCount="indefinite"/></rect></g>`;
+  } else if (variant === 'chat') {
+    // 剧场 B：真实 AI 对话气泡弹出（含思考三点）→ 底部弹出成品交付卡
+    right =
+      fPop(RX + RW / 2, 176, 0.35,
+        `<rect x="${RX}" y="54" width="${RW}" height="244" rx="16" fill="${T.panel}" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="1.5"/>`, 1.03
+      ) +
+      // 用户消息
+      fPop(RX + RW - 24, 108, 0.65,
+        `<rect x="${RX + 160}" y="80" width="376" height="56" rx="28" fill="${T.main}"/>` +
+        `<text x="${RX + 348}" y="117" font-size="26" font-weight="700" fill="#FFFFFF" text-anchor="middle">把这些规则直接长进流程</text>`, 1.06
+      ) +
+      // AI 思考三点动画
+      `<g opacity="0">${Fz('opacity', [0, 0, 1, 1, 0, 0], [0, 1.1, 1.18, 1.65, 1.75, TT])}` +
+      `<rect x="${RX + 24}" y="160" width="104" height="52" rx="26" fill="#FFFFFF" fill-opacity="0.1"/>` +
+      `<circle cx="${RX + 54}" cy="186" r="6" fill="${T.bright}"/>` +
+      `<circle cx="${RX + 76}" cy="186" r="6" fill="${T.bright}" opacity="0.65"/>` +
+      `<circle cx="${RX + 98}" cy="186" r="6" fill="${T.bright}" opacity="0.35"/></g>` +
+      // AI 回复
+      fPop(RX + 24, 194, 1.72,
+        `<rect x="${RX + 24}" y="160" width="420" height="56" rx="28" fill="#FFFFFF" fill-opacity="0.12" stroke="${T.bright}" stroke-opacity="0.45" stroke-width="1.5"/>` +
+        `<text x="${RX + 50}" y="197" font-size="26" font-weight="600" fill="#F8FAFC">已收敛为 3 条原生记忆节点</text>`, 1.06
+      ) +
+      // 底部发光成品交付卡
+      fPop(RX + RW / 2, 376, 2.2,
+        `<rect x="${RX}" y="318" width="${RW}" height="118" rx="16" fill="${T.main}"/>` +
+        `<text x="${RX + 32}" y="368" font-size="32" font-weight="900" fill="#FFFFFF">自动生效 · 无需再提醒</text>` +
+        `<text x="${RX + 32}" y="408" font-size="24" font-weight="500" fill="#FFFFFF" fill-opacity="0.86">跨会话持续保留工作习惯</text>` +
+        shimmer(RX, 318, RW, 118), 1.05
+      ) +
+      fPop(RX + RW - 8, 322, 2.65, checkSvg(RX + RW - 8, 322, 24), 1.25);
+  } else {
+    // 剧场 C：三节点能量管线 + 持续穿梭的能量光点 + 底部结论条
+    const nodes = [
+      { x: RX + 78, t: '输入', s: '一句话' },
+      { x: RX + 280, t: '编排', s: '自动拆解' },
+      { x: RX + 482, t: '交付', s: '直接成片' },
+    ];
+    right =
+      // 背景连接轨
+      `<line x1="${RX + 78}" y1="186" x2="${RX + 482}" y2="186" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="6" stroke-linecap="round"/>` +
+      // 持续穿梭的能量光点
+      `<circle cx="${RX + 78}" cy="186" r="8" fill="${T.bright}">` +
+      `<animate attributeName="cx" values="${RX + 78};${RX + 482};${RX + 482}" keyTimes="0;0.75;1" dur="2.8s" repeatCount="indefinite" calcMode="spline" keySplines="0.4 0 0.2 1;0 0 1 1"/>` +
+      `<animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.1;0.7;0.85" dur="2.8s" repeatCount="indefinite"/>` +
+      `</circle>` +
+      nodes.map((nd, i) => {
+        const ti = 0.45 + i * 0.32, last = i === 2;
+        return `<g>${cycleAnim(i, 3, 1.5, 0.52)}` +
+          fPop(nd.x, 186, ti,
+            `<rect x="${nd.x - 76}" y="100" width="152" height="172" rx="18" fill="${last ? T.main : T.panel}" stroke="${last ? T.bright : '#FFFFFF'}" stroke-opacity="${last ? 0.9 : 0.16}" stroke-width="${last ? 2.5 : 1.5}"/>` +
+            `<circle cx="${nd.x}" cy="152" r="22" fill="${last ? '#FFFFFF' : T.bright}" fill-opacity="${last ? 0.2 : 0.16}"/>` +
+            `<circle cx="${nd.x}" cy="152" r="9" fill="${last ? '#FFFFFF' : T.bright}"/>` +
+            `<text x="${nd.x}" y="214" font-size="32" font-weight="800" fill="#FFFFFF" text-anchor="middle">${nd.t}</text>` +
+            `<text x="${nd.x}" y="248" font-size="22" font-weight="500" fill="#FFFFFF" fill-opacity="0.72" text-anchor="middle">${nd.s}</text>`, 1.08
+          ) + `</g>`;
+      }).join('') +
+      fPop(RX + RW / 2, 368, 1.6,
+        `<rect x="${RX}" y="316" width="${RW}" height="104" rx="14" fill="${T.panel}" stroke="${T.bright}" stroke-opacity="0.5" stroke-width="1.8"/>` +
+        `<text x="${RX + RW / 2}" y="380" font-size="32" font-weight="800" fill="${T.mark}" text-anchor="middle">全链路无人值守 · 3 分钟交付</text>`, 1.05
+      );
+  }
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1246 490" width="100%" style="display:block;max-width:100%;height:auto;font-family:${SANS};">` +
+    `<rect x="0" y="0" width="1246" height="490" rx="18" fill="${T.deep}"/>` +
+    `<rect x="1.5" y="1.5" width="1243" height="487" rx="17" fill="none" stroke="#FFFFFF" stroke-opacity="0.1" stroke-width="1.5"/>` +
+    fRise(0.15, `<text x="64" y="160" font-size="76" font-weight="900" fill="#FFFFFF" letter-spacing="-2">把记性长进</text>`, 16) +
+    fRise(0.32, `<text x="64" y="258" font-size="76" font-weight="900" fill="${T.bright}" letter-spacing="-2">模型的底层</text>`, 16) +
+    `<rect x="64" y="294" width="0" height="6" rx="3" fill="${T.bright}">${Fz('width', [0, 0, 112, 112], [0, 0.5, 0.9, TT], ['0 0 1 1', EASE, '0 0 1 1'])}</rect>` +
+    fRise(0.55, `<text x="64" y="354" font-size="30" font-weight="400" fill="#CBD5E1" fill-opacity="0.82">新一代 Agent 记忆架构实测拆解</text>`, 10) +
+    fRise(0.72, avatarSvg(88, 424, 24, T.main, '#FFFFFF', '林', T.bright) +
+      `<text x="128" y="434" font-size="28" font-weight="700" fill="#F8FAFC">小钥</text>`, 8) +
+    right +
+    `</svg>`;
+}
+
+// =========================================================================
+// 3. 胶片分镜（cinema）— 电影感胶片齿孔 + 动态取景框 / 精选挑卡 / 场记打勾
+// =========================================================================
+function buildCinema(T, variant) {
+  // 顶部与底部电影胶片齿孔带
+  let holes = '';
+  for (let x = 22; x < 1230; x += 44) {
+    holes += `<rect x="${x}" y="9" width="22" height="12" rx="3" fill="#F4F3EF" fill-opacity="0.85"/>` +
+             `<rect x="${x}" y="469" width="22" height="12" rx="3" fill="#F4F3EF" fill-opacity="0.85"/>`;
+  }
+
+  let right = '';
+  const RX = 626, RW = 564;
+
+  if (variant === 'reel') {
+    // 剧场 A：三帧分镜 + 自动平滑移动的红色/主题色取景框 + 实时播放头时间轴
+    const frames = [
+      { n: '01', t: '拆结构', d: '提炼脉络' },
+      { n: '02', t: '定节奏', d: '编排画面' },
+      { n: '03', t: '出成片', d: '一键交付' },
+    ];
+    const fw = 176, gap = 18;
+    right =
+      frames.map((f, i) => {
+        const x = RX + i * (fw + gap), ti = 0.45 + i * 0.25;
+        return fPop(x + fw / 2, 178, ti,
+          `<rect x="${x}" y="84" width="${fw}" height="188" rx="10" fill="#FFFFFF" stroke="#DCD9D0" stroke-width="1.8"/>` +
+          `<rect x="${x + 14}" y="98" width="${fw - 28}" height="82" rx="6" fill="${T.soft}"/>` +
+          `<text x="${x + fw / 2}" y="152" font-size="40" font-weight="900" fill="${T.main}" text-anchor="middle" font-family="${MONO}">${f.n}</text>` +
+          `<text x="${x + fw / 2}" y="220" font-size="28" font-weight="800" fill="#18181B" text-anchor="middle">${f.t}</text>` +
+          `<text x="${x + fw / 2}" y="252" font-size="22" font-weight="500" fill="#71717A" text-anchor="middle">${f.d}</text>`, 1.06
+        );
+      }).join('') +
+      // 电影取景框：在 3 格之间平滑循环对焦！
+      `<g opacity="0">${fIn(1.25, 0.2)}` +
+      `<rect x="${RX - 4}" y="80" width="${fw + 8}" height="196" rx="12" fill="none" stroke="${T.main}" stroke-width="4">` +
+      `<animateTransform attributeName="transform" type="translate" values="0 0;0 0;${fw + gap} 0;${fw + gap} 0;${2 * (fw + gap)} 0;${2 * (fw + gap)} 0;0 0" keyTimes="0;0.26;0.34;0.60;0.68;0.92;1" dur="5.4s" begin="${TT}s" repeatCount="indefinite" calcMode="spline" keySplines="0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1"/>` +
+      `</rect></g>` +
+      // 下方电影剪辑时间轴 + 持续扫过的播放头
+      fRise(1.4,
+        `<rect x="${RX}" y="308" width="${RW}" height="106" rx="12" fill="#18181B"/>` +
+        `<text x="${RX + 24}" y="342" font-size="20" font-weight="700" fill="#A1A1AA" font-family="${MONO}">TIMELINE · 3 SHOTS</text>` +
+        `<rect x="${RX + 24}" y="362" width="166" height="28" rx="6" fill="${T.main}"/>` +
+        `<rect x="${RX + 202}" y="362" width="174" height="28" rx="6" fill="${T.line}"/>` +
+        `<rect x="${RX + 388}" y="362" width="152" height="28" rx="6" fill="${T.tint}" fill-opacity="0.5"/>` +
+        `<rect x="${RX + 24}" y="352" width="4" height="48" rx="2" fill="#FFFFFF">` +
+        `<animateTransform attributeName="transform" type="translate" values="0 0;${RW - 52} 0;${RW - 52} 0" keyTimes="0;0.84;1" dur="4.2s" begin="${TT}s" repeatCount="indefinite"/>` +
+        `</rect>`, 12
+      );
+  } else if (variant === 'pick') {
+    // 剧场 B：借鉴 rPick 升华版——左侧 4 张平庸灰卡 → 中间「选」圆环 → 右侧微倾主角海报卡悬浮呼吸
+    let grays = '';
+    for (let i = 0; i < 4; i++) {
+      const r = Math.floor(i / 2), c = i % 2;
+      const gx = RX + c * 96, gy = 104 + r * 126;
+      grays += fPop(gx + 42, gy + 54, 0.45 + i * 0.1,
+        `<rect x="${gx}" y="${gy}" width="84" height="108" rx="8" fill="#FFFFFF" stroke="#DCD9D0" stroke-width="1.6"/>` +
+        `<rect x="${gx + 14}" y="${gy + 18}" width="56" height="36" rx="4" fill="#E4E4E7"/>` +
+        `<rect x="${gx + 14}" y="${gy + 68}" width="44" height="8" rx="4" fill="#D4D4D8"/>` +
+        `<rect x="${gx + 14}" y="${gy + 84}" width="32" height="8" rx="4" fill="#E4E4E7"/>`, 1.06
+      );
+    }
+    right =
+      grays +
+      // 中间筛选圆环 + 生长箭头
+      `<line x1="${RX + 196}" y1="224" x2="${RX + 196}" y2="224" stroke="${T.line}" stroke-width="3">${Fz('x2', [RX + 196, RX + 196, RX + 320, RX + 320], [0, 0.95, 1.35, TT])}</line>` +
+      fPop(RX + 258, 224, 1.08,
+        `<circle cx="${RX + 258}" cy="224" r="38" fill="${T.tint}" stroke="${T.main}" stroke-width="3"/>` +
+        `<text x="${RX + 258}" y="236" font-size="32" font-weight="900" fill="${T.main}" text-anchor="middle">选</text>`, 1.18
+      ) +
+      // 右侧微倾 4° 主角卡片 + 悬浮呼吸
+      fPop(RX + 448, 232, 1.45,
+        `<g>` +
+        `<animateTransform attributeName="transform" type="translate" values="0 0;0 -8;0 0" dur="3.4s" begin="${TT}s" repeatCount="indefinite" calcMode="spline" keySplines="0.45 0 0.55 1;0.45 0 0.55 1"/>` +
+        `<g transform="rotate(4 ${RX + 448} 232)">` +
+        `<rect x="${RX + 340}" y="84" width="216" height="296" rx="16" fill="${T.main}"/>` +
+        `<rect x="${RX + 362}" y="108" width="172" height="126" rx="10" fill="#FFFFFF" fill-opacity="0.18"/>` +
+        `<circle cx="${RX + 448}" cy="171" r="34" fill="#FFFFFF"/>` +
+        `<path d="M${RX + 437} 155v32l28 -16Z" fill="${T.main}"/>` +
+        `<text x="${RX + 448}" y="284" font-size="34" font-weight="900" fill="#FFFFFF" text-anchor="middle">唯一主角</text>` +
+        `<text x="${RX + 448}" y="324" font-size="24" font-weight="500" fill="#FFFFFF" fill-opacity="0.86" text-anchor="middle">审美决定上限</text>` +
+        shimmer(RX + 340, 84, 216, 296) +
+        `</g></g>`, 1.1
+      );
+  } else {
+    // 剧场 C：场记打勾清单 + 底部进度条推满 100%
+    const todos = ['砍掉无效提示词', '统一视觉与字号阶梯', '一键导出公众号规范', '手机 334px 真机验收'];
+    right =
+      fPop(RX + RW / 2, 248, 0.35,
+        `<rect x="${RX}" y="72" width="${RW}" height="352" rx="14" fill="#FFFFFF" stroke="#DCD9D0" stroke-width="1.8"/>` +
+        `<text x="${RX + 30}" y="122" font-size="28" font-weight="900" fill="#18181B">交付验收单</text>` +
+        `<g opacity="0">${fIn(2.1, 0.2)}<text x="${RX + RW - 30}" y="122" font-size="24" font-weight="800" fill="${T.main}" text-anchor="end">4/4 完成</text></g>` +
+        `<rect x="${RX + 30}" y="384" width="${RW - 60}" height="12" rx="6" fill="${T.tint}"/>`, 1.03
+      ) +
+      todos.map((s, i) => {
+        const y = 152 + i * 54, ti = 0.65 + i * 0.34;
+        return `<g opacity="0">${fIn(ti - 0.12, 0.16)}` +
+          `<rect x="${RX + 30}" y="${y}" width="30" height="30" rx="8" fill="#FFFFFF" stroke="${T.line}" stroke-width="2.5"/>` +
+          `<text x="${RX + 78}" y="${y + 24}" font-size="26" font-weight="600" fill="#27272A">${s}</text></g>` +
+          fPop(RX + 45, y + 15, ti + 0.08,
+            `<rect x="${RX + 30}" y="${y}" width="30" height="30" rx="8" fill="${T.main}"/>` +
+            `<path d="M${RX + 37} ${y + 15}l6 6l11 -12" fill="none" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>`, 1.3
+          );
+      }).join('') +
+      `<rect x="${RX + 30}" y="384" width="0" height="12" rx="6" fill="${T.main}">` +
+      `${Fz('width', [0, 0, RW - 60, RW - 60], [0, 0.65, 2.15, TT], ['0 0 1 1', EASE, '0 0 1 1'])}` +
+      `</rect>`;
+  }
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1246 490" width="100%" style="display:block;max-width:100%;height:auto;font-family:${SANS};">` +
+    `<rect x="0" y="0" width="1246" height="490" fill="#F4F3EF"/>` +
+    `<rect x="0" y="0" width="1246" height="30" fill="#18181B"/>` +
+    `<rect x="0" y="460" width="1246" height="30" fill="#18181B"/>` +
+    holes +
+    fRise(0.15, `<text x="64" y="164" font-size="76" font-weight="900" fill="#18181B" letter-spacing="-2">好工具像好电影</text>`, 14) +
+    fRise(0.32, `<text x="64" y="258" font-size="76" font-weight="900" fill="${T.main}" letter-spacing="-2">每一帧都有节奏</text>`, 14) +
+    fRise(0.52, `<text x="64" y="330" font-size="30" font-weight="500" fill="#52525B">把复杂创作拆成清晰可控的分镜流程</text>`, 10) +
+    fRise(0.7, avatarSvg(88, 404, 24, T.main, '#FFFFFF', '林', '#18181B') +
+      `<text x="128" y="414" font-size="28" font-weight="700" fill="#18181B">小钥</text>`, 8) +
+    right +
+    `</svg>`;
+}
+
+// =========================================================================
+// 4. 灵动方格（bento）— Apple Keynote 动态 Bento 矩阵 + 指标/分叉/实体开关
+// =========================================================================
+function buildBento(T, variant) {
+  let right = '';
+  const RX = 626, RW = 564;
+
+  if (variant === 'metrics') {
+    // 剧场 A：2×2 动态 Bento 数据矩阵（大数字 + 生长柱图 + 进度环 + 扫光结论卡）
+    const circ = 276; // 2 * pi * 44
+    right =
+      // 左上：核心大数字
+      fPop(RX + 134, 134, 0.4,
+        `<rect x="${RX}" y="44" width="268" height="180" rx="22" fill="#FFFFFF" stroke="#E5E7EB" stroke-width="1.5"/>` +
+        `<text x="${RX + 28}" y="90" font-size="24" font-weight="700" fill="#6B7280">提效倍数</text>` +
+        `<text x="${RX + 28}" y="186" font-size="88" font-weight="900" fill="${T.main}" letter-spacing="-3">10×</text>`, 1.06
+      ) +
+      // 右上：三根动态生长柱状图
+      fPop(RX + 424, 134, 0.62,
+        `<rect x="${RX + 284}" y="44" width="280" height="180" rx="22" fill="#FFFFFF" stroke="#E5E7EB" stroke-width="1.5"/>` +
+        `<text x="${RX + 312}" y="90" font-size="24" font-weight="700" fill="#6B7280">周产出趋势</text>` +
+        `<rect x="${RX + 324}" y="196" width="44" height="0" rx="8" fill="${T.tint}">${Fz('y', [196, 196, 154, 154], [0, 0.85, 1.35, TT])}${Fz('height', [0, 0, 42, 42], [0, 0.85, 1.35, TT])}</rect>` +
+        `<rect x="${RX + 394}" y="196" width="44" height="0" rx="8" fill="${T.line}">${Fz('y', [196, 196, 128, 128], [0, 1.05, 1.55, TT])}${Fz('height', [0, 0, 68, 68], [0, 1.05, 1.55, TT])}</rect>` +
+        `<rect x="${RX + 464}" y="196" width="44" height="0" rx="8" fill="${T.main}">${Fz('y', [196, 196, 102, 102], [0, 1.25, 1.85, TT])}${Fz('height', [0, 0, 94, 94], [0, 1.25, 1.85, TT])}</rect>`, 1.06
+      ) +
+      // 左下：动态进度环
+      fPop(RX + 114, 344, 0.88,
+        `<rect x="${RX}" y="242" width="228" height="204" rx="22" fill="#FFFFFF" stroke="#E5E7EB" stroke-width="1.5"/>` +
+        `<circle cx="${RX + 114}" cy="336" r="44" fill="none" stroke="${T.tint}" stroke-width="12"/>` +
+        `<circle cx="${RX + 114}" cy="336" r="44" fill="none" stroke="${T.main}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${circ}" stroke-dashoffset="${circ}" transform="rotate(-90 ${RX + 114} 336)">` +
+        `${Fz('stroke-dashoffset', [circ, circ, Math.round(circ * 0.12), Math.round(circ * 0.12)], [0, 1.05, 1.9, TT], ['0 0 1 1', EASE, '0 0 1 1'])}` +
+        `</circle>` +
+        `<text x="${RX + 114}" y="346" font-size="30" font-weight="900" fill="#111318" text-anchor="middle">88%</text>` +
+        `<text x="${RX + 114}" y="422" font-size="24" font-weight="700" fill="#6B7280" text-anchor="middle">自动完成</text>`, 1.06
+      ) +
+      // 右下：主题色实心结论卡 + 扫光
+      fPop(RX + 404, 344, 1.15,
+        `<rect x="${RX + 244}" y="242" width="320" height="204" rx="22" fill="${T.main}"/>` +
+        `<text x="${RX + 276}" y="302" font-size="24" font-weight="700" fill="#FFFFFF" fill-opacity="0.82">核心结论</text>` +
+        `<text x="${RX + 276}" y="362" font-size="36" font-weight="900" fill="#FFFFFF">流程跑顺了</text>` +
+        `<text x="${RX + 276}" y="410" font-size="36" font-weight="900" fill="${T.mark}">效率自然翻倍</text>` +
+        shimmer(RX + 244, 242, 320, 204), 1.06
+      );
+  } else if (variant === 'hub') {
+    // 剧场 B：顶部一句话输入 → 优雅分叉 → 三张交付卡依次弹入并循环高亮
+    const mid = RX + RW / 2;
+    const outs = [
+      { t: '长文排版', s: '自动配色' },
+      { t: '动态图解', s: '零违禁SVG' },
+      { t: '封面横幅', s: '一键成图' },
+    ];
+    const cw = 176, gap = 18;
+    right =
+      fPop(mid, 92, 0.4,
+        `<rect x="${RX + 52}" y="52" width="${RW - 104}" height="80" rx="40" fill="#111318"/>` +
+        `<text x="${mid}" y="103" font-size="28" font-weight="800" fill="#FFFFFF" text-anchor="middle">输入一篇草稿，自动分发</text>`, 1.06
+      ) +
+      // 分叉线生长
+      `<line x1="${mid}" y1="132" x2="${mid}" y2="132" stroke="${T.main}" stroke-width="3.5">${Fz('y2', [132, 132, 174, 174], [0, 0.72, 0.96, TT])}</line>` +
+      `<line x1="${mid}" y1="174" x2="${mid}" y2="174" stroke="${T.main}" stroke-width="3.5">${Fz('x1', [mid, mid, RX + 88, RX + 88], [0, 0.92, 1.24, TT])}${Fz('x2', [mid, mid, RX + RW - 88, RX + RW - 88], [0, 0.92, 1.24, TT])}</line>` +
+      [RX + 88, mid, RX + RW - 88].map(x =>
+        `<line x1="${x}" y1="174" x2="${x}" y2="174" stroke="${T.main}" stroke-width="3.5">${Fz('y2', [174, 174, 212, 212], [0, 1.2, 1.4, TT])}</line>`
+      ).join('') +
+      outs.map((o, i) => {
+        const x = RX + i * (cw + gap), ti = 1.35 + i * 0.22;
+        return `<g>${cycleAnim(i, 3, 1.6, 0.48)}` +
+          fPop(x + cw / 2, 290, ti,
+            `<rect x="${x}" y="212" width="${cw}" height="148" rx="20" fill="#FFFFFF" stroke="${T.line}" stroke-width="2"/>` +
+            `<circle cx="${x + cw / 2}" cy="256" r="18" fill="${T.tint}"/>` +
+            `<circle cx="${x + cw / 2}" cy="256" r="7" fill="${T.main}"/>` +
+            `<text x="${x + cw / 2}" y="308" font-size="28" font-weight="800" fill="#111318" text-anchor="middle">${o.t}</text>` +
+            `<text x="${x + cw / 2}" y="340" font-size="22" font-weight="500" fill="#6B7280" text-anchor="middle">${o.s}</text>`, 1.07
+          ) + `</g>`;
+      }).join('') +
+      fPop(mid, 412, 2.05,
+        `<rect x="${RX}" y="380" width="${RW}" height="64" rx="16" fill="${T.main}"/>` +
+        `<text x="${mid}" y="423" font-size="28" font-weight="800" fill="#FFFFFF" text-anchor="middle">全套物料同步就绪 · 直接发草稿箱</text>` +
+        shimmer(RX, 380, RW, 64), 1.05
+      );
+  } else {
+    // 剧场 C：实体拨动开关触发范式切换（从旧模式丝滑拨到主题色新模式，下方三卡同步点亮）
+    const mid = RX + RW / 2;
+    const perks = ['自动匹配主题色', '手机端大字清晰', '公众号零违禁属性'];
+    right =
+      fPop(mid, 128, 0.4,
+        `<rect x="${RX}" y="52" width="${RW}" height="152" rx="24" fill="#FFFFFF" stroke="#E5E7EB" stroke-width="1.5"/>` +
+        `<text x="${RX + 42}" y="138" font-size="28" font-weight="700" fill="#9CA3AF">手动拼图</text>` +
+        `<text x="${RX + RW - 42}" y="138" font-size="28" font-weight="900" fill="${T.main}" text-anchor="end">原生生成</text>` +
+        // 实体开关底座
+        `<rect x="${mid - 74}" y="92" width="148" height="72" rx="36" fill="#D1D5DB">` +
+        `<animate attributeName="fill" values="#D1D5DB;#D1D5DB;${T.main};${T.main}" keyTimes="0;0.34;0.48;1" dur="${TT}s" fill="freeze"/>` +
+        `</rect>` +
+        // 滑动圆钮
+        `<circle cx="${mid - 38}" cy="128" r="28" fill="#FFFFFF">` +
+        `${Fz('cx', [mid - 38, mid - 38, mid + 38, mid + 38], [0, 1.15, 1.65, TT], ['0 0 1 1', EASE, '0 0 1 1'])}` +
+        `</circle>`, 1.05
+      ) +
+      perks.map((p, i) => {
+        const y = 228 + i * 74, ti = 1.6 + i * 0.24;
+        return fRise(ti,
+          `<rect x="${RX}" y="${y}" width="${RW}" height="62" rx="16" fill="${i === 2 ? T.main : '#FFFFFF'}" stroke="${i === 2 ? T.main : '#E5E7EB'}" stroke-width="1.6"/>` +
+          `<circle cx="${RX + 38}" cy="${y + 31}" r="14" fill="${i === 2 ? '#FFFFFF' : T.main}"/>` +
+          `<path d="M${RX + 32} ${y + 31}l4 4l8 -9" fill="none" stroke="${i === 2 ? T.main : '#FFFFFF'}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>` +
+          `<text x="${RX + 70}" y="${y + 40}" font-size="28" font-weight="800" fill="${i === 2 ? '#FFFFFF' : '#111318'}">${p}</text>` +
+          (i === 2 ? shimmer(RX, y, RW, 62) : ''), 14
+        );
+      }).join('');
+  }
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1246 490" width="100%" style="display:block;max-width:100%;height:auto;font-family:${SANS};">` +
+    `<rect x="0" y="0" width="1246" height="490" rx="26" fill="#F3F4F6"/>` +
+    `<rect x="1.5" y="1.5" width="1243" height="487" rx="25" fill="none" stroke="#E5E7EB" stroke-width="1.5"/>` +
+    fRise(0.15, `<text x="60" y="160" font-size="78" font-weight="900" fill="#111318" letter-spacing="-2">少写零散提示词</text>`, 16) +
+    fRise(0.32, `<text x="60" y="258" font-size="78" font-weight="900" fill="${T.main}" letter-spacing="-2">直接建工作流</text>`, 16) +
+    `<rect x="60" y="294" width="0" height="8" rx="4" fill="${T.main}">${Fz('width', [0, 0, 114, 114], [0, 0.5, 0.9, TT], ['0 0 1 1', EASE, '0 0 1 1'])}</rect>` +
+    fRise(0.55, `<text x="60" y="354" font-size="30" font-weight="500" fill="#4B5563">把创作者的重复劳动一次收进系统里</text>`, 10) +
+    fRise(0.72, avatarSvg(84, 424, 24, T.main, '#FFFFFF', '林') +
+      `<text x="124" y="434" font-size="28" font-weight="800" fill="#111318">小钥</text>`, 8) +
+    right +
+    `</svg>`;
+}
+
+const ITEMS = [
+  {
+    id: 'editorial',
+    name: '刊物动态图解',
+    desc: '温暖刊物纸底 + 舒朗宋体大字，右侧用「旧痛点划掉→新范式亮起」「三步循环高亮」「数据对比生长」把文章核心演出来。',
+    articleTitle: '写完 200 条规则之后，我决定把它们全删了',
+    articleExcerpt: '很多人以为把 AI 调教好用靠的是不断往系统提示词里打补丁。但真正跑过半年生产环境后会发现，规则越多，系统越脆弱。',
+    note: '宋体主标 74px · 副标 30px · 右栏全内容 ≥ 24px · 支持 3 种动态叙事剧场',
+    variants: [
+      { id: 'flip', label: '痛点翻牌' },
+      { id: 'steps', label: '三步循环' },
+      { id: 'compare', label: '数据跃迁' },
+    ],
+    build: buildEditorial,
+  },
+  {
+    id: 'studio',
+    name: '终端工作台',
+    desc: '顶级开发者发布会暗色质感，右侧是真正会动的「命令行构建+闪烁光标」「AI 对话交付流」「能量光点管线」。',
+    articleTitle: '给 AI 写了一堆规则还在踩坑，终于有人从模型底层动刀了',
+    articleExcerpt: '这半年翻 Agent 相关的论文，绕来绕去总会绕到同一个词上：记忆。当记忆从外挂变成原生能力，整个架构就变了。',
+    note: '无衬线主标 76px · 副标 30px · 右栏全内容 ≥ 24px · 随主题微调深色底',
+    variants: [
+      { id: 'terminal', label: '实时终端' },
+      { id: 'chat', label: 'AI 对话流' },
+      { id: 'pipeline', label: '光点管线' },
+    ],
+    build: buildStudio,
+  },
+  {
+    id: 'cinema',
+    name: '胶片分镜',
+    desc: '电影胶片齿孔饰带 + 高对比现代排版，右侧提供「取景框自动扫描+时间轴播放头」「精选倾斜主角卡」「场记打勾进度条」。',
+    articleTitle: '从堆砌功能到重构流程：2026 年 AI 工具的分水岭',
+    articleExcerpt: '同样是接入大模型，有的产品越做越重，按钮铺满整屏；有的却砍掉八成界面，只保留一条顺畅的交付动线。',
+    note: '主标 76px · 副标 30px · 右栏全内容 ≥ 22px · 强动态节奏感',
+    variants: [
+      { id: 'reel', label: '分镜扫描' },
+      { id: 'pick', label: '精选挑卡' },
+      { id: 'checklist', label: '场记打勾' },
+    ],
+    build: buildCinema,
+  },
+  {
+    id: 'bento',
+    name: '灵动方格',
+    desc: 'Apple Keynote 风格的动态 Bento 矩阵，右侧支持「2×2 指标+柱图+进度环联动」「一句话分叉多端交付」「实体开关范式切换」。',
+    articleTitle: '为什么好的 AI 工作流让你感觉不到 AI 的存在',
+    articleExcerpt: '过去我们习惯把对话窗口当成主界面，但真正顺手的工具，会把繁琐的步骤悄悄藏进流程里，只把关键判断留给你。',
+    note: '主标 78px · 副标 30px · 右栏全内容 ≥ 22px · 极强现代科技感',
+    variants: [
+      { id: 'metrics', label: '数据矩阵' },
+      { id: 'hub', label: '分叉交付' },
+      { id: 'toggle', label: '范式开关' },
+    ],
+    build: buildBento,
+  },
+];
+
+function renderSwatches() {
+  const el = document.getElementById('swatches');
+  el.innerHTML = Object.entries(THEMES).map(([k, t]) =>
+    `<button type="button" class="swatch" style="--c:${t.main}" title="${t.name}" aria-label="${t.name}" aria-pressed="${state.theme === k}" data-theme="${k}"></button>`
+  ).join('');
+  el.querySelectorAll('button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.theme = btn.dataset.theme;
+      renderSwatches();
+      renderShowcase();
+    });
+  });
+}
+
+function renderShowcase() {
+  const T = THEMES[state.theme];
+  const root = document.getElementById('showcase');
+  root.innerHTML = ITEMS.map(item => {
+    const curVar = state.variants[item.id];
+    const segs = item.variants.map(v =>
+      `<button type="button" data-item="${item.id}" data-var="${v.id}" aria-pressed="${curVar === v.id}">${v.label}</button>`
+    ).join('');
+    return `
+      <section class="banner-block">
+        <div class="block-head">
+          <div class="block-title-group">
+            <h2>${item.name}</h2>
+            <p>${item.desc}</p>
+          </div>
+          <div class="segmented" role="group" aria-label="${item.name}动态剧场切换">${segs}</div>
+        </div>
+        <div class="stage">
+          <article class="article-frame">
+            <h3 class="article-title">${item.articleTitle}</h3>
+            <div class="svg-mount">${item.build(T, curVar)}</div>
+            <p class="article-excerpt">${item.articleExcerpt}</p>
+          </article>
+        </div>
+        <div class="meta-line">
+          <span>${item.note}</span>
+          <span>纯内联 SVG + SMIL · 零违禁属性</span>
+        </div>
+      </section>
+    `;
+  }).join('');
+
+  root.querySelectorAll('.segmented button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.variants[btn.dataset.item] = btn.dataset.var;
+      renderShowcase();
+    });
+  });
+}
+
+document.querySelectorAll('#viewport-toggle button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const mobile = btn.dataset.mode === 'mobile';
+    state.mobile = mobile;
+    document.body.classList.toggle('mobile-view', mobile);
+    document.querySelectorAll('#viewport-toggle button').forEach(b => {
+      b.setAttribute('aria-pressed', String(b === btn));
+    });
+  });
+});
+
+document.getElementById('replay-all').addEventListener('click', () => renderShowcase());
+
+renderSwatches();
+renderShowcase();
+</script>
+</body>
+</html>

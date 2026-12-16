@@ -1,0 +1,63 @@
+name: 🎨 排版渲染与公众号兼容性问题
+description: 反馈公众号粘贴丢样式、草稿箱渲染偏差、微信深色模式错位、SVG SMIL 动画异常或小红书 2× PNG/GIF 导出问题
+title: "[排版兼容]: "
+labels: ["bug", "rendering"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        排版与兼容性问题高度依赖**原始 Markdown、皮肤配色**以及**最终查看端（微信编辑器 / 手机客户端）**。
+        请提供最小可复现 Markdown 与对比截图，方便直接用 `vendor/layout` 回归定位。
+
+  - type: dropdown
+    id: scene
+    attributes:
+      label: 异常出现的环节
+      options:
+        - 一键复制粘贴到微信公众号编辑器后样式丢失 / 错乱
+        - 直推公众号草稿箱后正文或封面异常
+        - 微信客户端（iOS / Android / PC）阅读或深色模式渲染异常
+        - 纯内联 SVG 动画卡（SMIL）不动、裁切或错位
+        - 装裱组件异常（开头横幅 / 配图框 / 视频装裱卡 / 横滑图集 / 文末印记）
+        - 小红书画布 2× PNG 或动图 GIF 导出异常
+    validations:
+      required: true
+
+  - type: input
+    id: theme
+    attributes:
+      label: 使用的皮肤与配色
+      description: 请填写触发问题时所选的正文皮肤、主题色（含自定义 Hex）或小红书卡片风格
+      placeholder: 例如：质感风 + 松柏金（#2E5B47），开启了开头横幅与窗口配图框 / 小红书瑞士大字报
+    validations:
+      required: true
+
+  - type: input
+    id: viewer_env
+    attributes:
+      label: 浏览器与微信客户端环境
+      description: 请注明粘贴使用的浏览器，以及查看效果的微信端版本与浅色/深色模式
+      placeholder: 例如：插件 v0.4.8 | 桌面微信 4.1 粘贴 | iOS 微信 8.0.54 深色模式
+    validations:
+      required: true
+
+  - type: textarea
+    id: markdown_sample
+    attributes:
+      label: 最小复现 Markdown 片段
+      description: 请粘贴能触发该渲染问题的最短 Markdown（无需整篇文章，去掉敏感业务内容）
+      render: markdown
+      placeholder: |
+        ## 小节标题
+
+        ![短标 | 配图说明](https://example.com/demo.png)
+    validations:
+      required: true
+
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: 对比截图与补充说明
+      description: 请直接拖入「小钥写作工作流预览效果」与「公众号后台 / 微信手机端实际效果」的对比截图，并简述差异点
+    validations:
+      required: true

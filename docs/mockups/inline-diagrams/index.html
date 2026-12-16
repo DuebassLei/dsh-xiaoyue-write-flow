@@ -1,0 +1,775 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>正文插图 · 方案一原型（单张展台 + 紧凑目录）</title>
+<style>
+  :root {
+    --bg: #f4f1ea;
+    --panel: #f4f1ea;
+    --card: #fbf9f4;
+    --ink: #1b1a17;
+    --ink2: #5d584f;
+    --ink3: #7c7569;
+    --line: #ded7c8;
+    --hair: #e9e3d7;
+    --terracotta: #a84b2c;
+    --terracotta-soft: #f1e3da;
+    --ok: #2d6a4f;
+    --bad: #b3312a;
+    --update: #d96f32;
+    --hover: rgb(27 26 23 / .045);
+    --primary: #1b1a17;
+    --on-primary: #f7f4ee;
+    --serif: 'Songti SC', 'Noto Serif SC', 'STSong', Georgia, serif;
+    --sans: -apple-system, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
+    --ease: cubic-bezier(.22, 1, .36, 1);
+    --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.92' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.035'/%3E%3C/svg%3E");
+  }
+  body[data-dark="true"] {
+    color-scheme: dark;
+    --bg: #171512;
+    --panel: #171512;
+    --card: #201d19;
+    --ink: #ede8de;
+    --ink2: #b3aca0;
+    --ink3: #8e877b;
+    --line: #342f28;
+    --hair: #28241e;
+    --terracotta: #e27d59;
+    --terracotta-soft: rgb(226 125 89 / .16);
+    --ok: #75c49b;
+    --bad: #f28b81;
+    --update: #ffad78;
+    --hover: rgb(237 232 222 / .06);
+    --primary: #ede8de;
+    --on-primary: #171512;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    display: flex; flex-direction: column;
+    background: var(--bg); background-image: var(--grain);
+    color: var(--ink); font-family: var(--sans); font-size: 14px; line-height: 22px;
+    -webkit-font-smoothing: antialiased;
+  }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: inherit; }
+  button:disabled { opacity: .42; cursor: default; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+  /* 顶部原型控制条 */
+  .proto-bar {
+    flex: none; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px;
+    padding: 10px 20px; border-bottom: 1px solid var(--line); background: var(--card);
+  }
+  .proto-title { display: flex; align-items: baseline; gap: 10px; }
+  .proto-title h1 { margin: 0; font-family: var(--serif); font-size: 16px; font-weight: 650; }
+  .proto-title span { font-size: 12px; color: var(--ink3); }
+  .proto-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+  .seg {
+    display: inline-flex; padding: 2px; border-radius: 9px;
+    background: color-mix(in srgb, var(--ink) 6%, transparent);
+  }
+  .seg button {
+    height: 26px; padding: 0 10px; border-radius: 7px; font-size: 12px; color: var(--ink2);
+    transition: background-color 150ms var(--ease), color 150ms var(--ease);
+  }
+  .seg button.is-on {
+    background: var(--card); color: var(--ink); font-weight: 600;
+    box-shadow: 0 1px 3px rgb(0 0 0 / .1);
+  }
+  .proto-toggle {
+    display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink2); cursor: pointer;
+  }
+
+  /* 主工作台：左侧稿纸 + 右侧 340px 工具栏 */
+  .studio {
+    flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 340px;
+  }
+  @media (max-width: 780px) {
+    .studio { grid-template-columns: 1fr; }
+    .paper-col { display: none; }
+  }
+
+  /* 左侧模拟稿纸 */
+  .paper-col {
+    min-height: 0; overflow: auto; padding: 28px 36px 80px;
+    scrollbar-width: thin; scrollbar-color: var(--line) transparent;
+  }
+  .paper-sheet {
+    max-width: 520px; margin: 0 auto; padding: 30px 32px 44px;
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+  }
+  .paper-h1 {
+    margin: 0 0 6px; font-family: var(--serif); font-size: 24px; line-height: 1.38; font-weight: 650;
+  }
+  .paper-meta { margin: 0 0 22px; font-size: 12px; color: var(--ink3); font-variant-numeric: tabular-nums; }
+  .para {
+    position: relative; margin: 0 0 12px; padding: 8px 12px 8px 34px; border-radius: 8px;
+    font-size: 14.5px; line-height: 1.8; color: var(--ink);
+    transition: background-color 220ms var(--ease), box-shadow 220ms var(--ease);
+  }
+  .para-no {
+    position: absolute; left: 8px; top: 10px; width: 20px; text-align: right;
+    font-size: 11px; color: var(--ink3); font-variant-numeric: tabular-nums;
+  }
+  .para.is-target {
+    background: color-mix(in srgb, var(--terracotta) 9%, transparent);
+    box-shadow: inset 2.5px 0 0 var(--terracotta);
+  }
+  .para-badge {
+    display: inline-flex; align-items: center; gap: 4px; margin-top: 6px;
+    font-size: 11px; color: var(--terracotta); font-weight: 550;
+  }
+  .para-badge.is-inserted { color: var(--ok); }
+
+  /* 右侧 340px 侧栏 */
+  .side {
+    min-height: 0; display: flex; flex-direction: column;
+    border-left: 1px solid var(--line); background: var(--panel);
+  }
+  .side-tabs {
+    flex: none; padding: 12px 20px 0;
+  }
+  .side-tabs-bar {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px;
+    padding: 2px; border-radius: 9px; background: color-mix(in srgb, var(--ink) 6%, transparent);
+  }
+  .side-tabs-bar span {
+    display: grid; place-items: center; height: 28px; border-radius: 7px; font-size: 12.5px; color: var(--ink2);
+  }
+  .side-tabs-bar span.is-on {
+    background: var(--card); color: var(--ink); font-weight: 600;
+    box-shadow: 0 2px 6px rgb(0 0 0 / .08);
+  }
+  .side-scroll {
+    flex: 1; min-height: 0; overflow: auto;
+    scrollbar-width: thin; scrollbar-color: var(--line) transparent;
+  }
+  .sec { padding: 18px 20px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 11px; }
+  .sec:last-child { border-bottom: 0; }
+  .sec-mini { padding: 14px 20px; }
+
+  /* 封面迷你占位（用来还原上下文） */
+  .cover-mini {
+    display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--ink2);
+  }
+  .cover-mini strong { font-size: 13px; color: var(--ink); font-weight: 600; }
+
+  /* 正文插图标题行 */
+  .il-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .il-heading { display: inline-flex; align-items: baseline; gap: 6px; }
+  .il-heading h2 { margin: 0; font-size: 13px; font-weight: 600; color: var(--ink); }
+  .il-tally { font-size: 11.5px; color: var(--ink3); font-variant-numeric: tabular-nums; }
+  .il-head-acts { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink2); }
+  .il-head-acts button:hover { color: var(--ink); }
+  .il-head-sep { width: 1px; height: 10px; background: var(--line); }
+
+  /* 状态筛选条（仅多图时出现） */
+  .il-filters {
+    display: flex; align-items: center; gap: 4px; overflow-x: auto; scrollbar-width: none;
+    padding-bottom: 1px;
+  }
+  .il-filters::-webkit-scrollbar { display: none; }
+  .il-filter {
+    flex: none; display: inline-flex; align-items: baseline; gap: 4px;
+    height: 25px; padding: 0 9px; border-radius: 999px;
+    font-size: 11.5px; color: var(--ink2); background: transparent;
+    transition: background-color 140ms var(--ease), color 140ms var(--ease);
+  }
+  .il-filter:hover { background: var(--hover); color: var(--ink); }
+  .il-filter.is-on {
+    background: var(--primary); color: var(--on-primary); font-weight: 550;
+  }
+  .il-filter em { font-style: normal; font-size: 10.5px; opacity: .72; font-variant-numeric: tabular-nums; }
+
+  /* 展台步进头（01 / 18 + ‹ ›） */
+  .il-stage-nav {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    margin-bottom: -4px;
+  }
+  .il-stage-pos {
+    font-size: 11px; font-weight: 550; color: var(--ink3); font-variant-numeric: tabular-nums; letter-spacing: .04em;
+  }
+  .il-stage-pos b { color: var(--ink); font-weight: 650; }
+  .il-step-btns { display: inline-flex; align-items: center; gap: 2px; }
+  .il-step-btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 24px; height: 24px; border-radius: 6px; color: var(--ink2);
+    transition: background-color 140ms var(--ease), color 140ms var(--ease);
+  }
+  .il-step-btn:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
+
+  /* 画廊图版卡片（复用已落地的艺术级规格） */
+  .il-card {
+    display: flex; flex-direction: column; min-width: 0;
+    border: 1px solid var(--line); border-radius: 12px; background: var(--card); overflow: hidden;
+    box-shadow: 0 2px 8px -4px rgb(0 0 0 / .06);
+    animation: cardIn 180ms var(--ease) both;
+  }
+  @keyframes cardIn {
+    from { opacity: .65; transform: translateY(3px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .il-stage {
+    padding: 9px 9px 8px;
+    background-color: color-mix(in srgb, var(--ink) 3.2%, var(--panel));
+    background-image: radial-gradient(color-mix(in srgb, var(--ink2) 15%, transparent) .65px, transparent .65px);
+    background-size: 12px 12px;
+    border-bottom: 1px solid var(--hair);
+  }
+  .il-plate {
+    position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; overflow: hidden;
+    border-radius: 7px; background: var(--card); cursor: zoom-in;
+    box-shadow: 0 3px 10px -3px rgb(0 0 0 / .12), 0 0 0 .5px rgb(0 0 0 / .08);
+  }
+  .il-plate svg { display: block; width: 100%; height: 100%; transition: transform 220ms var(--ease); }
+  .il-plate:hover svg { transform: scale(1.02); }
+  .il-zoom {
+    position: absolute; right: 7px; bottom: 7px;
+    display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px;
+    border-radius: 999px; background: rgb(22 21 19 / .76); color: #fbf9f4;
+    font-size: 10.5px; opacity: 0; transform: translateY(3px); pointer-events: none;
+    transition: opacity 150ms var(--ease), transform 150ms var(--ease);
+  }
+  .il-plate:hover .il-zoom { opacity: 1; transform: translateY(0); }
+  .il-developing {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    width: 100%; aspect-ratio: 16 / 9; border-radius: 7px;
+    background: var(--card); border: 1px dashed var(--line); color: var(--ink2); font-size: 12px;
+  }
+  .il-body { display: flex; flex-direction: column; gap: 7px; padding: 12px 14px; }
+  .il-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--ink3); font-variant-numeric: tabular-nums; }
+  .il-anchor-group { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+  .il-anchor {
+    display: inline-flex; align-items: center; gap: 2px; margin-left: -4px; padding: 1px 5px;
+    border-radius: 5px; color: var(--ink2); font-weight: 550; white-space: nowrap;
+  }
+  .il-anchor:hover { background: var(--hover); color: var(--ink); }
+  .il-status { display: inline-flex; align-items: center; gap: 5px; flex: none; font-size: 11px; font-weight: 550; }
+  .il-status i { width: 5.5px; height: 5.5px; border-radius: 50%; flex: none; }
+  .il-status.is-generated { color: var(--terracotta); }
+  .il-status.is-generated i { background: var(--terracotta); box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--terracotta) 16%, transparent); }
+  .il-status.is-inserted { color: var(--ok); }
+  .il-status.is-inserted i { background: var(--ok); }
+  .il-status.is-suggested { color: var(--ink3); }
+  .il-status.is-suggested i { background: transparent; box-shadow: inset 0 0 0 1.2px var(--ink3); }
+  .il-status.is-failed { color: var(--bad); }
+  .il-status.is-failed i { background: var(--bad); }
+
+  .il-title { margin: 0; font-family: var(--serif); font-size: 15.5px; line-height: 1.42; font-weight: 650; color: var(--ink); }
+  .il-reason { margin: 0; font-size: 12.5px; line-height: 1.6; color: var(--ink2); }
+  .il-excerpt {
+    margin: 0; padding: 1px 0 1px 9px; border-left: 2px solid var(--line);
+    font-size: 11.5px; line-height: 1.55; color: var(--ink3);
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  }
+  .il-colophon {
+    display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--ink3);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .il-colophon b { font-weight: 500; color: var(--ink2); }
+  .il-foot {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    margin-top: 3px; padding-top: 10px; border-top: 1px solid var(--hair);
+  }
+  .il-primary {
+    height: 28px; padding: 0 12px; border-radius: 7px; background: var(--primary); color: var(--on-primary);
+    font-size: 12px; font-weight: 550; white-space: nowrap;
+    transition: opacity 140ms var(--ease), transform 90ms var(--ease);
+  }
+  .il-primary:hover { opacity: .86; }
+  .il-primary:active { transform: scale(.97); }
+  .il-secondary {
+    height: 28px; padding: 0 10px; border: 1px solid var(--line); border-radius: 7px;
+    font-size: 12px; color: var(--ink);
+  }
+  .il-secondary:hover { background: var(--hover); }
+  .il-tools { display: inline-flex; align-items: center; gap: 2px; margin-right: -4px; }
+  .il-icon-btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 28px; height: 28px; border-radius: 7px; color: var(--ink2);
+    transition: background-color 140ms var(--ease), color 140ms var(--ease);
+  }
+  .il-icon-btn:hover { background: var(--hover); color: var(--ink); }
+  .il-icon-btn.is-danger:hover { background: color-mix(in srgb, var(--bad) 10%, transparent); color: var(--bad); }
+
+  /* 紧凑目录（主从聚焦的核心） */
+  .il-ledger-wrap {
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .il-ledger-head {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 11px; color: var(--ink3); padding: 0 2px;
+  }
+  .il-ledger {
+    display: flex; flex-direction: column; gap: 2px;
+    max-height: 236px; overflow-y: auto; padding: 4px;
+    border: 1px solid var(--hair); border-radius: 11px;
+    background: color-mix(in srgb, var(--ink) 2.2%, transparent);
+    scrollbar-width: thin; scrollbar-color: var(--line) transparent;
+  }
+  .il-row {
+    position: relative; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto;
+    align-items: center; gap: 9px; width: 100%; min-height: 40px; padding: 5px 8px 5px 7px;
+    border-radius: 8px; text-align: left;
+    transition: background-color 140ms var(--ease), box-shadow 140ms var(--ease);
+  }
+  .il-row:hover:not(.is-on) { background: var(--hover); }
+  .il-row.is-on {
+    background: var(--card);
+    box-shadow: 0 2px 8px rgb(0 0 0 / .06), inset 2.5px 0 0 var(--terracotta);
+  }
+  .il-row-thumb {
+    width: 44px; height: 25px; border-radius: 4px; overflow: hidden; flex: none;
+    display: grid; place-items: center;
+    background: var(--card); border: 1px solid var(--hair);
+    font-size: 10.5px; font-weight: 600; color: var(--ink3); font-variant-numeric: tabular-nums;
+  }
+  .il-row-thumb svg { width: 100%; height: 100%; display: block; }
+  .il-row-copy { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
+  .il-row-title {
+    font-size: 12px; line-height: 1.35; font-weight: 500; color: var(--ink);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .il-row.is-on .il-row-title { font-weight: 600; }
+  .il-row-sub {
+    font-size: 10.5px; line-height: 1.3; color: var(--ink3); font-variant-numeric: tabular-nums;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .il-row-dot {
+    width: 6px; height: 6px; border-radius: 50%; flex: none;
+  }
+  .il-row-dot.is-generated { background: var(--terracotta); box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--terracotta) 16%, transparent); }
+  .il-row-dot.is-inserted { background: var(--ok); }
+  .il-row-dot.is-suggested { background: transparent; box-shadow: inset 0 0 0 1.3px var(--ink3); }
+  .il-row-dot.is-failed { background: var(--bad); }
+
+  /* 短文模式下的全展开列表 */
+  .il-stack { display: grid; gap: 14px; }
+
+  /* 下方动画卡片占位，证明不再被挤出视口 */
+  .svg-mini {
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .svg-mini-head { display: flex; align-items: center; justify-content: space-between; }
+  .svg-mini-head h2 { margin: 0; font-size: 13px; font-weight: 600; }
+  .svg-mini-head span { font-size: 12px; color: var(--ink2); }
+  .svg-mini-card {
+    padding: 12px; border: 1px dashed var(--line); border-radius: 10px;
+    font-size: 12px; color: var(--ink3); text-align: center;
+  }
+
+  .toast {
+    position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%);
+    padding: 7px 14px; border-radius: 999px; background: var(--primary); color: var(--on-primary);
+    font-size: 12px; box-shadow: 0 8px 24px rgb(0 0 0 / .2); opacity: 0; pointer-events: none;
+    transition: opacity 180ms var(--ease), transform 180ms var(--ease);
+  }
+  .toast.is-show { opacity: 1; transform: translateX(-50%) translateY(-4px); }
+</style>
+</head>
+<body>
+  <header class="proto-bar">
+    <div class="proto-title">
+      <h1>方案一原型 · 单张展台 + 紧凑目录</h1>
+      <span>测试 340px 侧栏容纳 18 张正文插图时的信息密度与交互节奏</span>
+    </div>
+    <div class="proto-controls">
+      <div class="seg" role="group" aria-label="图数场景">
+        <button type="button" id="btn-many" class="is-on">18 张（长文聚焦模式）</button>
+        <button type="button" id="btn-few">2 张（短文自动全展开）</button>
+      </div>
+      <div class="seg" role="group" aria-label="明暗模式">
+        <button type="button" id="btn-light" class="is-on">编辑部浅色</button>
+        <button type="button" id="btn-dark">暗房深色</button>
+      </div>
+      <label class="proto-toggle">
+        <input type="checkbox" id="chk-sync" checked />
+        <span>切换目录时联动正文</span>
+      </label>
+    </div>
+  </header>
+
+  <main class="studio">
+    <section class="paper-col" id="paper-col" aria-label="模拟正文稿纸">
+      <div class="paper-sheet">
+        <h2 class="paper-h1">ChatCut 2.0 实测：不会写提示词，视频照样出片</h2>
+        <p class="paper-meta">3,840 字 · 约 8 分钟读完 · 右侧切换插图时对应段落会高亮</p>
+        <div id="paper-blocks"></div>
+      </div>
+    </section>
+
+    <aside class="side" aria-label="340px 右侧配图栏">
+      <div class="side-tabs">
+        <div class="side-tabs-bar">
+          <span>文章</span>
+          <span class="is-on">配图</span>
+          <span>质检</span>
+        </div>
+      </div>
+      <div class="side-scroll">
+        <section class="sec sec-mini">
+          <div class="cover-mini">
+            <strong>封面</strong>
+            <span>生成记录（12 次） · 重新生成</span>
+          </div>
+        </section>
+
+        <section class="sec" id="inline-pane"></section>
+
+        <section class="sec">
+          <div class="svg-mini">
+            <div class="svg-mini-head">
+              <h2>动画卡片</h2>
+              <span>更改卡型</span>
+            </div>
+            <div class="svg-mini-card">即使上方有 18 张正文插图，这里的动画卡片依然触手可及</div>
+          </div>
+        </section>
+      </div>
+    </aside>
+  </main>
+
+  <div class="toast" id="toast" role="status"></div>
+
+<script>
+const PALETTES = [
+  ['#fbf3e4', '#e8b98a', '#a84b2c', '#4a3d33'],
+  ['#eef4ef', '#9ec5ab', '#2d6a4f', '#2c3a32'],
+  ['#f2eef8', '#c2b3de', '#684e9a', '#352f42'],
+  ['#f9eee8', '#e5a98b', '#b8502d', '#44322a'],
+  ['#edf3f8', '#9ebcd6', '#33628d', '#2b3947'],
+]
+
+function makeArt(seed, title, kind) {
+  const [bg, soft, accent, ink] = PALETTES[seed % PALETTES.length]
+  const label = title.slice(0, 14)
+  return `<svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg">
+    <rect width="320" height="180" fill="${bg}"/>
+    <text x="160" y="28" text-anchor="middle" font-size="11" font-weight="700" fill="${ink}" font-family="-apple-system, PingFang SC, sans-serif">${label}</text>
+    <rect x="24" y="48" width="76" height="44" rx="10" fill="#ffffff" stroke="${soft}" stroke-width="1.5"/>
+    <rect x="24" y="106" width="76" height="44" rx="10" fill="#ffffff" stroke="${soft}" stroke-width="1.5"/>
+    <rect x="122" y="64" width="76" height="68" rx="12" fill="${soft}" fill-opacity="0.35" stroke="${accent}" stroke-width="1.8"/>
+    <rect x="220" y="48" width="76" height="44" rx="10" fill="#ffffff" stroke="${soft}" stroke-width="1.5"/>
+    <rect x="220" y="106" width="76" height="44" rx="10" fill="#ffffff" stroke="${soft}" stroke-width="1.5"/>
+    <path d="M100 70 H122 M100 128 H122 M198 84 H220 M198 114 H220" stroke="${accent}" stroke-width="1.5" stroke-dasharray="3 3" fill="none"/>
+    <text x="160" y="102" text-anchor="middle" font-size="10" font-weight="600" fill="${accent}" font-family="-apple-system, PingFang SC, sans-serif">${kind}</text>
+  </svg>`
+}
+
+const ALL_ITEMS = [
+  { id: 'd1', para: 4, kind: '概念图', status: 'generated', title: '视频 Personal Agent 由哪几块组成', reason: '文章开篇抛出「视频 Personal Agent」这个新定位，用一张组成图帮读者先建立整体认知，后面三个 Skill 的实测才有参照。', excerpt: '这次是个大版本。官方给它换了个定位，叫视频 Personal Agent：几百个现成的 Skill 加上长期记忆…', style: '温暖手绘卡片风', engine: '火山方舟 · doubao-seedream-5-5-261028', hasImage: true },
+  { id: 'd2', para: 5, kind: '概念图', status: 'generated', title: 'Skill 是什么：替你写好提示词的现成表单', reason: 'Skill 是全文核心概念，读者第一次接触，用对比结构讲清「自己写提示词」和「填 Skill 表单」的差异。', excerpt: '过去剪一条片子要自己攒十几个提示词，现在每个 Skill 都是一张已经调好参数的表单…', style: '温暖手绘卡片风', engine: '火山方舟 · doubao-seedream-5-5-261028', hasImage: true },
+  { id: 'd3', para: 8, kind: '流程图', status: 'inserted', title: '从一句需求到成片的四步流水线', reason: '把抽象的自动剪辑拆成四个清晰阶段，让读者理解为什么不需要自己盯每一步。', excerpt: '输入主题和素材后，Agent 会先拆镜、再配音、接着卡点字幕，最后输出工程文件…', style: '手账笔记风', engine: '火山方舟 · doubao-seedream-5-5-261028', hasImage: true },
+  { id: 'd4', para: 11, kind: '对比图', status: 'generated', title: '传统剪辑软件 vs Personal Agent 耗时对比', reason: '用直观的环节对比放大效率差异，强化读者对「降本」的体感。', excerpt: '同样是一条 90 秒口播，传统流程光找 B-roll 和对齐字幕就要花掉 40 分钟…', style: '信息图卡片风', engine: 'Google Gemini · nano-banana-2.1', hasImage: true },
+  { id: 'd5', para: 14, kind: '架构图', status: 'generated', title: '偏好记忆如何在多条视频间持续生效', reason: '解释「越用越懂你」背后的三层记忆结构，避免听起来像营销黑话。', excerpt: '你改过一次字体和节奏，它不是改完就忘，而是写进你的风格档案里…', style: '温暖手绘卡片风', engine: '火山方舟 · doubao-seedream-5-5-261028', hasImage: true },
+  { id: 'd6', para: 17, kind: '流程图', status: 'failed', title: '实测一：口播自动加 B-roll 与动效字幕', reason: '展示第一个实测 Skill 的完整输入输出链路，配合下方实拍截图阅读更顺。', excerpt: '第一个测试我直接丢了一段 3 分钟干口播进去，只提了一句「节奏紧凑一点」…', error: '上次请求超时（60s），可重试生成或切换提供方。', hasImage: false },
+  { id: 'd7', para: 20, kind: '对比图', status: 'suggested', title: '同一段文案：AI 自动配乐前后情绪曲线', reason: '把听觉变化可视化，帮没点开视频的读者也能看懂配乐节奏的差别。', excerpt: '前半段铺垫用低频环境音，转折句一落鼓点刚好切进来…', hasImage: false },
+  { id: 'd8', para: 23, kind: '概念图', status: 'suggested', title: '实测二：把长公众号拆成三条短视频脚本', reason: '一鱼多吃是创作者最高频的刚需，适合用一张结构拆解图点题。', excerpt: '把我上周那篇 4000 字长文直接拖进去，它自动挑出三个最有传播力的切片…', hasImage: false },
+  { id: 'd9', para: 26, kind: '流程图', status: 'suggested', title: '切片脚本自动匹配历史素材库的闭环', reason: '说明旧素材如何被自动检索复用，不需要每次重新拍摄。', excerpt: '它顺手扫描了我本地素材文件夹，把去年拍过的三段空镜精准塞进了对应分镜…', hasImage: false },
+  { id: 'd10', para: 29, kind: '对比图', status: 'suggested', title: '三种字幕模板在手机竖屏上的可读性差异', reason: '对比字号、安全区与遮挡风险，给读者可直接抄走的实用结论。', excerpt: '竖屏底部 20% 容易被平台文案挡住，默认模板已经帮你把字幕抬到了黄金区…', hasImage: false },
+  { id: 'd11', para: 31, kind: '架构图', status: 'suggested', title: '实测三：产品演示录屏自动变焦与标注', reason: '展示鼠标轨迹识别到自动推近镜头的触发逻辑。', excerpt: '做软件教程最烦手动打关键帧，现在只要录一遍原始屏幕…', hasImage: false },
+  { id: 'd12', para: 33, kind: '流程图', status: 'suggested', title: '局部返工：只改第 3 镜不重跑整条片子', reason: '强调可打断、可局部微调的工作流，打消读者对「AI 抽卡不可控」的顾虑。', excerpt: '如果只有第三句画面不满意，直接点那一段换镜头，前面配好的音轨原封不动…', hasImage: false },
+  { id: 'd13', para: 35, kind: '对比图', status: 'suggested', title: '不同清晰度与导出码率的体积/画质权衡', reason: '用紧凑对照帮读者选对公众号视频号与小红书的导出参数。', excerpt: '实测 1080p 60fps 在微信里会被二次压缩，反而是 30fps 高码率更清晰…', hasImage: false },
+  { id: 'd14', para: 37, kind: '概念图', status: 'suggested', title: '哪些视频适合交给 Agent，哪些还得手剪', reason: '客观划清边界能大幅提升文章可信度，用象限图一眼看懂适用场景。', excerpt: '信息密度高的口播、教程、拆解极其顺手；但强剧情反转还是得靠人控节奏…', hasImage: false },
+  { id: 'd15', para: 39, kind: '流程图', status: 'suggested', title: '把自己的常用剪辑套路沉淀成私有 Skill', reason: '承接结尾进阶玩法，展示三步封装个人模板的方法。', excerpt: '调顺手的一条片子可以直接另存为自己的 Skill，下次换个主题就能一键复用…', hasImage: false },
+  { id: 'd16', para: 41, kind: '对比图', status: 'suggested', title: '单人日更团队 vs 传统 3 人小组分工变化', reason: '从工具上升到工作方式变化，给结尾的行业判断提供视觉落点。', excerpt: '以前需要脚本、剪辑、后期三个人接力，现在一个人负责判断和审美就够了…', hasImage: false },
+  { id: 'd17', para: 44, kind: '概念图', status: 'suggested', title: '上手避坑清单：新手最容易踩的 4 个雷', reason: '文末实用清单做成一张可收藏图，拉高读者转发和收藏意愿。', excerpt: '素材命名别带特殊符号、参考音频至少给 15 秒干净人声…', hasImage: false },
+  { id: 'd18', para: 47, kind: '概念图', status: 'suggested', title: '全文一图总结：视频 Personal Agent 使用路径', reason: '长文收尾用一张总览图帮助读者回顾全篇重点。', excerpt: '从今天开始，你不需要先成为剪辑师，再开始表达…', hasImage: false },
+]
+
+const STATUS_LABEL = { generated: '待插入', suggested: '待生成', inserted: '已插入', failed: '生成失败' }
+const FILTERS = [
+  { id: 'all', label: '全部' },
+  { id: 'generated', label: '待插入' },
+  { id: 'suggested', label: '待生成' },
+  { id: 'inserted', label: '已插入' },
+  { id: 'failed', label: '失败' },
+]
+
+let mode = 'many' // 'many' (18) | 'few' (2)
+let filter = 'all'
+let selectedId = 'd1'
+let toastTimer = null
+
+function showToast(msg) {
+  const el = document.getElementById('toast')
+  el.textContent = msg
+  el.classList.add('is-show')
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => el.classList.remove('is-show'), 1800)
+}
+
+function currentItems() {
+  return mode === 'few' ? ALL_ITEMS.slice(0, 2) : ALL_ITEMS
+}
+
+function filteredItems() {
+  const list = currentItems()
+  return filter === 'all' ? list : list.filter(i => i.status === filter)
+}
+
+function renderPaper() {
+  const items = currentItems()
+  const byPara = new Map(items.map(i => [i.para, i]))
+  const host = document.getElementById('paper-blocks')
+  host.innerHTML = items.map(item => `
+    <div class="para${item.id === selectedId ? ' is-target' : ''}" id="para-${item.para}">
+      <span class="para-no">${item.para}</span>
+      <div>${item.excerpt}</div>
+      <div class="para-badge${item.status === 'inserted' ? ' is-inserted' : ''}">
+        ${item.status === 'inserted' ? '✓ 已插入插图：' : '↳ 关联插图：'}${item.title}
+      </div>
+    </div>
+  `).join('')
+}
+
+function scrollPaperTo(para) {
+  const el = document.getElementById(`para-${para}`)
+  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+}
+
+function renderCardHtml(item, idx) {
+  const primaryBtn = item.status === 'generated'
+    ? `<button type="button" class="il-primary" data-act="insert" data-id="${item.id}">插入正文</button>`
+    : item.status === 'suggested'
+      ? `<button type="button" class="il-primary" data-act="generate" data-id="${item.id}">生成插图</button>`
+      : item.status === 'failed'
+        ? `<button type="button" class="il-primary" data-act="generate" data-id="${item.id}">重试生成</button>`
+        : `<button type="button" class="il-secondary" data-act="jump" data-para="${item.para}">定位到图片</button>`
+
+  return `
+    <article class="il-card" key="${item.id}">
+      ${item.hasImage ? `
+        <div class="il-stage">
+          <button type="button" class="il-plate" data-act="zoom" data-id="${item.id}" aria-label="预览大图">
+            ${makeArt(idx, item.title, item.kind)}
+            <span class="il-zoom">大图</span>
+          </button>
+        </div>
+      ` : ''}
+      <div class="il-body">
+        <div class="il-meta">
+          <div class="il-anchor-group">
+            <button type="button" class="il-anchor" data-act="jump" data-para="${item.para}">
+              <span>第 ${item.para} 段后</span>
+              <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 11.5L11.5 4.5M6 4.5h5.5V10"/></svg>
+            </button>
+            <span style="opacity:.45">·</span>
+            <span>${item.kind}</span>
+          </div>
+          <span class="il-status is-${item.status}"><i></i>${STATUS_LABEL[item.status]}</span>
+        </div>
+        <h3 class="il-title">${item.title}</h3>
+        <p class="il-reason">${item.reason}</p>
+        <blockquote class="il-excerpt">${item.excerpt}</blockquote>
+        ${item.error ? `<p style="margin:0;padding:5px 8px;border-left:2px solid var(--bad);background:color-mix(in srgb,var(--bad) 7%,transparent);border-radius:0 5px 5px 0;font-size:11.5px;color:var(--bad)">${item.error}</p>` : ''}
+        ${item.style ? `<div class="il-colophon" title="${item.style} · ${item.engine}"><b>${item.style}</b><span>·</span><span>${item.engine}</span></div>` : ''}
+        <div class="il-foot">
+          <div>${primaryBtn}</div>
+          <div class="il-tools">
+            ${item.hasImage ? `<button type="button" class="il-icon-btn" title="下载原图 PNG" data-act="download"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.8v7.2M5.2 7.5L8 10.3l2.8-2.8M3.2 12.8h9.6"/></svg></button>` : ''}
+            ${item.status !== 'inserted' ? `
+              <button type="button" class="il-icon-btn" title="忽略" data-act="ignore"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.8 2.8l10.4 10.4M6.3 4.7A5.6 5.6 0 0 1 8 4.4c3 0 5.1 2.7 5.5 3.6a9.3 9.3 0 0 1-1.65 2.1M9.7 11.3A5.6 5.6 0 0 1 8 11.6c-3 0-5.1-2.7-5.5-3.6a9.6 9.6 0 0 1 2.2-2.5"/></svg></button>
+              <button type="button" class="il-icon-btn is-danger" title="删除" data-act="delete"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 4.5h9M6.2 4.5V3.3c0-.45.35-.8.8-.8h2c.45 0 .8.35.8.8v1.2M4.8 4.5l.55 8.2c.04.45.4.8.85.8h3.6c.45 0 .81-.35.85-.8l.55-8.2"/></svg></button>
+            ` : ''}
+          </div>
+        </div>
+      </div>
+    </article>
+  `
+}
+
+function renderPane(shouldScrollLedger = false) {
+  const all = currentItems()
+  const insertedCount = all.filter(i => i.status === 'inserted').length
+  const visible = filteredItems()
+  if (!visible.some(i => i.id === selectedId)) selectedId = visible[0]?.id ?? null
+  const activeIdx = visible.findIndex(i => i.id === selectedId)
+  const active = visible[activeIdx]
+  const isCompactMode = all.length > 3
+
+  const pane = document.getElementById('inline-pane')
+
+  if (!isCompactMode) {
+    pane.innerHTML = `
+      <div class="il-head">
+        <div class="il-heading">
+          <h2>正文插图</h2>
+          <span class="il-tally">${insertedCount > 0 ? `${insertedCount}/${all.length}` : all.length}</span>
+        </div>
+        <div class="il-head-acts">
+          <button type="button" data-act="analyze">分析正文</button>
+          <span class="il-head-sep"></span>
+          <button type="button" data-act="blocks">指定段落</button>
+        </div>
+      </div>
+      <div class="il-stack">${all.map((item, i) => renderCardHtml(item, i)).join('')}</div>
+    `
+    renderPaper()
+    return
+  }
+
+  const filterBar = FILTERS.map(f => {
+    const count = f.id === 'all' ? all.length : all.filter(i => i.status === f.id).length
+    if (f.id !== 'all' && count === 0) return ''
+    return `<button type="button" class="il-filter${filter === f.id ? ' is-on' : ''}" data-filter="${f.id}">${f.label}<em>${count}</em></button>`
+  }).join('')
+
+  const pad2 = n => String(n).padStart(2, '0')
+  const ledgerRows = visible.map((item, idx) => {
+    const realIdx = ALL_ITEMS.findIndex(x => x.id === item.id)
+    const isOn = item.id === selectedId
+    return `
+      <button type="button" class="il-row${isOn ? ' is-on' : ''}" data-pick="${item.id}" id="row-${item.id}">
+        <span class="il-row-thumb">${item.hasImage ? makeArt(realIdx, item.title, item.kind) : `§${item.para}`}</span>
+        <span class="il-row-copy">
+          <span class="il-row-title">${item.title}</span>
+          <span class="il-row-sub">第 ${item.para} 段后 · ${item.kind} · ${STATUS_LABEL[item.status]}</span>
+        </span>
+        <i class="il-row-dot is-${item.status}" title="${STATUS_LABEL[item.status]}"></i>
+      </button>
+    `
+  }).join('')
+
+  pane.innerHTML = `
+    <div class="il-head">
+      <div class="il-heading">
+        <h2>正文插图</h2>
+        <span class="il-tally">${insertedCount}/${all.length}</span>
+      </div>
+      <div class="il-head-acts">
+        <button type="button" data-act="analyze">分析正文</button>
+        <span class="il-head-sep"></span>
+        <button type="button" data-act="blocks">指定段落</button>
+      </div>
+    </div>
+
+    <div class="il-filters" role="tablist" aria-label="按状态筛选">${filterBar}</div>
+
+    ${active ? `
+      <div class="il-stage-nav">
+        <span class="il-stage-pos">当前展台 <b>${pad2(activeIdx + 1)}</b> / ${pad2(visible.length)}</span>
+        <div class="il-step-btns">
+          <button type="button" class="il-step-btn" data-step="-1" ${activeIdx <= 0 ? 'disabled' : ''} title="上一张 (←)" aria-label="上一张">
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5L5.5 8l4.5 4.5"/></svg>
+          </button>
+          <button type="button" class="il-step-btn" data-step="1" ${activeIdx >= visible.length - 1 ? 'disabled' : ''} title="下一张 (→)" aria-label="下一张">
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5L10.5 8 6 12.5"/></svg>
+          </button>
+        </div>
+      </div>
+      ${renderCardHtml(active, ALL_ITEMS.findIndex(x => x.id === active.id))}
+    ` : ''}
+
+    <div class="il-ledger-wrap">
+      <div class="il-ledger-head">
+        <span>插图目录（点击切换展台）</span>
+        <span>${visible.length} 项</span>
+      </div>
+      <div class="il-ledger" role="listbox" aria-label="正文插图目录">${ledgerRows}</div>
+    </div>
+  `
+
+  renderPaper()
+  if (shouldScrollLedger && selectedId) {
+    document.getElementById(`row-${selectedId}`)?.scrollIntoView({ block: 'nearest' })
+  }
+}
+
+document.getElementById('inline-pane').addEventListener('click', e => {
+  const fBtn = e.target.closest('[data-filter]')
+  if (fBtn) {
+    filter = fBtn.dataset.filter
+    renderPane(true)
+    return
+  }
+  const pick = e.target.closest('[data-pick]')
+  if (pick) {
+    selectedId = pick.dataset.pick
+    renderPane(false)
+    const item = ALL_ITEMS.find(x => x.id === selectedId)
+    if (item && document.getElementById('chk-sync').checked) scrollPaperTo(item.para)
+    return
+  }
+  const step = e.target.closest('[data-step]')
+  if (step) {
+    const visible = filteredItems()
+    const idx = visible.findIndex(i => i.id === selectedId)
+    const next = visible[idx + Number(step.dataset.step)]
+    if (next) {
+      selectedId = next.id
+      renderPane(true)
+      if (document.getElementById('chk-sync').checked) scrollPaperTo(next.para)
+    }
+    return
+  }
+  const act = e.target.closest('[data-act]')
+  if (!act) return
+  const kind = act.dataset.act
+  if (kind === 'jump') {
+    scrollPaperTo(Number(act.dataset.para))
+    showToast(`已定位到第 ${act.dataset.para} 段`)
+  } else if (kind === 'insert') {
+    const item = ALL_ITEMS.find(x => x.id === act.dataset.id)
+    if (item) {
+      item.status = 'inserted'
+      const nextTodo = filteredItems().find(x => x.status === 'generated')
+      if (nextTodo) selectedId = nextTodo.id
+      renderPane(true)
+      showToast('已插入正文，自动切至下一张待插入插图')
+    }
+  } else if (kind === 'generate') {
+    const item = ALL_ITEMS.find(x => x.id === act.dataset.id)
+    if (item) {
+      item.status = 'generated'
+      item.hasImage = true
+      item.error = ''
+      item.style = '温暖手绘卡片风'
+      item.engine = '火山方舟 · doubao-seedream-5-5-261028'
+      renderPane(false)
+      showToast('原型演示：已模拟生成插图（待插入）')
+    }
+  } else if (kind === 'zoom') {
+    showToast('点击打开全屏大图检视弹窗')
+  } else if (kind === 'download') {
+    showToast('开始下载 PNG 原图')
+  } else if (kind === 'ignore') {
+    showToast('已移入「已忽略」折叠区')
+  } else if (kind === 'delete') {
+    showToast('已删除该条插图')
+  } else if (kind === 'analyze' || kind === 'blocks') {
+    showToast(kind === 'analyze' ? '触发整篇正文分析' : '打开指定段落选择器')
+  }
+})
+
+document.getElementById('btn-many').onclick = () => {
+  mode = 'many'
+  document.getElementById('btn-many').classList.add('is-on')
+  document.getElementById('btn-few').classList.remove('is-on')
+  renderPane(true)
+}
+document.getElementById('btn-few').onclick = () => {
+  mode = 'few'
+  filter = 'all'
+  document.getElementById('btn-few').classList.add('is-on')
+  document.getElementById('btn-many').classList.remove('is-on')
+  renderPane(false)
+}
+document.getElementById('btn-light').onclick = () => {
+  document.body.dataset.dark = 'false'
+  document.getElementById('btn-light').classList.add('is-on')
+  document.getElementById('btn-dark').classList.remove('is-on')
+}
+document.getElementById('btn-dark').onclick = () => {
+  document.body.dataset.dark = 'true'
+  document.getElementById('btn-dark').classList.add('is-on')
+  document.getElementById('btn-light').classList.remove('is-on')
+}
+
+renderPane(false)
+</script>
+</body>
+</html>
