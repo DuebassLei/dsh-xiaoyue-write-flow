@@ -16,7 +16,8 @@ jobs:
   check:
     name: Node ${{ matrix.node }} / ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    # macOS runner 上完整套件（1500+ 测试 + 7 个 Headless Chrome 用例冷启动）实测可达 15 分钟，留足余量避免被 20 分钟上限掐断
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:

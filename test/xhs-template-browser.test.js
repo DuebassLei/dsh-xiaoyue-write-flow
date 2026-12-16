@@ -29,8 +29,11 @@ const CHROME_CANDIDATES = [
 ].filter(Boolean)
 const CHROME_BIN = CHROME_CANDIDATES.find(p => fs.existsSync(p)) || null
 
-async function runInHeadlessChrome(entryCode, { routes = {}, onRequest = null } = {}) {
-  assert.ok(CHROME_BIN, '未找到本地 Chrome / Chromium 可执行文件，浏览器实测用例禁止假跳过')
+// esbuild 打包是纯 CPU 活，按 entryCode 缓存产物；CI 上 7 个用例重复打包是可观开销
+const BUILD_CACHE = new Map()
+
+async function bundleEntry(entryCode) {
+  if (BUILD_CACHE.has(entryCode)) return BUILD_CACHE.get(entryCode)
   const built = await build({
     stdin: {
       contents: entryCode,
@@ -43,7 +46,14 @@ async function runInHeadlessChrome(entryCode, { routes = {}, onRequest = null } 
     target: 'chrome120',
     write: false,
   })
-  const bundleCode = built.outputFiles[0].text
+  const code = built.outputFiles[0].text
+  BUILD_CACHE.set(entryCode, code)
+  return code
+}
+
+async function runInHeadlessChrome(entryCode, { routes = {}, onRequest = null } = {}) {
+  assert.ok(CHROME_BIN, '未找到本地 Chrome / Chromium 可执行文件，浏览器实测用例禁止假跳过')
+  const bundleCode = await bundleEntry(entryCode)
 
   let resolveResult
   const resultPromise = new Promise(resolve => { resolveResult = resolve })
