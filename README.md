@@ -14,7 +14,7 @@
   <p>
     <a href="#快速开始">快速开始</a> &nbsp;·&nbsp;
     <a href="#全景链路">全景链路</a> &nbsp;·&nbsp;
-    <a href="#六大工坊">六大工坊</a> &nbsp;·&nbsp;
+    <a href="#工坊速览">工坊速览</a> &nbsp;·&nbsp;
     <a href="#外部-agent-与-cli">外部 Agent 与 CLI</a> &nbsp;·&nbsp;
     <a href="#配置与架构">配置与架构</a> &nbsp;·&nbsp;
     <a href="docs/review-growth-guide.md">复盘成长指南</a> &nbsp;·&nbsp;
@@ -128,7 +128,7 @@ dsh plugin --profile desktop remove dsh-xiaoyue-write-flow
 
 ## 全景链路
 
-它不是一堆彼此割裂的小工具，而是一条**数据互通、按段留痕、每步可撤销**的六道工序闭环——内置 **Editorial（纸面编辑部）** 与 **Classic（经典）** 双界面皮肤，复盘实验与个人写作风格会持续回流到下一篇稿面。
+它不是一堆彼此割裂的小工具，而是一条**数据互通、按段留痕、每步可撤销**的工序闭环——备稿、稿面、封面插图与画室、排版、分发、复盘依次衔接，另有**独立「画室」图片工坊**做单张图、系列统一风格与漫图；内置 **Editorial（纸面编辑部）** 与 **Classic（经典）** 双界面皮肤，复盘实验与个人写作风格会持续回流到下一篇稿面。
 
 <img src="https://raw.githubusercontent.com/DuebassLei/dsh-xiaoyue-write-flow/main/docs/assets/workflow.gif" alt="小钥写作工作流六道工序全链路闭环：01 备稿、02 稿面、03 视觉、04 排版、05 分发、06 复盘与复盘回流" width="100%">
 
@@ -136,7 +136,7 @@ dsh plugin --profile desktop remove dsh-xiaoyue-write-flow
 
 ---
 
-## 六大工坊
+## 工坊速览
 
 ### 01 · 备稿与商单闭环
 
@@ -333,6 +333,31 @@ flowchart LR
 
 <br>
 
+### 画室 · 图片生成工坊
+
+> 顶层独立「画室」入口：**单张图 / 系列统一风格套图 / 漫图**三种模式，配方驱动、最多 12 张，画风、图型、主题色与影调来自官方 `handraw-style` 资源包，作品可直接回写封面、正文插图与暗房图库。
+
+<table>
+<tr>
+<td width="33.3%" valign="top">
+  <strong>配方驱动的三种模式</strong>
+  <p>画风（支持双画风融合）+ 图型 + 主题色 + 影调 + 比例 + 纯图/图文模式 + 补充说明组成一份<strong>可导入导出的配方</strong>：单张快出、系列 1–12 张（AI 分镜规划或手动草稿卡，可先出样张确认再跑剩余，支持 CSV 导入）、漫图 2–12 页（默认 SB-* 漫画分镜图型，逐页编辑与单页重规划）。<code>SC-021</code> 图型支持 7 种构图变体。</p>
+</td>
+<td width="33.3%" valign="top">
+  <strong>资源包三级读取</strong>
+  <p>画风 FA–FI 九组、图型（含 71 条漫画分镜与 24 条 Logo 版式）、主题色与影调取自 <a href="https://github.com/yang0/handraw-style"><strong>yang0/handraw-style</strong></a>；运行时按<strong>本地资源目录（只读）→ 本机缓存 → 离线</strong>三级读取，支持一键同步官方资源（GitHub 失败自动回退 Gitee 镜像）。本地已有自定义风格以「我的画风」并入画风采单。</p>
+</td>
+<td width="33.3%" valign="top">
+  <strong>产出回写与精修</strong>
+  <p>单并发任务、逐张落盘、失败隔离可单张重试；「设为封面」仅派生 47:20 副本且<strong>画室原图永不裁切</strong>，也可一键回写正文插图或图库。支持整图改写与带批注蒙版的局部重绘（旧图保留最近 5 版）、竖条拼长图导出、ZIP 导出与脱敏配方分享（不含密钥与上游图片）。</p>
+</td>
+</tr>
+</table>
+
+画室加载失败时会给出明确原因并每 4 秒自动重试；资源包未就绪时仍可浏览已有作品。设计细节见 <a href="docs/plans/2026-12-16-image-studio-design.md"><strong>画室图片生成设计文档</strong></a>。
+
+<br>
+
 ---
 
 ## 外部 Agent 与 CLI
@@ -340,7 +365,7 @@ flowchart LR
 如果你使用 **Claude Code / Cursor / Codex / WorkBuddy** 等外部 Agent，不必背命令，直接复制下面这段话发给它完成初始化（支持 Skills 的 Agent 也可直接加载 [skills/dsh-xiaoyue-write-flow-cli/SKILL.md](skills/dsh-xiaoyue-write-flow-cli/SKILL.md)）：
 
 ```text
-帮我全局安装 dsh-xiaoyue-write-flow（npm install -g dsh-xiaoyue-write-flow），跑一下 dsh-xiaoyue-write-flow --version 确认装好，再读一遍 dsh-xiaoyue-write-flow --help 和 dsh-xiaoyue-write-flow skills --json；以后我让你排公众号、做小红书图文、做 SVG 动画卡、管个人写作风格或推草稿箱，都直接用 dsh-xiaoyue-write-flow（加 --json）。
+帮我全局安装 dsh-xiaoyue-write-flow（npm install -g dsh-xiaoyue-write-flow），跑一下 dsh-xiaoyue-write-flow --version 确认装好，再读一遍 dsh-xiaoyue-write-flow --help 和 dsh-xiaoyue-write-flow skills --json；以后我让你排公众号、做小红书图文、做 SVG 动画卡、做画室图片生成（单张/系列/漫图）、管个人写作风格或推草稿箱，都直接用 dsh-xiaoyue-write-flow（加 --json）。
 ```
 
 装好之后，直接用自然语言指挥你的 Agent：
@@ -350,10 +375,11 @@ flowchart LR
 | **排版预览** | 「把 `article.md` 用质感风 + 松柏金排成公众号 HTML，加开头横幅和文末关注卡，导出给我预览。」 |
 | **推草稿箱** | 「先测一下公众号凭证，通了就把 `article.md` 连同 `cover.png` 直接推到草稿箱。」 |
 | **转小红书** | 「把 `article.md` 做成一套小红书图文，先列风格让我挑，再导出 2× 高清卡片和文案。」 |
+| **画室生图** | 「用画室给『城市夜晚的便利店』做一套 6 张统一风格的系列图，先出第一张给我确认。」 |
 | **提取文风** | 「读一下我这三篇历史文章，总结我的个人写作风格，以后写稿都按这个口吻来。」 |
 
 <details>
-<summary><strong>CLI 全部 13 个子命令速查（均支持 <code>--json</code>、<code>--help</code> 与标准输入 <code>-</code>）</strong></summary>
+<summary><strong>CLI 全部 14 个子命令速查（均支持 <code>--json</code>、<code>--help</code> 与标准输入 <code>-</code>）</strong></summary>
 
 | 子命令 | 作用 | 常用示例 |
 | --- | --- | --- |
@@ -365,6 +391,7 @@ flowchart LR
 | `cover` | 生成 2.35:1 封面（支持 `--prompt-only` / `--prompt-file` 免生图模型 Key 闭环） | `dsh-xiaoyue-write-flow cover article.md --style felt --out cover.png --json` |
 | `draft` | 校验公众号凭证或直接推送排版稿件到草稿箱（`verify` / `push`，支持 `--account` 选账号） | `dsh-xiaoyue-write-flow draft push article.md --account <账号id> --style neo --theme forest --cover cover.png --json` |
 | `derive` | 一稿多发与公众号贴图直推（`markdown` / `thread` / `xhs` / `xhs push`，10 套风格、2× PNG 导出与增量原地更新） | `dsh-xiaoyue-write-flow derive xhs push <articleId> --json` |
+| `studio` | 画室图片工坊（`options` / `catalog` / `sync-pack` / `single` / `plan` / `series` / `comic` / `list` / `show` / `retry` / `continue` / `cancel` / `apply` / `edit` / `stitch`，最多 12 张，作品回写封面/插图/图库） | `dsh-xiaoyue-write-flow studio series --topic "城市夜晚" --count 6 --layout-mode ai --json` |
 | `style` | 管理个人写作风格（`status` / `analyze` / `preview` / `apply` / `restore`） | `dsh-xiaoyue-write-flow style analyze sample1.md --prompt-only --json` |
 | `articles` | 管理共享稿件库（`list` / `get` / `import`） | `cat article.md \| dsh-xiaoyue-write-flow articles import - --json` |
 | `insights` | 导入公众号后台 XLS 并汇总复盘指标 | `dsh-xiaoyue-write-flow insights summary --range 30 --json` |
@@ -397,7 +424,7 @@ dsh-xiaoyue-write-flow draft push final.md --article <articleId> --dry-run --jso
 
 | 服务 | 用途 | 配置入口 |
 | --- | --- | --- |
-| **DeepSeek Harness 模型** | 改稿、标题、横幅、封面/插图提示词、风格分析与一稿多发 | 在 DSH 宿主配置模型，并在插件中按场景分配槽位 |
+| **DeepSeek Harness 模型** | 改稿、标题、横幅、封面/插图提示词、画室系列与漫图分镜规划、风格分析与一稿多发 | 在 DSH 宿主配置模型，并在插件中按场景分配槽位 |
 | **朱雀 API / PDF 报告** | 在线检测 AI 味或导入 PDF 报告逐段定位 | 「设置 → 朱雀质检」填入 EdgeOne Makers API Key（或环境变量 `ZHUQUE_API_KEY`），或直接拖入报告 PDF |
 | **火山方舟 / 阿里云百炼 / MiniMax / Google Gemini / OpenAI** | 封面、正文插图与图库生图 / 局部重绘 | 「设置 → 生图模型」按需切换提供方并填写 API Key |
 | **ChatGPT 订阅通道** | 通过本机 OAuth 登录直接调用订阅额度生图 | 「设置 → 生图模型 → ChatGPT 订阅」（凭证仅存于本机） |
@@ -424,7 +451,8 @@ dsh-xiaoyue-write-flow draft push final.md --article <articleId> --dry-run --jso
 | `covers/` · `cover-styles/` | 封面印样档案与最多 30 套自定义封面风格 |
 | `inline-images/` · `inline-styles/` | 正文插图资产（含最近 5 版历史）与最多 30 套自定义插图风格 |
 | `insights.json` · `style-profile.json` | 复盘报表 / 实验记录与个人写作风格档案 |
-| `settings.json` | 工作区配置、UI 皮肤偏好与服务凭证（权限 `600`） |
+| `image-studio/` | 画室任务目录（`jobs/<jobId>/job.json`、作品原图与改图历史）与官方资源包本机缓存（`pack-cache/`） |
+| `settings.json` | 工作区配置、UI 皮肤偏好、画室资源目录（`studio.packDir`）与服务凭证（权限 `600`） |
 | `skills/` | 用户自定义覆盖技能与复盘沉淀规则 |
 
 **技能本地覆盖**：将同名文件放入数据目录的 `skills/` 下即可覆盖内置提示词，支持 [写作](skills/writer.md)、[标题](skills/headline.md)、[去 AI 味](skills/humanizer.md)、[朱雀流程](skills/zhuque.md)、[开头横幅](skills/banner.md)、[串推派生](skills/repurpose-thread.md)、[小红书派生](skills/repurpose-xhs.md)，以及 [封面技能](skills/xiaoyue-cover-banner/SKILL.md)、[正文插图技能](skills/xiaoyue-inline-diagram/SKILL.md) 与 [SVG 动画卡技能](skills/wechat-svg-cards/SKILL.md)。
