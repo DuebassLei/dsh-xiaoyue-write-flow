@@ -148,6 +148,18 @@ export function loadRevisions(id, signal) {
   return request(`revisions?${new URLSearchParams({ id })}`, { signal })
 }
 
+// 备稿 · 热点选题：目录（分类与平台白名单）和单平台热榜都只访问本机服务端固定上游。
+export function loadHotCatalog(signal) {
+  return request('prep/hot', signal ? { signal } : undefined)
+}
+
+export function loadHotSource(sourceId, { region, refresh = false, signal } = {}) {
+  const params = new URLSearchParams({ source: sourceId })
+  if (region) params.set('region', region)
+  if (refresh) params.set('refresh', '1')
+  return request(`prep/hot?${params}`, signal ? { signal } : undefined)
+}
+
 function pruneDeriveDrafts(drafts, articles) {
   if (!drafts || !Object.keys(drafts).length) return drafts
   const alive = new Set((articles ?? []).map(a => a.id))

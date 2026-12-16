@@ -25236,3 +25236,60 @@ body[data-ds-dark-theme] dialog.ws-dialog.ws-dp-dialog {
   .ws-studio-stage-box { min-height: 240px; }
   .ws-studio-modal { max-height: 90vh; padding: 12px; }
 }
+
+/* 备稿 · 热点选题抽屉 */
+.ws-prep-hot { width: min(640px, 100%); }
+@container (max-width: 680px) { .ws-prep-drawer.ws-prep-hot { width: 100%; } }
+.ws-prep-hot-head { flex: none; display: flex; flex-direction: column; gap: 12px; padding: 16px 24px 14px; border-bottom: 1px solid var(--line); }
+.ws-prep-hot-head-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.ws-prep-hot-heading { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ws-prep-hot-titlebar { display: flex; align-items: center; gap: 7px; margin: 0; font-family: var(--dh-serif); font-size: 18px; font-weight: 600; line-height: 1.25; color: var(--ink); }
+.ws-prep-hot-titlebar svg { color: var(--accent); }
+.ws-prep-hot-subtitle { margin: 0; font-size: 12px; line-height: 1.5; color: var(--ink3); }
+.ws-prep-hot-subtitle a { color: var(--ink2); text-decoration: underline; text-underline-offset: 2px; }
+.ws-prep-hot-subtitle a:hover { color: var(--ink); }
+.ws-prep-hot-head-acts { flex: none; display: flex; align-items: center; gap: 4px; }
+.ws-prep-hot-cats { align-self: flex-start; max-width: 100%; overflow-x: auto; }
+.ws-prep-hot-cats button { white-space: nowrap; }
+.ws-prep-hot-bar { flex: none; display: flex; flex-direction: column; gap: 10px; padding: 12px 24px 10px; border-bottom: 1px solid var(--line); }
+.ws-prep-hot-sources { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: thin; }
+.ws-prep-hot-src { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px 0 5px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink2); font-size: 12.5px; white-space: nowrap; transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out); }
+.ws-prep-hot-src:hover { background: var(--hover); color: var(--ink); }
+.ws-prep-hot-src.is-on { border-color: var(--ink); background: var(--hover); color: var(--ink); font-weight: 600; }
+.ws-prep-hot-badge { flex: none; display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 7px; font-size: 11px; font-weight: 700; line-height: 1; }
+.ws-prep-hot-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.ws-prep-hot-region { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 4px 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); font-size: 12px; color: var(--ink2); }
+.ws-prep-hot-region select { max-width: 150px; height: 30px; padding: 0 6px; border: 0; border-radius: 8px; background: transparent; color: var(--ink); font-size: 12.5px; }
+.ws-prep-hot-filter { flex: 1 1 180px; display: flex; align-items: center; gap: 7px; min-width: 0; min-height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink3); transition: border-color var(--dur-fast) var(--ease-out); }
+.ws-prep-hot-filter:focus-within { border-color: var(--accent); }
+.ws-prep-hot-filter input { flex: 1; min-width: 0; height: 34px; border: 0; background: transparent; color: var(--ink); font-size: 13px; }
+.ws-prep-hot-filter input::placeholder { color: var(--ink3); }
+.ws-root .ws-prep-hot-filter input:focus-visible, .ws-root .ws-prep-hot-region select:focus-visible { outline: 0; }
+.ws-prep-hot-scroll { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 8px; padding: 12px 24px 18px; }
+.ws-prep-hot-sub { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 0; font-size: 12px; line-height: 1.5; color: var(--ink3); }
+.ws-prep-hot-sub b { color: var(--ink); font-weight: 600; }
+.ws-prep-hot-sub em { font-style: normal; color: var(--ink3); }
+.ws-prep-hot-sub em + em::before { content: '·'; margin-right: 8px; }
+.ws-prep-hot-notice { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 8px 7px 12px; border: 1px solid var(--bad); border-radius: 10px; font-size: 12.5px; color: var(--ink2); }
+.ws-prep-hot-list { list-style: none; display: flex; flex-direction: column; gap: 2px; margin: 0 -10px; padding: 0; }
+.ws-prep-hot-item { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: start; column-gap: 10px; padding: 9px 10px; border-radius: var(--calm-r-row); transition: background-color var(--dur-fast) var(--ease-out); }
+.ws-prep-hot-item:hover { background: var(--hover); }
+.ws-prep-hot-rank { padding-top: 1px; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink3); }
+.ws-prep-hot-rank.is-top { color: var(--accent); }
+.ws-prep-hot-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.ws-prep-hot-main .ws-prep-hot-title { color: var(--ink); font-size: 13.5px; font-weight: 500; line-height: 1.5; text-decoration: none; overflow-wrap: anywhere; }
+.ws-prep-hot-main .ws-prep-hot-title:hover { text-decoration: underline; text-underline-offset: 2px; }
+.ws-prep-hot-heat { font-size: 12px; line-height: 1.4; color: var(--ink3); font-variant-numeric: tabular-nums; }
+.ws-prep-hot-acts { display: flex; align-items: center; gap: 6px; padding-top: 1px; }
+.ws-prep-hot-state { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 36px 16px; text-align: center; }
+.ws-prep-hot-state p { margin: 0; font-size: 13px; line-height: 1.6; color: var(--ink2); }
+.ws-prep-hot-foot { flex: none; display: flex; align-items: center; gap: 6px; padding: 10px 24px; border-top: 1px solid var(--line); font-size: 11.5px; color: var(--ink3); }
+.ws-prep-hot-src:focus-visible, .ws-prep-hot-main .ws-prep-hot-title:focus-visible, .ws-prep-hot-head-acts .ws-prep-icon-btn:focus-visible, .ws-prep-hot-subtitle a:focus-visible, .ws-prep-hot-state .ws-prep-small-btn:focus-visible, .ws-prep-hot-notice .ws-prep-small-btn:focus-visible { outline: 0; box-shadow: 0 0 0 2px var(--ink); border-radius: 8px; }
+@container (max-width: 680px) {
+  .ws-prep-hot-head { padding: 14px 16px 12px; }
+  .ws-prep-hot-bar { padding: 10px 16px 8px; }
+  .ws-prep-hot-scroll { padding: 10px 16px 16px; }
+  .ws-prep-hot-foot { padding: 8px 16px; }
+  .ws-prep-hot-item { grid-template-columns: 26px minmax(0, 1fr); row-gap: 6px; }
+  .ws-prep-hot-acts { grid-column: 2; }
+}

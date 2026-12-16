@@ -165,6 +165,16 @@ dsh plugin --profile desktop remove dsh-xiaoyue-write-flow
   <p>除原文提炼、碎片聚类、带料起草 3 个显式 AI 按钮外，其余速记、归袋、排期占位与商单核对全部纯本地运行，零模型依赖。</p>
 </td>
 </tr>
+<tr>
+<td width="50%" valign="top">
+  <strong>热点选题</strong>
+  <p>备稿页一键打开热榜抽屉，按综合热搜 / 科技开发 / 海外视野 / 新闻资讯 / 影音娱乐浏览 <strong>46 个平台来源</strong>（数据来自 <a href="https://yiktt.github.io/hotboard/" target="_blank" rel="noopener noreferrer">今日热榜</a>），支持切换地区、筛选与手动刷新，单条热点可一键存为纸条或直接建成选题袋。</p>
+</td>
+<td width="50%" valign="top">
+  <strong>固定白名单 · 本机代理</strong>
+  <p>热榜请求只由本机服务端按来源白名单代理，不接受任意 URL；5 分钟内存缓存、超时中止与响应体大小限制，上游异常统一返回友好提示，不暴露堆栈，热点链接仅允许 http/https。</p>
+</td>
+</tr>
 </table>
 
 <br>

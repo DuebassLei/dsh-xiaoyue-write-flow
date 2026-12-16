@@ -6,6 +6,7 @@ import { loadPrep, prepAct, refresh, setState, toast, uploadPrepAsset, useStudio
 import { PrepIcon, pendingPromotion, savePendingPromotion, submitPromotion, validateImageFile, openArticleInPaper, useFilePreview, ImageLightbox } from './prep-shared.jsx'
 import { CreateBagDialog, ClusterNotesDialog } from './prep-dialogs.jsx'
 import { BagDrawer } from './prep-drawer.jsx'
+import { HotTopicsDrawer } from './prep-hot.jsx'
 import { CaptureBox, NotesSection, NoteRow, BatchDock } from './prep-notes.jsx'
 
 function deriveNoteTitle(notes) {
@@ -35,6 +36,8 @@ export function PrepView({ data }) {
   const capturing = useStudio(s => Boolean(s.capturing))
 
   const [historyOpen, setHistoryOpen] = React.useState(false)
+  const [hotOpen, setHotOpen] = React.useState(false)
+  const closeHot = React.useCallback(() => setHotOpen(false), [])
   const [settledExpanded, setSettledExpanded] = React.useState(false)
   const [locatedNoteId, setLocatedNoteId] = React.useState(null)
   const [selectedIds, setSelectedIds] = React.useState(() => new Set())
@@ -161,7 +164,7 @@ export function PrepView({ data }) {
   // N 聚焦速记，避开弹窗和正在输入的区域。
   React.useEffect(() => {
     const onKeyDown = event => {
-      if (dialog || quickCaptureOpen || activeBagId || createBagModal || clusterOpen || lightbox) return
+      if (dialog || quickCaptureOpen || activeBagId || hotOpen || createBagModal || clusterOpen || lightbox) return
       if (event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return
       if (isEditableTarget(event.target)) return
       if (event.key === 'n' || event.key === 'N') {
@@ -171,7 +174,7 @@ export function PrepView({ data }) {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [dialog, quickCaptureOpen, activeBagId, createBagModal, clusterOpen, lightbox])
+  }, [dialog, quickCaptureOpen, activeBagId, hotOpen, createBagModal, clusterOpen, lightbox])
 
   const pickCaptureImage = file => {
     const err = validateImageFile(file)
@@ -371,6 +374,13 @@ export function PrepView({ data }) {
                   }}
                 />
               </label>
+              <button
+                type="button"
+                className="ws-prep-btn"
+                onClick={() => setHotOpen(true)}
+              >
+                <PrepIcon name="flame" size={14} />热点选题
+              </button>
               <button
                 type="button"
                 className="ws-prep-btn is-primary"
@@ -723,6 +733,9 @@ export function PrepView({ data }) {
         onClose={() => setState({ activeBagId: null })}
         onPreviewImage={setLightbox}
       />
+
+      {/* 热点选题抽屉：从各平台热榜挑题，存纸条或建选题袋 */}
+      <HotTopicsDrawer open={hotOpen} onClose={closeHot} />
 
       {/* 新建选题袋弹窗 */}
       {createBagModal ? (

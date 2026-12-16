@@ -66,6 +66,7 @@ import {
 import { END_MARK_STYLE_IDS, IMAGE_FRAME_STYLE_IDS, normalizeEndMark, normalizeImageFrame, STYLES, THEMES, detectionText, renderLayout, resolveLayoutPreferences, themeColors } from './layout.js'
 import { isLibraryPath, routeLibrary } from './library-routes.js'
 import { isStudioPath, routeStudio } from './studio-routes.js'
+import { resolveHotRequest } from './hot-topics.js'
 import { recoverStudioJobs } from './studio-store.js'
 import { normalizeHex } from './custom-theme.js'
 import { ensureMigratedLessons, listGrowthCandidates, proposeEvidenceGroups, reviewArticle, reviewLessons, readPublicArticle, resetReviewCache, resolveReviewNoteExcerpt } from './article-review.js'
@@ -2204,6 +2205,16 @@ export async function route(deps, req, res) {
         await reconcilePrep(prepStore, store)
       }
       return json(res, 200, await prepView(prepStore, store))
+    }
+    if (path === 'prep/hot') {
+      try {
+        return json(res, 200, await resolveHotRequest(url, { fetchImpl: deps.fetchImpl }))
+      } catch (err) {
+        return json(res, err.status || 502, {
+          error: err.message || '热点数据暂时读取失败，请稍后重试。',
+          ...(err.code ? { code: err.code } : {}),
+        })
+      }
     }
     if (path === 'prep/assets') {
       try {
