@@ -503,7 +503,7 @@ Host 接口通过宿主鉴权，页面仅读取凭证配置状态，密钥仅由
 
 我是**小钥**，平时在公众号和小红书分享 AI 工程实践与内容工具。这个「小钥写作工作流」最初就是为我自己每天写稿做的——备稿灵感散落、改稿来回搬运、生图精修与小红书一稿多发太耗时间，踩过的坑都一点点做进了这套工作台里。
 
-用得顺手或不顺手，欢迎提 [Issue](https://github.com/DuebassLei/dsh-xiaoyue-write-flow/issues) 或 PR，也欢迎加微信交流玩法与需求（备注「**小钥写作工作流**」）；如果这套工具确实帮你省下了时间，也欢迎通过 [赞赏页](SPONSOR.md) 请作者喝杯咖啡：
+用得顺手或不顺手，欢迎提 [Issue](https://github.com/DuebassLei/dsh-xiaoyue-write-flow/issues) 或 PR，也欢迎加微信交流玩法与需求（备注「**小钥写作工作流**」）、关注公众号「**小钥AI**」；如果这套工具确实帮你省下了时间，也欢迎通过 [赞赏页](SPONSOR.md) 请作者喝杯咖啡：
 
 <div align="center">
 <table>
@@ -515,6 +515,10 @@ Host 接口通过宿主鉴权，页面仅读取凭证配置状态，密钥仅由
 <td align="center" width="220">
   <img src="https://raw.githubusercontent.com/DuebassLei/dsh-xiaoyue-write-flow/main/docs/assets/wechat-sponsor.jpg" width="172" alt="微信赞赏码：小钥"><br>
   <sub><b>请作者喝杯咖啡</b> · <a href="SPONSOR.md">自愿赞赏支持</a></sub>
+</td>
+<td align="center" width="220">
+  <img src="https://raw.githubusercontent.com/DuebassLei/dsh-xiaoyue-write-flow/main/docs/assets/wechat-official.jpg" width="172" alt="公众号二维码：小钥AI"><br>
+  <sub><b>小钥AI</b> · 微信扫一扫关注公众号</sub>
 </td>
 </tr>
 </table>
