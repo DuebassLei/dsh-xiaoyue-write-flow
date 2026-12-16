@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { build } from 'esbuild'
-import { attributionText, describePack, studioScreenState, studioStateError } from '../client/studio-model.js'
+import { attributionText, describePack, firstModelFor, providerModelList, studioScreenState, studioStateError } from '../client/studio-model.js'
 
 test('画室加载状态：读取失败进错误态，不再停在「正在读取资源包…」', () => {
   assert.equal(studioScreenState(null, ''), 'loading')
@@ -54,4 +54,33 @@ test('资源包署名字段：各种上游形态都转为可渲染文本', () =>
   assert.equal(attributionText(['A', 'B']), 'A、B')
   assert.equal(attributionText(null), '')
   assert.equal(attributionText({}), '')
+})
+
+test('画室模型选择：自定义 OpenAI 兼容没有固定模型列表，返回空数组交给文本输入', () => {
+  const models = [
+    { id: 'doubao-seedream-5-5-261028', provider: 'ark' },
+    { id: 'qwen-image-2.1-pro', provider: 'bailian' },
+    { id: 'qwen-image-3.0-pro', provider: 'bailian' },
+  ]
+  assert.deepEqual(providerModelList(models, 'ark').map(m => m.id), ['doubao-seedream-5-5-261028'])
+  assert.deepEqual(providerModelList(models, 'bailian').map(m => m.id), ['qwen-image-2.1-pro', 'qwen-image-3.0-pro'])
+  // openai-compat 在 COVER_MODELS 里没有任何条目，列表必须为空（UI 据此切换为文本输入）。
+  assert.deepEqual(providerModelList(models, 'openai-compat'), [])
+  // 异常输入不抛错。
+  assert.deepEqual(providerModelList(null, 'ark'), [])
+  assert.deepEqual(providerModelList(undefined, 'ark'), [])
+  assert.deepEqual(providerModelList(models, undefined), [])
+  assert.deepEqual(providerModelList([{ id: 'x' }, null], 'ark'), [])
+})
+
+test('画室切换提供方：默认选中该提供方第一个模型，自由填写时清空', () => {
+  const models = [
+    { id: 'first-bailian', provider: 'bailian' },
+    { id: 'second-bailian', provider: 'bailian' },
+  ]
+  assert.equal(firstModelFor(models, 'bailian'), 'first-bailian')
+  // 没有固定列表的提供方（自定义 OpenAI 兼容）清空模型，由设置里的 compatModel 兜底。
+  assert.equal(firstModelFor(models, 'openai-compat'), '')
+  assert.equal(firstModelFor(null, 'ark'), '')
+  assert.equal(firstModelFor(models, 'unknown'), '')
 })

@@ -6,8 +6,8 @@ import {
   COMIC_CHARACTER_LIMIT, COMIC_LAYOUT_MODE_OPTIONS, COMIC_LAYOUT_RECOMMENDATIONS, COMIC_TOGGLE_OPTIONS,
   SERIES_LAYOUT_MODE_OPTIONS, STUDIO_MODES_VIEW, applyPayload, catalogListFor, clampComicCount, clampSeriesCount,
   comicCharacterPayloads, comicPagePayload, createComicCharacter, createComicPage, createDraftCard,
-  attributionText, describePack, draftCardPayload, editPayload, filterCatalogItems, groupOptions, jobModeLabel, layoutVariantLabel,
-  layoutVariantOptions, moveDraftCard, normalizeLayoutVariant, studioScreenState, studioStateError,
+  attributionText, describePack, draftCardPayload, editPayload, filterCatalogItems, firstModelFor, groupOptions, jobModeLabel,
+  layoutVariantLabel, layoutVariantOptions, moveDraftCard, normalizeLayoutVariant, providerModelList, studioScreenState, studioStateError,
   parseImportedRecipe, pickStageItem, progressLabel, recommendedText, selectionName, shareRecipeText,
   stitchFilename, studioImageUrl, studioVersionUrl,
   studioStatusLabel, validateComicCharacters, validateComicPages, validateDraftCards, zipFilename,
@@ -795,9 +795,10 @@ export function StudioView({ data }) {
   const packInfo = describePack(catalog)
   const maxItems = options?.maxItems ?? 12
   const providerModels = React.useMemo(
-    () => (options?.models ?? []).filter(m => m.provider === recipe?.provider),
+    () => providerModelList(options?.models, recipe?.provider),
     [options, recipe?.provider],
   )
+  const configuredModel = options?.configuredModels?.[recipe?.provider] || ''
   const stageItem = pickStageItem(activeJob, selectedItemId)
   const packReady = packInfo.ready
 
@@ -823,8 +824,9 @@ export function StudioView({ data }) {
   }, [recipe, comicCharacters])
 
   const changeProvider = (provider) => {
-    const first = (options?.models ?? []).find(m => m.provider === provider)
-    patchRecipe({ provider, model: first?.id || '' })
+    const fixed = firstModelFor(options?.models, provider)
+    const configured = options?.configuredModels?.[provider] || ''
+    patchRecipe({ provider, model: fixed || configured })
   }
 
   const runCreateSingle = async () => {
@@ -1924,9 +1926,21 @@ export function StudioView({ data }) {
                     </select>
                   </Field>
                   <Field label="模型">
-                    <select className="ws-studio-input" value={recipe.model} onChange={(event) => patchRecipe({ model: event.target.value })} aria-label="模型">
-                      {providerModels.map(m => <option key={m.id} value={m.id}>{m.name || m.id}</option>)}
-                    </select>
+                    {providerModels.length ? (
+                      <select className="ws-studio-input" value={recipe.model} onChange={(event) => patchRecipe({ model: event.target.value })} aria-label="模型">
+                        {providerModels.map(m => <option key={m.id} value={m.id}>{m.name || m.id}</option>)}
+                      </select>
+                    ) : (
+                      <input
+                        className="ws-studio-input"
+                        type="text"
+                        value={recipe.model}
+                        maxLength={200}
+                        placeholder={configuredModel ? `留空使用设置中已保存的模型：${configuredModel}` : '填写模型名称（可在设置中配置自定义模型）'}
+                        aria-label="模型"
+                        onChange={(event) => patchRecipe({ model: event.target.value })}
+                      />
+                    )}
                   </Field>
                   <Field label="留白">
                     <Segmented options={options.whitespaceModes ?? []} value={recipe.whitespace} label="留白" onChange={(value) => patchRecipe({ whitespace: value })} />

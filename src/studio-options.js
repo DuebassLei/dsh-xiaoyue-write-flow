@@ -173,12 +173,13 @@ export function studioCapabilities({ provider = 'ark', model = '', resolution = 
   }
 }
 
+const PROVIDER_MODEL_FIELDS = { 'openai-compat': 'compatModel', 'chatgpt-sub': 'chatgptSubModel' }
+
 function settingsModelFor(settings, provider) {
   if (!settings) return ''
-  const field = `${provider}Model`
-  if (typeof settings[field] === 'string' && settings[field]) return settings[field]
-  if (provider === 'chatgpt-sub') return settings.chatgptSubModel ?? ''
-  return ''
+  const field = PROVIDER_MODEL_FIELDS[provider] ?? `${provider}Model`
+  const value = settings[field]
+  return typeof value === 'string' ? value : ''
 }
 
 /** 默认配方（跟随当前设置里的生图提供方/模型）。 */
@@ -356,13 +357,18 @@ export async function normalizeStudioRecipe(input = {}, { root = '', catalog = n
 export function studioOptionsView({ settings = null, catalog = null } = {}) {
   const defaults = defaultStudioRecipe(settings)
   const capabilities = {}
+  // 各提供方在设置里已保存的模型（自定义 OpenAI 兼容没有固定模型列表，用它回填/提示）。
+  const configuredModels = {}
   for (const provider of COVER_PROVIDERS) {
-    capabilities[provider.id] = studioCapabilities({ provider: provider.id, model: settingsModelFor(settings, provider.id), settings, catalog })
+    const configured = settingsModelFor(settings, provider.id)
+    configuredModels[provider.id] = typeof configured === 'string' ? configured : ''
+    capabilities[provider.id] = studioCapabilities({ provider: provider.id, model: configured, settings, catalog })
   }
   return {
     maxItems: MAX_STUDIO_ITEMS,
     providers: COVER_PROVIDERS,
     models: COVER_MODELS,
+    configuredModels,
     resolutions: COVER_RESOLUTIONS,
     ratios: STUDIO_RATIOS,
     modes: STUDIO_MODES,

@@ -516,3 +516,37 @@ test('未知 studio 子路径 404 与不支持的方法 405', async () => {
   assert.equal(method.status, 405)
   assert.equal(method.json.error, '不支持的请求方法')
 })
+
+test('自定义 OpenAI 兼容：state 暴露已保存模型、模型列表留空，配方保留自由填写的模型', async () => {
+  const { deps } = await setup({
+    pack: false,
+    settings: {
+      coverProvider: 'openai-compat',
+      compatModel: 'agnes-image-2.5-flash',
+      compatKey: 'compat-route-secret-key',
+      compatBaseUrl: 'https://compat.example.invalid/v1',
+    },
+  })
+  const st = await call(deps, 'GET', 'studio/state')
+  assert.equal(st.status, 200)
+  assert.equal(st.json.options.defaults.provider, 'openai-compat')
+  assert.equal(st.json.options.defaults.model, 'agnes-image-2.5-flash')
+  assert.equal(st.json.options.configuredModels['openai-compat'], 'agnes-image-2.5-flash')
+  assert.equal(st.json.options.configuredModels.ark, 'doubao-seedream-5-5-261028')
+  // 自定义兼容没有固定模型列表，UI 据此改用文本输入而不是空白下拉。
+  assert.equal(st.json.options.models.some(m => m.provider === 'openai-compat'), false)
+
+  const free = await call(deps, 'POST', 'studio/create', {
+    mode: 'single', topic: '自定义模型', recipe: { ...BASE_RECIPE, provider: 'openai-compat', model: 'my-free-model' },
+  })
+  assert.equal(free.status, 200)
+  assert.equal(free.json.job.recipe.provider, 'openai-compat')
+  assert.equal(free.json.job.recipe.model, 'my-free-model')
+
+  // 留空时回填设置里已保存的自定义模型，不会把空模型交给 runner。
+  const fallback = await call(deps, 'POST', 'studio/create', {
+    mode: 'single', topic: '回填模型', recipe: { ...BASE_RECIPE, provider: 'openai-compat', model: '' },
+  })
+  assert.equal(fallback.status, 200)
+  assert.equal(fallback.json.job.recipe.model, 'agnes-image-2.5-flash')
+})

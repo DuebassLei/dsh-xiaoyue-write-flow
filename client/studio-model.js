@@ -262,6 +262,17 @@ export function studioScreenState(state, loadError) {
   return studioStateError(state) ? 'error' : 'ready'
 }
 
+/** 当前提供方可选的模型列表（自定义 OpenAI 兼容没有固定列表，返回空数组，UI 改用文本输入）。 */
+export function providerModelList(models, provider) {
+  const list = Array.isArray(models) ? models : []
+  return list.filter(m => m && m.provider === provider)
+}
+
+/** 切换提供方时的默认模型：优先取该提供方固定列表的第一个；列表为空（自由填写）时清空。 */
+export function firstModelFor(models, provider) {
+  return providerModelList(models, provider)[0]?.id || ''
+}
+
 // ---------------------------------------------------------------------------
 // 漫图（P3）：分镜页草稿、角色设定、旁白/气泡开关与推荐图型
 // ---------------------------------------------------------------------------
