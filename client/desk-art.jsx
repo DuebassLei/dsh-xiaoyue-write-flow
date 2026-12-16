@@ -116,4 +116,9 @@ const ContourMark = React.memo(function ContourMark({ title, mini = false }) {
 
 export const mastheadArt = Object.freeze({
   editorial: PrintPlate, classic: ContourMark, landscape: Landscape, orbit: Orbit,
+  // 素笺 · 不绘图形，只保留题签文字，追求最少装饰。
+  plain: function PlainMark({ title }) {
+    if (!sections[title]) return null
+    return <span className="ws-plain-folio" aria-hidden="true">{sections[title]}</span>
+  },
 })

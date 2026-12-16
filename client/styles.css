@@ -85,6 +85,15 @@ body[data-ds-dark-theme] .ws-root {
   --nav-bg: #f1eaf0; --nav-text: #61465a;
   --nav-active: #782454; --nav-active-text: #ffffff;
 }
+/* 宣纸 · 低饱和暖米底配墨色文字，降低长时间阅读时的视觉疲劳。 */
+:where(.ws-root, .ws-st-sample)[data-ui-palette="xuan"] {
+  --day-bg: #f5f2e8; --day-ink: #2a2a25; --day-accent: #805a26;
+  --day-secondary: #52514a; --day-muted: #6f6c62;
+  --night-bg: #171511; --night-ink: #f1eee6; --night-accent: #e4c089;
+  --night-card: #27231d; --night-muted: #b3ac9c;
+  --nav-bg: #262319; --nav-text: #cfc7b4;
+  --nav-active: #e4c089; --nav-active-text: #262319;
+}
 /* 导航独立配色，深色模式下统一用更深的底和亮色选中块。 */
 body[data-ds-dark-theme] :where(.ws-root, .ws-st-sample)[data-ui-palette] {
   --nav-bg: color-mix(in srgb, var(--night-bg) 76%, black);
@@ -133,6 +142,17 @@ body[data-ds-dark-theme] .ws-root[data-ui-palette] {
   --paper: color-mix(in srgb, var(--day-ink) 5%, var(--day-bg));
 }
 .ws-root[data-ui-skin="classic"] {
+  --ink3: var(--day-muted, var(--ink2));
+  --hair: color-mix(in srgb, var(--line) 60%, var(--bg));
+  --cinnabar-soft: var(--accent-soft);
+  --cinnabar-ring: color-mix(in srgb, var(--accent) 10%, transparent);
+  --kraft: var(--panel);
+  --kraft-line: var(--line);
+  --rail-on: var(--accent-soft);
+  --row-hover: color-mix(in srgb, var(--hover) 50%, transparent);
+}
+/* 素笺 · 无纸纹、无插画、无渐变，只靠字号、留白和一条细线分层，适合长时间阅读。 */
+.ws-root[data-ui-skin="plain"] {
   --ink3: var(--day-muted, var(--ink2));
   --hair: color-mix(in srgb, var(--line) 60%, var(--bg));
   --cinnabar-soft: var(--accent-soft);
@@ -23634,6 +23654,59 @@ body[data-ds-dark-theme] .ws-root:is([data-ui-skin="landscape"], [data-ui-skin="
   .ws-root:is([data-ui-skin="editorial"], [data-ui-skin="classic"]) :is(.ws-ed-meta, .ws-lib-date) { font-size: 12px; }
   .ws-root[data-ui-skin="classic"] :is(.ws-ed-masthead, .ws-lib-mast-row) { padding: 12px; }
 }
+
+/* 素笺 · 刊头只留题签、模块名与一条细线；不绘图形，不用渐变底。 */
+.ws-root[data-ui-skin="plain"] :is(.ws-ed-masthead, .ws-lib-mast-row) {
+  padding-block: 12px 14px; border-bottom: 1px solid var(--line);
+}
+.ws-root[data-ui-skin="plain"] :is(.ws-ed-masthead, .ws-lib-mast) h1 {
+  font: 650 clamp(22px, 2.3cqw, 27px)/1.25 var(--studio-sans); letter-spacing: .02em;
+}
+.ws-plain-folio {
+  grid-column: 1; align-self: center; color: var(--ink3);
+  font: 500 12px/16px var(--studio-sans); letter-spacing: .34em; white-space: nowrap;
+}
+.ws-root[data-ui-skin="plain"] :is(.ws-ed-proof-line h2, .ws-sk-head h2, .ws-prep-head h2)::before {
+  content: ''; display: inline-block; width: 2px; height: .85em; margin-right: .55em;
+  background: var(--ink3); vertical-align: -.04em;
+}
+.ws-root[data-ui-skin="plain"] :is(.ws-lib-ord, .ws-review-nums dd, .ws-sk-head h2, .ws-prep-head h2) {
+  font-family: var(--studio-sans); font-variant-numeric: tabular-nums; letter-spacing: 0;
+}
+.ws-root[data-ui-skin="plain"] :is(.ws-prep-cap, .ws-home-continue, .ws-lib-mat, .ws-sched-day.is-today) {
+  border-radius: 10px;
+}
+.ws-root[data-ui-skin="plain"] :is(.ws-home-seal, .ws-ed-seal > span) { border-radius: 6px; }
+.ws-root[data-ui-skin="plain"] .ws-ed-colophon { display: none; }
+.ws-root:is([data-ui-skin="editorial"], [data-ui-skin="classic"], [data-ui-skin="plain"]) :is(.ws-ed-masthead, .ws-lib-mast-row) {
+  flex: none; gap: 14px 24px;
+}
+.ws-root:is([data-ui-skin="editorial"], [data-ui-skin="classic"], [data-ui-skin="plain"]) :is(.ws-ed-meta, .ws-lib-date) {
+  grid-column: 2; line-height: 1.5; overflow-wrap: anywhere; font-variant-numeric: tabular-nums;
+}
+.ws-root:is([data-ui-skin="editorial"], [data-ui-skin="classic"], [data-ui-skin="plain"]) :is(.ws-ed-actions, .ws-lib-tools, .ws-prep-tools, .ws-home-tools, .ws-review-tools) {
+  min-width: 0; max-width: 100%; flex-wrap: wrap; gap: 8px;
+}
+.ws-root:is([data-ui-skin="editorial"], [data-ui-skin="classic"], [data-ui-skin="plain"]) :is(.ws-dh-search, .ws-lib-search, .ws-prep-search) {
+  min-width: 0; max-width: 100%;
+}
+.ws-root[data-ui-skin="plain"] .ws-prep-shell > .ws-ed-masthead,
+.ws-root[data-ui-skin="plain"] .ws-sched-shell > .ws-ed-masthead { align-items: center; }
+/* 素笺 · 题签代替图形位，题签与日期同列左对齐，不设第二列。 */
+.ws-root[data-ui-skin="plain"] :is(.ws-ed-masthead > div:first-child, .ws-lib-mast) {
+  display: grid; align-content: center; justify-content: start; gap: 3px; min-width: 0;
+}
+.ws-root[data-ui-skin="plain"] :is(.ws-ed-meta, .ws-lib-date) { line-height: 1.5; font-variant-numeric: tabular-nums; }
+.ws-plain-folio {
+  color: var(--ink3); font: 500 12px/16px var(--studio-sans);
+  letter-spacing: .34em; white-space: nowrap;
+}
+.ws-look-stage[data-look="plain"] { gap: 6px; box-shadow: inset 0 0 0 1px var(--hair); }
+.ws-look-stage[data-look="plain"] strong { font: 650 24px/1.2 var(--studio-sans); letter-spacing: .02em; }
+.ws-look-stage[data-look="plain"] .ws-plain-folio { font-size: 11px; letter-spacing: .3em; }
+.ws-look-mini[data-look="plain"] { justify-content: center; gap: 2px; padding: 0 8px; }
+.ws-look-mini[data-look="plain"] .ws-plain-folio { font-size: 9px; letter-spacing: .22em; }
+.ws-look-mini[data-look="plain"] strong { font-size: 15px; }
 
 /* 模块正文延续刊头的字形、线条和标记，不改变操作顺序。 */
 .ws-root[data-ui-skin="editorial"] :is(.ws-ed-proof-line h2, .ws-sk-head h2, .ws-prep-head h2) {

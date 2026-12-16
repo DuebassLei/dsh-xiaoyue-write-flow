@@ -1,6 +1,7 @@
 // 不装 DSH 也能看界面：起一个本地服务，用假的宿主和假的模型把插件跑起来。
 // 用法：npm run build && npm run dev，然后打开 http://127.0.0.1:4173
 // 数据存在 .dev/ 里，不碰 ~/.dsh。模型回复全是写死的，只用来看流程。
+// 局域网预览（手机等同一 Wi-Fi 的设备）：设置 HOST=0.0.0.0，例如 PowerShell 里先执行 $env:HOST='0.0.0.0' 再 npm run dev。
 import { CARD_SAMPLES } from '../client/svg-card-samples.js'
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
@@ -295,4 +296,4 @@ createServer(async (req, res) => {
   }
   res.setHeader('content-type', 'text/html; charset=utf-8')
   res.end(PAGE)
-}).listen(port, '127.0.0.1', () => console.log(`http://127.0.0.1:${port}`))
+}).listen(port, process.env.HOST || '127.0.0.1', () => console.log(`http://${process.env.HOST || '127.0.0.1'}:${port}`))

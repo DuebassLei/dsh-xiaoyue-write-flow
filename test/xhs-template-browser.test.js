@@ -2,11 +2,15 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import http from 'node:http'
+import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import { build } from 'esbuild'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
+
+// CI 机器 Chrome 冷启动可达 30s+，本地实测远低于此；超时只兜底"永远没回包"的异常
+const CHROME_RESULT_TIMEOUT_MS = Number(process.env.XIAOYUE_WRITE_FLOW_CHROME_TIMEOUT_MS) || 90_000
 
 const CHROME_CANDIDATES = [
   process.env.XIAOYUE_WRITE_FLOW_CHROME,
@@ -81,10 +85,18 @@ async function runInHeadlessChrome(entryCode, { routes = {}, onRequest = null } 
 
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
   const { port } = server.address()
+  // CI runner 上 Chrome 冷启动慢且 /dev/shm 偏小，必须给足预算并避开共享内存与用户配置干扰
   const chrome = spawn(CHROME_BIN, [
     '--headless=new',
     '--disable-gpu',
     '--no-sandbox',
+    '--disable-dev-shm-usage',
+    '--disable-background-networking',
+    '--disable-component-update',
+    '--disable-extensions',
+    '--no-first-run',
+    '--no-default-browser-check',
+    `--user-data-dir=${tmpdir()}/xhs-chrome-${process.pid}-${Date.now()}`,
     '--window-size=1280,1024',
     `http://127.0.0.1:${port}/`,
   ], { stdio: 'ignore' })
@@ -94,7 +106,7 @@ async function runInHeadlessChrome(entryCode, { routes = {}, onRequest = null } 
     return await Promise.race([
       resultPromise,
       new Promise((_, reject) => {
-        timeoutId = setTimeout(() => reject(new Error('等待 Headless Chrome 执行超时')), 25_000)
+        timeoutId = setTimeout(() => reject(new Error('等待 Headless Chrome 执行超时')), CHROME_RESULT_TIMEOUT_MS)
       }),
     ])
   } finally {

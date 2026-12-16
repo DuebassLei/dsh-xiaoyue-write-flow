@@ -31,7 +31,12 @@ test('each desk has six distinct plates and preview copies keep local SVG refere
     const figures = new Set()
     for (const title of titles) {
       const art = render(skin, [title])
-      assert.match(art, /<svg /)
+      if (skin === 'plain') {
+        assert.match(art, /class="ws-plain-folio"[^>]*>([^<]+)</)
+        assert.equal(new Set([...art.matchAll(/>([^<]+)</g)].map(m => m[1])).size, 1)
+      } else {
+        assert.match(art, /<svg /)
+      }
       assert.doesNotMatch(art, /NaN|undefined|<h1/)
       if (skin === 'landscape') {
         assert.match(art, /class="ws-land-flock"/)
@@ -46,7 +51,9 @@ test('each desk has six distinct plates and preview copies keep local SVG refere
       } else {
         assert.doesNotMatch(art, /ws-land-|ws-orbit-/)
       }
-      figures.add(art.match(/<svg .*?<\/svg>/s)[0])
+      figures.add(skin === 'plain'
+        ? art.match(/class="ws-plain-folio"[^>]*>[^<]+</)[0]
+        : art.match(/<svg .*?<\/svg>/s)[0])
     }
     assert.equal(figures.size, titles.length, skin)
     const html = render(skin, [...titles, ...titles])

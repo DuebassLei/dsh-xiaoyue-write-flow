@@ -232,7 +232,7 @@ test('xhsRuns 独立分片存入 xhs-runs.json，不污染 article.json，删空
   assert.equal(reloaded.articles[0].xhsRuns, undefined)
 })
 
-test('withFileLock：Windows delete-pending 的 EPERM/EACCES 按锁竞争重试，不直接失败', async () => {
+test('withFileLock：Windows delete-pending 的 EPERM/EACCES 按锁竞争重试，不直接失败', { skip: process.platform !== 'win32' && 'EPERM/EACCES 竞争语义只在 Windows delete-pending 下成立' }, async () => {
   const root = tmp('ws-lock-contention-')
   const lockFile = join(root, '.lock')
   const realFs = await import('node:fs/promises')
