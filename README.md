@@ -6,17 +6,15 @@
   <p><strong>从一条零散灵感或一份 Markdown 出发，把写作、质检、暗房生图、排版直推、小红书一稿多发与复盘留在同一张桌面。</strong></p>
   <br>
   <p>
-    <a href="#方式一deepseek-harness-插件"><img alt="DeepSeek Harness 0.2.x" src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.x-2D2C2A?style=flat-square&labelColor=171716"></a>
-    <a href="#方式二独立-cli-与外部-agent"><img alt="CLI dsh-xiaoyue-write-flow" src="https://img.shields.io/badge/CLI-xiaoyue--write--flow-2D2C2A?style=flat-square&labelColor=171716"></a>
-    <a href="#配置与架构"><img alt="Zero Runtime Deps" src="https://img.shields.io/badge/Runtime-Zero%20Deps-2D2C2A?style=flat-square&labelColor=171716"></a>
+    <a href="#安装入口"><img alt="DeepSeek Harness 0.2.x" src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.x-2D2C2A?style=flat-square&labelColor=171716"></a>
+    <a href="#安装入口"><img alt="CLI dsh-xiaoyue-write-flow" src="https://img.shields.io/badge/CLI-xiaoyue--write--flow-2D2C2A?style=flat-square&labelColor=171716"></a>
+    <a href="#开发指南"><img alt="Zero Runtime Deps" src="https://img.shields.io/badge/Runtime-Zero%20Deps-2D2C2A?style=flat-square&labelColor=171716"></a>
     <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-FF5A2C?style=flat-square&labelColor=171716"></a>
   </p>
   <p>
-    <a href="#快速开始">快速开始</a> &nbsp;·&nbsp;
-    <a href="#全景链路">全景链路</a> &nbsp;·&nbsp;
-    <a href="#工坊速览">工坊速览</a> &nbsp;·&nbsp;
-    <a href="#外部-agent-与-cli">外部 Agent 与 CLI</a> &nbsp;·&nbsp;
-    <a href="#配置与架构">配置与架构</a> &nbsp;·&nbsp;
+    <a href="#安装入口">安装</a> &nbsp;·&nbsp;
+    <a href="#系统功能">系统功能</a> &nbsp;·&nbsp;
+    <a href="#开发指南">开发指南</a> &nbsp;·&nbsp;
     <a href="docs/review-growth-guide.md">复盘成长指南</a> &nbsp;·&nbsp;
     <a href="docs/cloud-sync-guide.md">云端同步指南</a> &nbsp;·&nbsp;
     <a href="#作者与交流">作者与交流</a> &nbsp;·&nbsp;
@@ -36,7 +34,7 @@
 
 ---
 
-## 快速开始
+## 安装入口
 
 本地优先架构，提供**两种运行入口**按需选择——DSH 插件与独立 CLI 共用本机目录 `~/.dsh/dsh-xiaoyue-write-flow/`（内置跨进程文件锁），支持通过 R2 / Google Drive 云端增量同步：
 
@@ -45,7 +43,7 @@
 | **DeepSeek Harness 插件** | DSH 桌面版 / 网页版用户 | 复用 DSH 宿主模型（支持按场景分槽位） | `dsh plugin --profile desktop add dsh-xiaoyue-write-flow` |
 | **独立 CLI（`dsh-xiaoyue-write-flow`）** | Claude Code / Cursor / Codex / 自动化脚本 | 零依赖直跑排版、体检、推草稿与小红书导出 | `npm install -g dsh-xiaoyue-write-flow` |
 
-### 方式一：DeepSeek Harness 插件
+### DeepSeek Harness 插件
 
 在 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的「插件 → 添加插件」中输入 **`dsh-xiaoyue-write-flow`** 一键安装；或使用命令行（需要 DSH `>=0.2.1-rc.5 <0.4.0`，纯 JS 引擎，macOS / Windows / Linux 通用）：
 
@@ -84,7 +82,7 @@ dsh plugin --profile web add dsh-xiaoyue-write-flow
 </p>
 </details>
 
-### 方式二：独立 CLI 与外部 Agent
+### 独立 CLI 与外部 Agent
 
 需要 Node.js 20+，不装任何宿主即可完整调用：
 
@@ -126,17 +124,13 @@ dsh plugin --profile desktop remove dsh-xiaoyue-write-flow
 
 ---
 
-## 全景链路
+## 系统功能
 
 它不是一堆彼此割裂的小工具，而是一条**数据互通、按段留痕、每步可撤销**的工序闭环——备稿、稿面、封面插图与画室、排版、分发、复盘依次衔接，另有**独立「画室」图片工坊**做单张图、系列统一风格与漫图；内置 **5 套界面皮肤**（Editorial 纸面编辑部 / Classic 经典 / Landscape 山水 / Orbit 轨道 / Plain 素笺）× **5 套界面配色**，可自由搭配，复盘实验与个人写作风格会持续回流到下一篇稿面。
 
 <img src="https://raw.githubusercontent.com/DuebassLei/dsh-xiaoyue-write-flow/main/docs/assets/workflow.gif" alt="小钥写作工作流六道工序全链路闭环：01 备稿、02 稿面、03 视觉、04 排版、05 分发、06 复盘与复盘回流" width="100%">
 
 <br>
-
----
-
-## 工坊速览
 
 ### 01 · 备稿与商单闭环
 
@@ -221,7 +215,7 @@ dsh plugin --profile desktop remove dsh-xiaoyue-write-flow
   <h4>封面印样 &amp; 正文插图展台</h4>
   <img src="https://raw.githubusercontent.com/DuebassLei/dsh-xiaoyue-write-flow/main/docs/assets/cover-inline.webp" alt="封面印样档案：版本缩略条、1:1 裁切安全线、大图检视与原图下载" width="100%">
   <p>
-    <strong>封面</strong>：<strong>7 套内置风格</strong> + 最多 <strong>30 套自定义风格</strong>；配套「封面印样档案」，支持 <strong>1:1 次条裁切安全框</strong>、大图检视与提示词复看。<br>
+    <strong>封面</strong>：<strong>8 套内置风格</strong>（含清新日漫 Q 版）+ 最多 <strong>30 套自定义风格</strong>；配套「封面印样档案」，支持 <strong>1:1 次条裁切安全框</strong>、大图检视与提示词复看。<br>
     <strong>插图</strong>：<strong>7 套内置画风</strong> + 最多 <strong>30 套自定义风格</strong>；先分析段落再出图，支持展台聚焦、<strong>单图重画与最近 5 版历史</strong>、大图内 A/B 对比。
   </p>
 </td>
@@ -368,9 +362,7 @@ flowchart LR
 
 <br>
 
----
-
-## 外部 Agent 与 CLI
+### 外部 Agent 与 CLI
 
 如果你使用 **Claude Code / Cursor / Codex / WorkBuddy** 等外部 Agent，不必背命令，直接复制下面这段话发给它完成初始化（支持 Skills 的 Agent 也可直接加载 [skills/dsh-xiaoyue-write-flow-cli/SKILL.md](skills/dsh-xiaoyue-write-flow-cli/SKILL.md)）：
 
@@ -387,6 +379,77 @@ flowchart LR
 | **转小红书** | 「把 `article.md` 做成一套小红书图文，先列风格让我挑，再导出 2× 高清卡片和文案。」 |
 | **画室生图** | 「用画室给『城市夜晚的便利店』做一套 6 张统一风格的系列图，先出第一张给我确认。」 |
 | **提取文风** | 「读一下我这三篇历史文章，总结我的个人写作风格，以后写稿都按这个口吻来。」 |
+
+<br>
+
+### 按需配置与云端同步
+
+> 文本模型、质检、生图与图床均使用你自己的账号与额度，API 密钥仅保存在本机 `settings.json`（权限 `600`），界面永不回传明文。
+
+| 服务 | 用途 | 配置入口 |
+| --- | --- | --- |
+| **DeepSeek Harness 模型** | 改稿、标题、横幅、封面/插图提示词、画室系列与漫图分镜规划、风格分析与一稿多发 | 在 DSH 宿主配置模型，并在插件中按场景分配槽位 |
+| **朱雀 API / PDF 报告** | 在线检测 AI 味或导入 PDF 报告逐段定位 | 「设置 → 朱雀质检」填入 EdgeOne Makers API Key（或环境变量 `ZHUQUE_API_KEY`），或直接拖入报告 PDF |
+| **火山方舟 / 阿里云百炼 / MiniMax / Google Gemini / OpenAI** | 封面、正文插图与图库生图 / 局部重绘 | 「设置 → 生图模型」按需切换提供方并填写 API Key |
+| **ChatGPT 订阅通道** | 通过本机 OAuth 登录直接调用订阅额度生图 | 「设置 → 生图模型 → ChatGPT 订阅」（凭证仅存于本机） |
+| **自定义生图接口（OpenAI 兼容）** | 接入任意兼容 `/images/generations` 的网关、中转站或本地服务 | 「设置 → 生图模型 → 自定义（OpenAI 兼容）」，支持分设封面/插图尺寸、附加 JSON 参数、拉取模型列表、按需开启 `/images/edits` 图生图，亦支持 `OPENAI_COMPAT_API_KEY` 与 `OPENAI_COMPAT_BASE_URL` |
+| **Cloudinary / Cloudflare R2 图床** | 转存飞书图片、上传本地图片、图库「用到文章」回写正文 | 「设置 → 图片图床」配置 Cloudinary 或公网 R2 图床 |
+| **公众号凭证（可多账号）** | 把排版正文或贴图直推公众号草稿箱 | 「设置 → 公众号凭证」可添加多个公众号账号并指定默认账号，排版与贴图推送时可切换目标账号 |
+| **云端同步与快照（R2 私有桶 / Google Drive）** | 多设备文件级增量同步、整包快照备份与可选端到端加密密钥同步 | 「设置 → 工作区备份与恢复」，详见 [云端同步与备份配置指南](docs/cloud-sync-guide.md) |
+
+**封面人物与服装**：开源版默认不带人物参考照。如需本人出镜，可在「设置 → 人物形象」上传正脸半身照（需先配置 Cloudinary）或填写公网 HTTPS 图片地址，服装支持沿用参考图、简约纯色上衣或自定义描述。
+
+<br>
+
+---
+
+## 开发指南
+
+### 常用命令
+
+```bash
+npm ci
+npm run build             # 构建 DSH 客户端 dist/client.js
+npm run watch             # 监听客户端变更并自动重建
+npm run dev               # 启动独立本地预览（http://127.0.0.1:4173）
+npm test                  # 运行自动化测试
+npm run check:package     # 校验零运行时依赖契约与版本同步
+npm pack                  # 构建并打包可安装的 tgz
+```
+
+### 目录结构
+
+| 目录 | 职责 |
+| --- | --- |
+| `client/` · `dist/` | React 工作台界面、5 套界面皮肤 × 5 套配色与 DSH 构建产物 |
+| `src/` | Host 接口、文章流水线、图库暗房、生图/模型适配、排期与 XLS 解析 |
+| `bin/` | 独立 CLI 入口 `dsh-xiaoyue-write-flow` |
+| `vendor/layout/` | 纯 JS 微信公众号排版引擎（零运行时依赖） |
+| `skills/` | 随插件分发的内置写作、视觉与 CLI 技能 |
+| `test/` | 核心逻辑、组件渲染与 Host 接口自动化测试 |
+
+### 数据目录与技能覆盖
+
+所有数据默认存放在 `~/.dsh/dsh-xiaoyue-write-flow/`（可通过 `DSH_HOME`、`XIAOYUE_WRITE_FLOW_DATA_DIR` 或 CLI `--data-dir` 指定路径）：
+
+| 文件或目录 | 用途 |
+| --- | --- |
+| `index.json` | 稿件索引、当前焦点与全局排版偏好 |
+| `articles/<id>/article.json` · `history.json` | 单篇稿件正文与独立改稿历史 |
+| `prep.json` · `prep-assets/` | 备稿选题袋 / 商单袋、纸条与本地图片附件（支持 24 小时孤儿清理） |
+| `images/` | 图库散页、暗房精修版本链、标注图层与 `images/index.json`（上限 2000 张） |
+| `covers/` · `cover-styles/` | 封面印样档案与最多 30 套自定义封面风格 |
+| `inline-images/` · `inline-styles/` | 正文插图资产（含最近 5 版历史）与最多 30 套自定义插图风格 |
+| `insights.json` · `style-profile.json` | 复盘报表 / 实验记录与个人写作风格档案 |
+| `image-studio/` | 画室任务目录（`jobs/<jobId>/job.json`、作品原图与改图历史）与官方资源包本机缓存（`pack-cache/`） |
+| `settings.json` | 工作区配置、UI 皮肤偏好、画室资源目录（`studio.packDir`）与服务凭证（权限 `600`） |
+| `skills/` | 用户自定义覆盖技能与复盘沉淀规则 |
+
+**技能本地覆盖**：将同名文件放入数据目录的 `skills/` 下即可覆盖内置提示词，支持 [写作](skills/writer.md)、[标题](skills/headline.md)、[去 AI 味](skills/humanizer.md)、[朱雀流程](skills/zhuque.md)、[开头横幅](skills/banner.md)、[串推派生](skills/repurpose-thread.md)、[小红书派生](skills/repurpose-xhs.md)，以及 [封面技能](skills/xiaoyue-cover-banner/SKILL.md)、[正文插图技能](skills/xiaoyue-inline-diagram/SKILL.md) 与 [SVG 动画卡技能](skills/wechat-svg-cards/SKILL.md)。
+
+### 安全边界与发版
+
+Host 接口通过宿主鉴权，页面仅读取凭证配置状态，密钥仅由 Host 本机调用；模型返回的改稿指令全部经过白名单与段号校验。日常质检与标签发版由 GitHub Actions 自动执行，完整发版步骤见 [维护与发版指南](.github/RELEASING.md)。
 
 <details>
 <summary><strong>CLI 全部 14 个子命令速查（均支持 <code>--json</code>、<code>--help</code> 与标准输入 <code>-</code>）</strong></summary>
@@ -416,82 +479,6 @@ dsh-xiaoyue-write-flow prep bag export <bagId> --out brief.md --json
 dsh-xiaoyue-write-flow prep bag promote <bagId> --markdown final.md --operation-id <id> --json
 dsh-xiaoyue-write-flow draft push final.md --article <articleId> --dry-run --json
 ```
-
-</details>
-
-<br>
-
----
-
-## 配置与架构
-
-> **多设备云端同步与备份**：支持通过 **Cloudflare R2 私有桶** 或 **Google Drive（`drive.file`）** 在多台设备之间进行文件级增量同步、历史整包快照备份与可选端到端加密密钥同步。完整配置步骤、费用说明与常见问题排查见 [**云端同步与备份配置指南**](docs/cloud-sync-guide.md)。
-
-<details>
-<summary><strong>按需配置模型、朱雀质检、7 大生图引擎与图床</strong></summary>
-
-本工具采用 MIT 开源协议；文本模型、质检、生图与图床均使用你自己的账号与额度，API 密钥仅保存在本机 `settings.json`（权限 `600`），界面永不回传明文。
-
-| 服务 | 用途 | 配置入口 |
-| --- | --- | --- |
-| **DeepSeek Harness 模型** | 改稿、标题、横幅、封面/插图提示词、画室系列与漫图分镜规划、风格分析与一稿多发 | 在 DSH 宿主配置模型，并在插件中按场景分配槽位 |
-| **朱雀 API / PDF 报告** | 在线检测 AI 味或导入 PDF 报告逐段定位 | 「设置 → 朱雀质检」填入 EdgeOne Makers API Key（或环境变量 `ZHUQUE_API_KEY`），或直接拖入报告 PDF |
-| **火山方舟 / 阿里云百炼 / MiniMax / Google Gemini / OpenAI** | 封面、正文插图与图库生图 / 局部重绘 | 「设置 → 生图模型」按需切换提供方并填写 API Key |
-| **ChatGPT 订阅通道** | 通过本机 OAuth 登录直接调用订阅额度生图 | 「设置 → 生图模型 → ChatGPT 订阅」（凭证仅存于本机） |
-| **自定义生图接口（OpenAI 兼容）** | 接入任意兼容 `/images/generations` 的网关、中转站或本地服务 | 「设置 → 生图模型 → 自定义（OpenAI 兼容）」，支持分设封面/插图尺寸、附加 JSON 参数、拉取模型列表、按需开启 `/images/edits` 图生图，亦支持 `OPENAI_COMPAT_API_KEY` 与 `OPENAI_COMPAT_BASE_URL` |
-| **Cloudinary / Cloudflare R2 图床** | 转存飞书图片、上传本地图片、图库「用到文章」回写正文 | 「设置 → 图片图床」配置 Cloudinary 或公网 R2 图床 |
-| **云端同步与快照（R2 私有桶 / Google Drive）** | 多设备文件级增量同步、整包快照备份与可选端到端加密密钥同步 | 「设置 → 工作区备份与恢复」，详见 [云端同步与备份配置指南](docs/cloud-sync-guide.md) |
-| **公众号凭证（可多账号）** | 把排版正文或贴图直推公众号草稿箱 | 「设置 → 公众号凭证」可添加多个公众号账号并指定默认账号，排版与贴图推送时可切换目标账号 |
-
-**封面人物与服装**：开源版默认不带人物参考照。如需本人出镜，可在「设置 → 人物形象」上传正脸半身照（需先配置 Cloudinary）或填写公网 HTTPS 图片地址，服装支持沿用参考图、简约纯色上衣或自定义描述。
-
-</details>
-
-<details>
-<summary><strong>本地数据目录结构与技能覆盖机制</strong></summary>
-
-所有数据默认存放在 `~/.dsh/dsh-xiaoyue-write-flow/`（可通过 `DSH_HOME`、`XIAOYUE_WRITE_FLOW_DATA_DIR` 或 CLI `--data-dir` 指定路径）：
-
-| 文件或目录 | 用途 |
-| --- | --- |
-| `index.json` | 稿件索引、当前焦点与全局排版偏好 |
-| `articles/<id>/article.json` · `history.json` | 单篇稿件正文与独立改稿历史 |
-| `prep.json` · `prep-assets/` | 备稿选题袋 / 商单袋、纸条与本地图片附件（支持 24 小时孤儿清理） |
-| `images/` | 图库散页、暗房精修版本链、标注图层与 `images/index.json`（上限 2000 张） |
-| `covers/` · `cover-styles/` | 封面印样档案与最多 30 套自定义封面风格 |
-| `inline-images/` · `inline-styles/` | 正文插图资产（含最近 5 版历史）与最多 30 套自定义插图风格 |
-| `insights.json` · `style-profile.json` | 复盘报表 / 实验记录与个人写作风格档案 |
-| `image-studio/` | 画室任务目录（`jobs/<jobId>/job.json`、作品原图与改图历史）与官方资源包本机缓存（`pack-cache/`） |
-| `settings.json` | 工作区配置、UI 皮肤偏好、画室资源目录（`studio.packDir`）与服务凭证（权限 `600`） |
-| `skills/` | 用户自定义覆盖技能与复盘沉淀规则 |
-
-**技能本地覆盖**：将同名文件放入数据目录的 `skills/` 下即可覆盖内置提示词，支持 [写作](skills/writer.md)、[标题](skills/headline.md)、[去 AI 味](skills/humanizer.md)、[朱雀流程](skills/zhuque.md)、[开头横幅](skills/banner.md)、[串推派生](skills/repurpose-thread.md)、[小红书派生](skills/repurpose-xhs.md)，以及 [封面技能](skills/xiaoyue-cover-banner/SKILL.md)、[正文插图技能](skills/xiaoyue-inline-diagram/SKILL.md) 与 [SVG 动画卡技能](skills/wechat-svg-cards/SKILL.md)。
-
-</details>
-
-<details>
-<summary><strong>开发架构、构建命令与发版指南</strong></summary>
-
-```bash
-npm ci
-npm run build             # 构建 DSH 客户端 dist/client.js
-npm run watch             # 监听客户端变更并自动重建
-npm run dev               # 启动独立本地预览（http://127.0.0.1:4173）
-npm test                  # 运行自动化测试
-npm run check:package     # 校验零运行时依赖契约与版本同步
-npm pack                  # 构建并打包可安装的 tgz
-```
-
-| 目录 | 职责 |
-| --- | --- |
-| `client/` · `dist/` | React 工作台界面、5 套界面皮肤 × 5 套配色与 DSH 构建产物 |
-| `src/` | Host 接口、文章流水线、图库暗房、生图/模型适配、排期与 XLS 解析 |
-| `bin/` | 独立 CLI 入口 `dsh-xiaoyue-write-flow` |
-| `vendor/layout/` | 纯 JS 微信公众号排版引擎（零运行时依赖） |
-| `skills/` | 随插件分发的内置写作、视觉与 CLI 技能 |
-| `test/` | 核心逻辑、组件渲染与 Host 接口自动化测试 |
-
-Host 接口通过宿主鉴权，页面仅读取凭证配置状态，密钥仅由 Host 本机调用；模型返回的改稿指令全部经过白名单与段号校验。日常质检与标签发版由 GitHub Actions 自动执行，完整发版步骤见 [维护与发版指南](.github/RELEASING.md)。
 
 </details>
 
