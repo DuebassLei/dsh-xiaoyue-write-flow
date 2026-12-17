@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import { routeStudio } from '../src/studio-routes.js'
 import { updateSettings } from '../src/settings.js'
 import { createZip } from '../src/zip.js'
-import { readStudioJob, saveStudioJob, readStudioItemImage } from '../src/studio-store.js'
+import { buildStudioJob, readStudioJob, saveStudioJob, readStudioItemImage } from '../src/studio-store.js'
 import { waitForStudioIdle } from '../src/studio-runner.js'
 import { makePackFetch, makeTempDir, makeTempRoot, makeWebp, packTextFiles, TINY_PNG, writeFixturePack } from './studio-fixtures.mjs'
 
@@ -108,6 +108,29 @@ test('GET state / catalog：离线与就绪两态、按类别筛选、非法类�
   assert.equal(stReady.status, 200)
   assert.equal(stReady.json.pack.ready, true)
   assert.ok(stReady.json.options)
+})
+
+test('GET state：历史摘要只带已完成图片，供小图预览', async () => {
+  const { root, deps } = await setup()
+  const job = buildStudioJob({
+    mode: 'series',
+    title: '雨夜便利店',
+    items: [{ title: '第一张', theme: '雨夜' }, { title: '第二张', theme: '店门' }],
+  })
+  job.items[0].status = 'succeeded'
+  job.items[0].file = 'image-a.png'
+  job.items[0].prompt = '雨夜便利店，暖黄灯光'
+  job.items[1].status = 'failed'
+  job.items[1].file = null
+  await saveStudioJob(root, job)
+  const st = await call(deps, 'GET', 'studio/state')
+  assert.equal(st.status, 200)
+  const summary = st.json.jobs.find(item => item.id === job.id)
+  assert.equal(summary.previews.length, 1)
+  assert.equal(summary.previews[0].itemId, job.items[0].id)
+  assert.equal(summary.previews[0].title, job.items[0].title)
+  assert.equal(summary.previews[0].prompt, '雨夜便利店，暖黄灯光')
+  assert.equal(JSON.stringify(summary).includes('image-a.png'), false)
 })
 
 test('GET pack-image：非法编号/类别拒绝、离线 404、未知编号 404、合法图片直读本地资源只读', async () => {

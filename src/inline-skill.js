@@ -24,6 +24,12 @@ function styleName(id, content) {
   return heading?.replace(/^#\s+风格\s*[:：]\s*/, '').replace(/\s*\([^)]*\)\s*$/, '').trim() || id
 }
 
+function styleDescription(content) {
+  const line = content.split(/\r?\n/).find(item => /^\*\*适用场景\*\*/.test(item.trim()))
+  const text = line?.replace(/^\*\*适用场景\*\*\s*[:：]\s*/, '').trim() ?? ''
+  return text.length > 80 ? `${text.slice(0, 79)}…` : text
+}
+
 const NON_PROMPT_SECTION = /^(?:风格基因|补充说明|写内容\s*prompt\s*的规则|与相近风格的区别|三条自检|禁忌)/i
 
 export function extractStylePrefix(raw) {
@@ -112,7 +118,12 @@ export async function readInlineStyleCatalog(overrideDir, { storeRoot } = {}) {
       }
       try {
         const content = await readFile(file.path, 'utf8')
-        styles.set(file.id, { id: file.id, name: styleName(file.id, content) })
+        styles.set(file.id, {
+          id: file.id,
+          source: 'builtin',
+          name: styleName(file.id, content),
+          description: styleDescription(content),
+        })
       } catch (err) {
         warnings.push(`插图风格 ${file.id} 读取失败，已跳过（${err.code ?? '未知错误'}）。`)
       }

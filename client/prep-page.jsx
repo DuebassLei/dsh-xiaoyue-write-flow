@@ -2,7 +2,7 @@ import React from 'react'
 import { usePresence } from './motion.jsx'
 import { bagDue, bagSnippet, bagTimetable, isEditableTarget, prepDateline, prepShortDate, summarizePrep } from './prep-model.js'
 import { EditorialColophon, EditorialMasthead, ProofBar } from './editorial-chrome.jsx'
-import { loadPrep, prepAct, refresh, setState, toast, uploadPrepAsset, useStudio } from './state.js'
+import { confirmAction, loadPrep, prepAct, refresh, setState, toast, uploadPrepAsset, useStudio } from './state.js'
 import { PrepIcon, pendingPromotion, savePendingPromotion, submitPromotion, validateImageFile, openArticleInPaper, useFilePreview, ImageLightbox } from './prep-shared.jsx'
 import { CreateBagDialog, ClusterNotesDialog } from './prep-dialogs.jsx'
 import { BagDrawer } from './prep-drawer.jsx'
@@ -279,6 +279,20 @@ export function PrepView({ data }) {
     }
   }
 
+  const handleDeleteBag = async bag => {
+    if (!bag || pending) return
+    const hasNotes = bag.noteCount > 0
+    const message = `确认删除「${bag.title}」？${hasNotes ? '袋内想法默认退回自由纸条。' : ''}`
+    if (!await confirmAction(message, { title: '删除选题袋', confirmText: '删除', danger: true })) return
+    const res = await prepAct('prep/bags/delete', { id: bag.id, keepNotes: true })
+    if (res?.deletedBagId) {
+      toast(res.releasedNoteIds?.length
+        ? `已删除选题袋，${res.releasedNoteIds.length} 条想法已退回自由纸条`
+        : '已删除选题袋')
+      if (activeBagId === bag.id) setState({ activeBagId: null })
+    }
+  }
+
   const openDirectPromoteConfirm = () => {
     setBatchAssignOpen(false)
     setDirectPromote(prev => prev
@@ -376,7 +390,7 @@ export function PrepView({ data }) {
               </label>
               <button
                 type="button"
-                className="ws-prep-btn"
+                className="ws-prep-btn is-primary"
                 onClick={() => setHotOpen(true)}
               >
                 <PrepIcon name="flame" size={14} />热点选题
@@ -556,6 +570,25 @@ export function PrepView({ data }) {
                                 {row.label ? <span className="ws-prep-bag-left">{row.label}</span> : null}
                                 <span className={`ws-prep-bag-count${bag.noteCount ? '' : ' is-empty'}`}>
                                   {bag.noteCount ? `料 ${bag.noteCount}` : '空袋'}
+                                </span>
+                                <span
+                                  role="button"
+                                  tabIndex={0}
+                                  className="ws-prep-bag-delete"
+                                  aria-label={`删除选题袋「${bag.title}」`}
+                                  onClick={event => {
+                                    event.stopPropagation()
+                                    void handleDeleteBag(bag)
+                                  }}
+                                  onKeyDown={event => {
+                                    if (event.key !== 'Enter' && event.key !== ' ') return
+                                    event.preventDefault()
+                                    event.stopPropagation()
+                                    void handleDeleteBag(bag)
+                                  }}
+                                >
+                                  <PrepIcon name="trash" size={13} />
+                                  <span>删除</span>
                                 </span>
                               </>
                             )}

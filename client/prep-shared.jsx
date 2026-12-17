@@ -1,8 +1,9 @@
 import React from 'react'
+import { COVER_STYLES } from '../src/cover-styles.js'
 import { parseDay } from '../src/schedule-time.js'
 import { useDialogClose } from './motion.jsx'
 import { formatDueCountdown } from './prep-model.js'
-import { act, getState, prepAct, setState, toast } from './state.js'
+import { act, getState, loadCoverStyles, loadInlineStyles, loadStyleProfile, prepAct, setState, switchStyle, toast, useStudio } from './state.js'
 import { apiUrl } from './runtime.js'
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024
@@ -201,6 +202,118 @@ export async function openArticleInPaper(articleId, { restore = false } = {}) {
   }
   setState({ module: 'paper', paperHome: false, view: 'paper', editing: null, activeBagId: null })
   return true
+}
+
+/**
+ * 选题袋和热点选题成稿前的封面、配图选择，选项与「从选题写」一致。
+ * @param {{ disabled?: boolean, value: object, onChange: (patch: object) => void }} props
+ */
+export function PromotionVisualOptions({ disabled = false, value, onChange }) {
+  const coverStylesState = useStudio(s => s.coverStyles)
+  const inlineStylesState = useStudio(s => s.inlineStyles)
+  const styleState = useStudio(s => s.style)
+  const [switchingStyle, setSwitchingStyle] = React.useState(false)
+  React.useEffect(() => {
+    if (!getState().coverStyles) void loadCoverStyles()
+    if (!getState().inlineStyles) void loadInlineStyles()
+    if (!getState().style?.library) void loadStyleProfile()
+  }, [])
+  const coverStyleOptions = coverStylesState?.styles?.length ? coverStylesState.styles : COVER_STYLES
+  const inlineStyleOptions = inlineStylesState?.styles ?? []
+  const inlineStyleId = value.inlineStyle && inlineStyleOptions.some(item => item.id === value.inlineStyle)
+    ? value.inlineStyle
+    : inlineStyleOptions[0]?.id ?? ''
+  const patch = changes => onChange({ ...value, ...changes })
+  const styleItems = [...(styleState?.library?.presets ?? []), ...(styleState?.library?.saved ?? [])]
+  const activeStyle = styleItems.find(item => item.active) ?? null
+  const changeStyle = async id => {
+    if (!id || id === activeStyle?.id || switchingStyle) return
+    setSwitchingStyle(true)
+    try {
+      const result = await switchStyle(id)
+      toast(`已切换到「${result.switchedTo?.name || id}」写作风格`)
+    } catch (err) {
+      toast(err.message, true)
+    } finally {
+      setSwitchingStyle(false)
+    }
+  }
+  return (
+    <section className="ws-prep-write-options" aria-label="写作风格与自动生成">
+      <label className="ws-prep-write-row">
+        <span>写作风格</span>
+        <select
+          aria-label="写作风格"
+          disabled={disabled || switchingStyle || !styleItems.length}
+          value={activeStyle?.id ?? ''}
+          onChange={event => void changeStyle(event.target.value)}
+        >
+          {styleItems.length ? (
+            <>
+              {!activeStyle ? <option value="">内置默认口吻</option> : null}
+              {styleItems.map(item => (
+                <option key={`${item.source}-${item.id}`} value={item.id}>
+                  {item.name}{item.source === 'saved' ? '（本机）' : ''}
+                </option>
+              ))}
+            </>
+          ) : <option value="">{styleState?.error ? '风格读取失败' : '正在读取风格…'}</option>}
+        </select>
+      </label>
+      <section className="ws-prep-write-group" aria-label="写完自动生成">
+      <div className="ws-prep-write-group-head">
+        <span>写完自动生成</span>
+        <span>消耗生图额度</span>
+      </div>
+      <label className="ws-prep-write-check">
+        <input type="checkbox" disabled={disabled} checked={Boolean(value.cover)} onChange={e => patch({ cover: e.target.checked })} />
+        <span>正文写完后自动生成封面</span>
+      </label>
+      {value.cover ? (
+        <div className="ws-prep-write-detail">
+          <label className="ws-prep-write-row">
+            <span>封面风格</span>
+            <select disabled={disabled} value={value.coverStyle || 'classic'} onChange={e => patch({ coverStyle: e.target.value })}>
+              {coverStyleOptions.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>
+          </label>
+          <label className="ws-prep-write-row">
+            <span>生成张数</span>
+            <select disabled={disabled} value={value.coverCount || 1} onChange={e => patch({ coverCount: Number(e.target.value) })}>
+              {[1, 2, 3, 4].map(n => <option key={n} value={n}>{n} 张</option>)}
+            </select>
+          </label>
+        </div>
+      ) : null}
+      <label className="ws-prep-write-check">
+        <input
+          type="checkbox"
+          disabled={disabled || !inlineStyleOptions.length}
+          checked={Boolean(value.inline)}
+          onChange={e => patch({ inline: e.target.checked })}
+        />
+        <span>写完后自动分析插图位并生成插图</span>
+      </label>
+      {value.inline && inlineStyleId ? (
+        <div className="ws-prep-write-detail">
+          <label className="ws-prep-write-row">
+            <span>插图画风</span>
+            <select disabled={disabled} value={inlineStyleId} onChange={e => patch({ inlineStyle: e.target.value })}>
+              {inlineStyleOptions.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>
+          </label>
+        </div>
+      ) : null}
+      </section>
+    </section>
+  )
+}
+
+export function promotionAutoPayload(value) {
+  const auto = {}
+  if (value?.cover) auto.cover = { style: value.coverStyle || 'classic', count: Number(value.coverCount) || 1 }
+  if (value?.inline && value.inlineStyle) auto.inline = { style: value.inlineStyle }
+  return Object.keys(auto).length ? auto : null
 }
 
 export function useFilePreview(file) {

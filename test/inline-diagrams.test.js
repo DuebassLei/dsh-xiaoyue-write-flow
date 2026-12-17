@@ -300,7 +300,10 @@ test('插图资产原样保存为 UUID PNG，拒绝跨稿读取', async () => {
 test('风格从目录式 skill 动态加载，用户可增加和覆盖风格', async () => {
   const bundled = await listInlineStyles()
   for (const id of ['notebook', 'infographic', 'whiteboard-sketch', 'cozy-handdrawn', 'tech-doodle', 'cartoon-infographic', 'saas-flat']) {
-    assert.ok(bundled.some(style => style.id === id), id)
+    const style = bundled.find(item => item.id === id)
+    assert.ok(style, id)
+    assert.equal(style.source, 'builtin')
+    assert.ok(style.description, id)
   }
   assert.ok(!bundled.some(style => style.id === 'executive-tech'))
   const root = mkdtempSync(join(tmpdir(), 'ws-inline-skill-'))

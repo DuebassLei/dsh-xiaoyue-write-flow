@@ -22,11 +22,25 @@ export function isStudioPath(path) {
 
 const httpError = (message, status = 400) => Object.assign(new Error(message), { status })
 
+function jobPreview(item) {
+  if (!item || item.status !== 'succeeded' || !item.file || !item.id) return null
+  return {
+    itemId: item.id,
+    index: Number.isInteger(item.index) ? item.index : 0,
+    title: typeof item.title === 'string' ? item.title : '',
+    prompt: typeof item.prompt === 'string' ? item.prompt : '',
+    updatedAt: item.updatedAt || item.attempts || item.createdAt || '',
+  }
+}
+
 function jobSummary(job) {
+  const items = Array.isArray(job.items) ? job.items : []
+  const previews = items.map(jobPreview).filter(Boolean).slice(0, 6)
   return {
     id: job.id, mode: job.mode, title: job.title, status: job.status, stage: job.stage,
     summary: job.summary, createdAt: job.createdAt, updatedAt: job.updatedAt,
     anchorItemId: job.anchorItemId ?? null, sampleOnly: job.sampleOnly === true,
+    previews,
   }
 }
 

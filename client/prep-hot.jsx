@@ -1,6 +1,6 @@
 import React from 'react'
 import { SlidingTabs, usePresence } from './motion.jsx'
-import { PrepIcon } from './prep-shared.jsx'
+import { PrepIcon, PromotionVisualOptions, promotionAutoPayload, submitPromotion } from './prep-shared.jsx'
 import { loadHotCatalog, loadHotSource, prepAct, setState, toast } from './state.js'
 
 const HOT_HOME_FALLBACK = 'https://yiktt.github.io/hotboard/'
@@ -58,6 +58,8 @@ export function HotTopicsDrawer({ open, onClose }) {
   const [entries, setEntries] = React.useState({})
   const [query, setQuery] = React.useState('')
   const [savingKey, setSavingKey] = React.useState('')
+  const [writeTarget, setWriteTarget] = React.useState(null)
+  const [visuals, setVisuals] = React.useState({ cover: false, coverStyle: 'classic', coverCount: 1, inline: false, inlineStyle: '' })
   const aliveRef = React.useRef(true)
   const inflightRef = React.useRef(new Set())
   const catalogBusyRef = React.useRef(false)
@@ -210,6 +212,29 @@ export function HotTopicsDrawer({ open, onClose }) {
     }
   }
 
+  const writeFromItem = async () => {
+    const item = writeTarget?.item
+    const index = writeTarget?.index ?? 0
+    if (!item || savingRef.current) return
+    const tag = rowTag('write', item, index)
+    setSavingKey(tag)
+    try {
+      const created = await prepAct('prep/bags', { title: bagTitleFor(item), type: 'topic' })
+      const bag = created?.bag
+      if (!bag?.id) return
+      const noted = await prepAct('prep/notes', { text: itemNoteText(item), bagId: bag.id })
+      if (!noted) return
+      const auto = promotionAutoPayload(visuals)
+      const promoted = await submitPromotion({ bagId: bag.id, mode: 'ai', ...(auto ? { auto } : {}) })
+      if (!promoted) return
+      toast(`已开始写「${bag.title}」`)
+      setWriteTarget(null)
+      onClose()
+    } finally {
+      if (aliveRef.current) setSavingKey('')
+    }
+  }
+
   const saveBag = async (item, index) => {
     if (savingRef.current) return
     setSavingKey(rowTag('bag', item, index))
@@ -272,6 +297,7 @@ export function HotTopicsDrawer({ open, onClose }) {
         {visibleRows.map(({ item, index }) => {
           const noteTag = rowTag('note', item, index)
           const bagTag = rowTag('bag', item, index)
+          const writeTag = rowTag('write', item, index)
           return (
             <li key={`${index}\u0001${item.url}`} className="ws-prep-hot-item">
               <span className={`ws-prep-hot-rank${index < 3 ? ' is-top' : ''}`} aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
@@ -294,6 +320,15 @@ export function HotTopicsDrawer({ open, onClose }) {
                 <button
                   type="button"
                   className="ws-prep-small-btn is-primary"
+                  onClick={() => setWriteTarget({ item, index })}
+                  disabled={Boolean(savingKey)}
+                  aria-label={`用「${item.title}」开始写，并选择封面和配图`}
+                >
+                  {savingKey === writeTag ? '写稿中…' : '写这篇'}
+                </button>
+                <button
+                  type="button"
+                  className="ws-prep-small-btn"
                   onClick={() => void saveBag(item, index)}
                   disabled={Boolean(savingKey)}
                   aria-label={`用「${item.title}」新建选题袋`}
@@ -448,8 +483,22 @@ export function HotTopicsDrawer({ open, onClose }) {
           <footer className="ws-prep-hot-foot">
             <span>存纸条：留作备稿素材</span>
             <span aria-hidden="true">·</span>
-            <span>存为选题袋：直接开始攒稿</span>
+            <span>写这篇：先选封面和配图，再开始写</span>
           </footer>
+          {writeTarget ? (
+            <div className="ws-prep-hot-write" role="dialog" aria-modal="true" aria-label="选择封面和配图">
+              <div className="ws-prep-hot-write-card">
+                <h3>写「{writeTarget.item.title}」</h3>
+                <PromotionVisualOptions disabled={Boolean(savingKey)} value={visuals} onChange={setVisuals} />
+                <div className="ws-prep-hot-write-acts">
+                  <button type="button" className="ws-prep-small-btn" onClick={() => setWriteTarget(null)} disabled={Boolean(savingKey)}>取消</button>
+                  <button type="button" className="ws-prep-small-btn is-primary" onClick={() => void writeFromItem()} disabled={Boolean(savingKey)}>
+                    {savingKey ? '写稿中…' : '开始写'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : null}
         </div>
       </aside>
     </div>

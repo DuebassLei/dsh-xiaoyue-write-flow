@@ -31,6 +31,7 @@ import {
   updateCustomInlineWizardSession,
   useStudio,
 } from './state.js'
+import { inlineStylePreviews } from './inline-style-previews.js'
 import { StyleRow } from './style-row.jsx'
 
 const TEST_STAGE_LABEL = {
@@ -78,7 +79,9 @@ export function CustomInlineStyleCard() {
   const inlineStyles = useStudio(s => s.inlineStyles)
   const [deletingId, setDeletingId] = React.useState(null)
   React.useEffect(() => { void loadInlineStyles() }, [])
-  const customList = (inlineStyles?.styles ?? []).filter(item => item.source === 'custom')
+  const allStyles = inlineStyles?.styles ?? []
+  const builtinList = allStyles.filter(item => item.source !== 'custom')
+  const customList = allStyles.filter(item => item.source === 'custom')
   const atLimit = customList.length >= CUSTOM_INLINE_STYLE_LIMITS.maxStyles
 
   const onDelete = async item => {
@@ -99,8 +102,8 @@ export function CustomInlineStyleCard() {
     <StyleRow
       label="插图风格"
       ariaLabel="插图风格"
-      status={customList.length ? `${customList.length} 套自定义` : '还没有，只用内置风格'}
-      note={customList.length ? '在每篇文章的「生成插图」里直接用。' : '上传你喜欢的正文插图，拆成可复用的 16:9 模板。'}
+      status={inlineStyles ? `${builtinList.length} 套内置 · ${customList.length} 套自定义` : '读取中…'}
+      note={customList.length ? '在每篇文章的「生成插图」里直接用。' : '内置风格可在每篇文章的「生成插图」里直接选用；上传参考图可新建自定义风格。'}
       actions={(
         <button type="button" className="ws-sk-btn" disabled={atLimit} onClick={() => openCustomInlineStyleWizard({ mode: 'create', returnTo: 'skills' })}>
           {atLimit ? `已满 ${CUSTOM_INLINE_STYLE_LIMITS.maxStyles} 套` : '新建'}
@@ -110,8 +113,28 @@ export function CustomInlineStyleCard() {
       <CustomInlineTestBanner returnTo="skills" />
       {inlineStyles?.error ? <p className="ws-sk-row-warn">读取插图风格失败：{inlineStyles.error}</p> : null}
       {inlineStyles?.warnings?.length ? <p className="ws-sk-row-warn">{inlineStyles.warnings.join(' ')}</p> : null}
+      {builtinList.length ? (
+        <div className="ws-sk-style-group">
+          <span className="ws-sk-style-group-title">内置风格（{builtinList.length}）</span>
+          <ul className="ws-sk-thumbs is-inline">
+            {builtinList.map(item => (
+              <li className="ws-sk-thumb" key={item.id}>
+                {inlineStylePreviews[item.id] ? (
+                  <img className="ws-sk-thumb-art" src={inlineStylePreviews[item.id]} alt="" title={item.description} loading="lazy" />
+                ) : (
+                  <div className="ws-sk-thumb-art is-empty" title={item.description}><span>{item.name}</span></div>
+                )}
+                <span className="ws-sk-thumb-name" title={item.name}>{item.name}</span>
+                <span className="ws-sk-thumb-meta">16:9 正文插图</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       {customList.length ? (
-        <ul className="ws-sk-thumbs is-inline">
+        <div className="ws-sk-style-group">
+          <span className="ws-sk-style-group-title">我的自定义（{customList.length}）</span>
+          <ul className="ws-sk-thumbs is-inline">
           {customList.map(item => (
             <li className="ws-sk-thumb" key={item.id}>
               {item.previewUrl
@@ -125,7 +148,8 @@ export function CustomInlineStyleCard() {
               </span>
             </li>
           ))}
-        </ul>
+          </ul>
+        </div>
       ) : null}
     </StyleRow>
   )

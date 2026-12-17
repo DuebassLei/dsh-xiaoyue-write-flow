@@ -1,6 +1,6 @@
 {
   "name": "dsh-xiaoyue-write-flow",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "DeepSeek Harness 插件「小钥写作工作流」：写稿、按段改稿、朱雀报告质检、公众号排版预览和一键复制。",
   "type": "module",
   "main": "src/host.js",

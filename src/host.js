@@ -5323,6 +5323,7 @@ export async function route(deps, req, res) {
         await reconcilePrep(prepStore, store)
       }
       const bagId = body.bagId ?? (body.noteIds ? undefined : body.id)
+      const autoIntent = await normalizeAutoGenerate(store.root, body.auto)
       const promoted = await promoteBag({
         prepStore,
         store,
@@ -5334,6 +5335,7 @@ export async function route(deps, req, res) {
         operationId: body.operationId,
         scheduleTime: body.scheduleTime,
         preserveCurrentId: Boolean(selection),
+        autoGenerate: autoIntent,
       })
       selection?.set(promoted.articleId)
 
@@ -5361,6 +5363,7 @@ export async function route(deps, req, res) {
           pipeline.draft?.(promoted.articleId)
         }
       }
+      if (promoted.created && article?.autoGenerate) startAutoGenerate(deps, promoted.articleId)
 
       const [stateSnap, prepSnap] = await Promise.all([
         snap(),

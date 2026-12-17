@@ -2,7 +2,7 @@ import React from 'react'
 import { formatSellingPoints, MAX_SELLING_POINTS } from '../src/prep-brief-text.js'
 import { SlidingTabs, usePresence } from './motion.jsx'
 import { copyText, prepAct, setState, toast, uploadPrepAsset, useStudio } from './state.js'
-import { PrepIcon, prepAssetUrl, submitPromotion, formatRelativeTime, extractImageFromTransfer, validateImageFile, openArticleInPaper, useFilePreview } from './prep-shared.jsx'
+import { PrepIcon, PromotionVisualOptions, prepAssetUrl, promotionAutoPayload, submitPromotion, formatRelativeTime, extractImageFromTransfer, validateImageFile, openArticleInPaper, useFilePreview } from './prep-shared.jsx'
 import { ExtractBriefDialog, BriefTokenField } from './prep-dialogs.jsx'
 import { bagDue, noteDisplayText } from './prep-model.js'
 
@@ -46,6 +46,7 @@ function BagDrawerContent({ bag, hasModel, extractOpen, onOpenExtract, onClose, 
   const [menu, setMenu] = React.useState(null) // 'more' | 'delete' | 'foot'
   const [deleteNotesToo, setDeleteNotesToo] = React.useState(false)
   const [promoting, setPromoting] = React.useState('')
+  const [visuals, setVisuals] = React.useState({ cover: false, coverStyle: 'classic', coverCount: 1, inline: false, inlineStyle: '' })
   const [mdDragOver, setMdDragOver] = React.useState(false)
 
   const fileInputRef = React.useRef(null)
@@ -246,9 +247,11 @@ function BagDrawerContent({ bag, hasModel, extractOpen, onOpenExtract, onClose, 
     setPromoting(mode)
     try {
       if (!await flushPendingEdits()) return
+      const auto = promotionAutoPayload(visuals)
       const res = await submitPromotion({
         bagId: bag.id,
         mode,
+        ...(auto ? { auto } : {}),
         ...(mode === 'import' ? { markdown } : {}),
       })
       if (res?.articleId) {
@@ -757,6 +760,7 @@ function BagDrawerContent({ bag, hasModel, extractOpen, onOpenExtract, onClose, 
           <p className="ws-prep-dr-drop">松手原地成稿</p>
         ) : !isPromoted && !isArchived ? (
           <>
+            <PromotionVisualOptions disabled={Boolean(promoting) || !hasModel} value={visuals} onChange={setVisuals} />
             <button
               type="button"
               className="ws-prep-btn is-primary ws-prep-dr-main"

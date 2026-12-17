@@ -322,6 +322,52 @@ function downloadJson(filename, data) {
   downloadBlob(filename, new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }))
 }
 
+function HistoryPreviewDialog({ preview, onClose }) {
+  useDialogEscape(onClose)
+  const src = apiUrl(studioImageUrl(preview.jobId, preview.itemId, preview.updatedAt || ''))
+  const label = preview.title || `${preview.jobTitle || '未命名'} 第 ${preview.index + 1} 张`
+  const prompt = typeof preview.prompt === 'string' ? preview.prompt.trim() : ''
+  const filename = `${(preview.jobTitle || '画室').replace(/[\\/:*?"<>|]+/g, '-')}-${preview.index + 1}.png`
+  async function downloadImage() {
+    try {
+      const res = await fetch(src)
+      if (!res.ok) throw new Error('图片下载失败')
+      const blob = await res.blob()
+      const ext = ({ 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/avif': 'avif', 'image/png': 'png' })[blob.type] || 'png'
+      downloadBlob(filename.replace(/\.[^.]+$/, `.${ext}`), blob)
+    } catch (err) {
+      toast(err.message || '图片下载失败')
+    }
+  }
+  async function copyPrompt() {
+    if (!prompt) return toast('这条结果没有提示词')
+    const ok = await copyText(prompt, '提示词已复制')
+    if (!ok) toast('复制失败，请手动选择')
+  }
+  return (
+    <div className="ws-studio-modal-mask" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) onClose() }}>
+      <div className="ws-studio-modal ws-studio-history-preview" role="dialog" aria-modal="true" aria-label={label}>
+        <div className="ws-studio-history-preview-main">
+          <img className="ws-studio-history-preview-img" src={src} alt={label} />
+        </div>
+        <aside className="ws-studio-history-preview-side">
+          <header className="ws-studio-history-preview-head">
+            <h3>{label}</h3>
+            <span className="ws-muted ws-small">{preview.jobTitle || '未命名'}</span>
+          </header>
+          <p className="ws-studio-history-preview-label">提示词</p>
+          <pre className="ws-studio-history-preview-prompt">{prompt || '这条结果没有保存提示词。'}</pre>
+          <div className="ws-studio-history-preview-acts">
+            <button type="button" className="ws-btn ws-btn-line" onClick={() => void downloadImage()}>下载图片</button>
+            <button type="button" className="ws-btn ws-btn-line" disabled={!prompt} onClick={() => void copyPrompt()}>复制提示词</button>
+            <button type="button" className="ws-btn ws-btn-line" onClick={onClose}>关闭</button>
+          </div>
+        </aside>
+      </div>
+    </div>
+  )
+}
+
 function StagePreview({ job, item, zoomed, onToggleZoom, versionId = '' }) {
   if (!item) {
     return (
@@ -720,8 +766,11 @@ export function StudioView({ data }) {
   const [selectedItemId, setSelectedItemId] = React.useState('')
   const [busy, setBusy] = React.useState('')
   const [modeView, setModeView] = React.useState('single')
+  const [storyboardOpen, setStoryboardOpen] = React.useState(false)
+  const storyboardRef = React.useRef(null)
   const [advanced, setAdvanced] = React.useState(false)
   const [zoomed, setZoomed] = React.useState(false)
+  const [historyPreview, setHistoryPreview] = React.useState(null)
   const [seriesCount, setSeriesCount] = React.useState(4)
   const [layoutMode, setLayoutMode] = React.useState('ai')
   const [fixedLayout, setFixedLayout] = React.useState('')
@@ -1396,6 +1445,15 @@ export function StudioView({ data }) {
   const itemUnit = activeJob?.mode === 'comic' ? '页' : '张'
   const isSingle = modeView === 'single'
   const generateBatch = modeView === 'series' ? generateSeries : generateComic
+  const revealStoryboard = () => {
+    if (storyboardOpen) return
+    setStoryboardOpen(true)
+    setTimeout(() => storyboardRef.current?.scrollIntoView({ block: 'nearest' }), 60)
+  }
+  const toggleStoryboard = () => {
+    if (storyboardOpen) setStoryboardOpen(false)
+    else revealStoryboard()
+  }
 
   const workspaceHeader = (
     <>
@@ -1430,7 +1488,7 @@ export function StudioView({ data }) {
             role="tab"
             aria-selected={modeView === m.id}
             className={`ws-studio-mode-tab${modeView === m.id ? ' is-active' : ''}`}
-            onClick={() => setModeView(m.id)}
+            onClick={() => { if (modeView !== m.id) { setModeView(m.id); setStoryboardOpen(false) } }}
           >{m.label}</button>
         ))}
       </div>
@@ -1496,7 +1554,7 @@ export function StudioView({ data }) {
   )
 
   const storyboard = modeView === 'series' ? (
-        <section className="ws-studio-series" aria-label="系列分镜草稿">
+        <section ref={storyboardRef} className={`ws-studio-series${storyboardOpen ? '' : ' is-collapsed'}`} aria-label="系列分镜草稿">
           <div className="ws-studio-series-head">
             <h2>系列分镜草稿（{draftCards.length}/{maxItems}）</h2>
             <div className="ws-studio-series-controls">
@@ -1528,15 +1586,20 @@ export function StudioView({ data }) {
                   />
                 </div>
               ) : null}
-              <button type="button" className="ws-btn ws-btn-dark" disabled={busy === 'plan'} onClick={() => void planSeriesDraft()}>
+              <button type="button" className="ws-btn ws-btn-dark ws-studio-series-peek" disabled={busy === 'plan'} onClick={() => { revealStoryboard(); void planSeriesDraft() }}>
                 {busy === 'plan' ? '规划中…' : 'AI 规划分镜'}
               </button>
-              <button type="button" className="ws-btn ws-btn-line" onClick={() => setCsvOpen(v => !v)}>
+              <button type="button" className="ws-btn ws-btn-line" onClick={() => { setStoryboardOpen(true); setCsvOpen(v => !v) }}>
                 {csvOpen ? '收起 CSV 导入' : 'CSV 导入'}
               </button>
-              <button type="button" className="ws-btn ws-btn-line" onClick={addCard}>添加一张</button>
+              <button type="button" className="ws-btn ws-btn-line" onClick={() => { setStoryboardOpen(true); addCard() }}>添加一张</button>
+              <button type="button" className="ws-btn ws-btn-line ws-studio-series-toggle" aria-expanded={storyboardOpen} onClick={toggleStoryboard}>
+                {storyboardOpen ? '收起分镜草稿' : '展开分镜草稿'}
+              </button>
             </div>
           </div>
+          {storyboardOpen ? (
+            <>
           <label className="ws-studio-compose-field is-wide">
             <span>图型要求（可选）</span>
             <input
@@ -1664,9 +1727,11 @@ export function StudioView({ data }) {
               onChange={(event) => setSeriesOutline(event.target.value)}
             />
           </label>
+            </>
+          ) : null}
         </section>
   ) : modeView === 'comic' ? (
-        <section className="ws-studio-comic ws-studio-series" aria-label="漫图分镜草稿">
+        <section ref={storyboardRef} className={`ws-studio-comic ws-studio-series${storyboardOpen ? '' : ' is-collapsed'}`} aria-label="漫图分镜草稿">
           <div className="ws-studio-series-head">
             <h2>漫图分镜（{comicPages.length}/{maxItems} 页）</h2>
             <div className="ws-studio-series-controls">
@@ -1698,12 +1763,17 @@ export function StudioView({ data }) {
                   />
                 </div>
               ) : null}
-              <button type="button" className="ws-btn ws-btn-dark" disabled={busy === 'plan-comic'} onClick={() => void planComicDraft()}>
+              <button type="button" className="ws-btn ws-btn-dark ws-studio-series-peek" disabled={busy === 'plan-comic'} onClick={() => { revealStoryboard(); void planComicDraft() }}>
                 {busy === 'plan-comic' ? '规划中…' : 'AI 规划分镜'}
               </button>
-              <button type="button" className="ws-btn ws-btn-line" onClick={addComicPage}>添加一页</button>
+              <button type="button" className="ws-btn ws-btn-line" onClick={() => { setStoryboardOpen(true); addComicPage() }}>添加一页</button>
+              <button type="button" className="ws-btn ws-btn-line ws-studio-series-toggle" aria-expanded={storyboardOpen} onClick={toggleStoryboard}>
+                {storyboardOpen ? '收起分镜草稿' : '展开分镜草稿'}
+              </button>
             </div>
           </div>
+          {storyboardOpen ? (
+            <>
           <p className="ws-studio-mode-note">漫图为 2–12 页分镜/漫画，默认使用 SB-* 漫画分镜图型；可逐页编辑、单页重规划后再生成。</p>
           <div className="ws-studio-comic-rules">
             <div className="ws-studio-inline-field">
@@ -1875,11 +1945,13 @@ export function StudioView({ data }) {
               onChange={(event) => setComicOutline(event.target.value)}
             />
           </label>
+            </>
+          ) : null}
         </section>
   ) : null
 
   return (
-    <main className="ws-page ws-studio-page">
+    <main className={`ws-page ws-studio-page${modeView === 'single' || !storyboardOpen ? ' is-fill' : ''}`}>
       {workspaceHeader}
       <div className="ws-studio-layout">
         <aside className="ws-studio-left" aria-label="画室配方">
@@ -2119,18 +2191,46 @@ export function StudioView({ data }) {
             <h2>历史结果</h2>
             {(state?.jobs ?? []).length ? (
               <ul className="ws-studio-history">
-                {(state.jobs ?? []).map(job => (
-                  <li key={job.id}>
-                    <button
-                      type="button"
-                      className={`ws-studio-history-btn${activeJobId === job.id ? ' is-active' : ''}`}
-                      onClick={() => void openJob(job.id)}
-                    >
-                      <span className="ws-studio-history-title">{job.title || '未命名'}</span>
-                      <span className="ws-muted ws-small">{jobModeLabel(job.mode)} · {studioStatusLabel(job.status)} · {String(job.createdAt || '').slice(0, 16).replace('T', ' ')}</span>
-                    </button>
-                  </li>
-                ))}
+                {(state.jobs ?? []).flatMap(job => {
+                  const previews = Array.isArray(job.previews) ? job.previews : []
+                  const rows = previews.length ? previews : [null]
+                  return rows.map((preview, rowIndex) => {
+                    const label = preview?.title || job.title || '未命名'
+                    const prompt = typeof preview?.prompt === 'string' ? preview.prompt.trim() : ''
+                    return (
+                      <li key={preview ? preview.itemId : job.id}>
+                        <button
+                          type="button"
+                          className="ws-studio-history-thumb"
+                          disabled={!preview}
+                          title={preview ? '点击放大预览' : '还没有成品图'}
+                          onClick={() => preview && setHistoryPreview({
+                            jobId: job.id,
+                            jobTitle: job.title || '未命名',
+                            ...preview,
+                          })}
+                        >
+                          {preview ? (
+                            <img
+                              src={apiUrl(studioImageUrl(job.id, preview.itemId, preview.updatedAt || ''))}
+                              alt={label}
+                              loading="lazy"
+                            />
+                          ) : <span>无图</span>}
+                        </button>
+                        <button
+                          type="button"
+                          className={`ws-studio-history-btn${activeJobId === job.id && rowIndex === 0 ? ' is-active' : ''}`}
+                          onClick={() => void openJob(job.id)}
+                        >
+                          <span className="ws-studio-history-title">{label}</span>
+                          <span className="ws-muted ws-small">{jobModeLabel(job.mode)} · {studioStatusLabel(job.status)} · {String(job.createdAt || '').slice(0, 16).replace('T', ' ')}</span>
+                          <span className="ws-studio-history-prompt">{prompt || '还没有提示词'}</span>
+                        </button>
+                      </li>
+                    )
+                  })
+                })}
               </ul>
             ) : (
               <p className="ws-empty">还没有画室作品。</p>
@@ -2139,6 +2239,9 @@ export function StudioView({ data }) {
         </aside>
       </div>
       {storyboard}
+      {historyPreview ? (
+        <HistoryPreviewDialog preview={historyPreview} onClose={() => setHistoryPreview(null)} />
+      ) : null}
       {applyDialog?.kind === 'cover' && activeJob ? (
         <CoverApplyDialog
           job={activeJob}

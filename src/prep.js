@@ -1101,6 +1101,7 @@ export async function promoteBag({
   operationId,
   scheduleTime,
   preserveCurrentId = false,
+  autoGenerate = null,
   testHooks,
 } = {}) {
   if (!PROMOTE_MODES.has(mode)) {
@@ -1294,6 +1295,7 @@ export async function promoteBag({
       markdown: mode === 'import' ? markdown : '',
       sourceBagId: step1.bagId,
       sponsoredSnapshot: step1.sponsoredSnapshot,
+      autoGenerate,
     })
     article.sourceBagPromotion = requestPromotion
     if (step1.scheduledFor) {
