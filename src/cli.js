@@ -38,7 +38,8 @@ import {
 import { findMpAccount, hasImageProviderAuth, imageProviderConfig, readPublicSettings, readSettings, settingsWithMpAccount, updateSettings } from './settings.js'
 import { dshHome, JsonStore, Store } from './store.js'
 import { pushWechatDraft, pushWechatNewspicDraft, verifyCredentials } from './wechat.js'
-import { analyzeWritingStyle, applyWritingStyle, buildAnalyzePrompt, buildPreviewPrompt, previewWritingStyle, readStyleState, restoreDefaultStyle } from './writing-style.js'
+import { analyzeWritingStyle, applyWritingStyle, buildAnalyzePrompt, buildPreviewPrompt, previewWritingStyle, readStyleLibrary, readStyleState, restoreDefaultStyle, switchWritingStyle } from './writing-style.js'
+import { listWritingStylePresets } from './writing-style-presets.js'
 import { DEFAULT_ENDPOINT, detect, mapSegments } from './zhuque.js'
 import { loadCatalog, studioCatalogView, syncPack } from './studio-catalog.js'
 import { MAX_STUDIO_ITEMS, normalizeStudioRecipe, studioOptionsView } from './studio-options.js'
@@ -88,7 +89,7 @@ const VALUE_FLAGS = new Set([
   '--design-prompt', '--ref-image', '--decor', '--decor-scope', '--out-dir', '--preset',
   '--pack-dir', '--source', '--kind', '--group', '--search', '--prompt', '--layout', '--color', '--tone',
   '--ratio', '--style2', '--ref', '--ref-role', '--item', '--target', '--count', '--pages', '--mode',
-  '--recipe', '--layout-mode', '--narration', '--bubble', '--character',
+  '--recipe', '--layout-mode', '--narration', '--bubble', '--character', '--id',
 ])
 
 const HELP_TEXT = `dsh-xiaoyue-write-flow v${VERSION} — 微信小钥写作工作流 CLI（兼容 DeepSeek Harness 插件工作区）
@@ -108,7 +109,7 @@ const HELP_TEXT = `dsh-xiaoyue-write-flow v${VERSION} — 微信小钥写作工�
   skills                         查看当前工作区生效的技能文件路径（内置或个人覆盖）
   articles <list|get|import>     管理工作区稿件（与 DSH 插件实时共享）
   insights <import|summary>      导入公众号后台数据或输出复盘指标
-  style <status|analyze|preview|apply|restore>
+  style <status|presets|list|switch|analyze|preview|apply|restore>
                                  管理个人写作风格（支持 --prompt-only）
   derive <markdown|thread|xhs> <id>
                                  一稿多发：导出通用 Markdown 或生成串推/小红书
@@ -184,13 +185,17 @@ const SUB_HELP = {
   import <file.xls> [--range 7|30|all]  导入公众号后台导出 XLS
   summary [--range 7|30|all]            输出复盘汇总指标`,
 
-  style: `用法: dsh-xiaoyue-write-flow style <status|analyze|preview|apply|restore> [options]
+  style: `用法: dsh-xiaoyue-write-flow style <status|presets|list|switch|analyze|preview|apply|restore> [options]
 子命令:
   status                                                     查看个人风格启用状态
+  presets                                                    查看内置预设风格档案
+  list                                                       查看当前工作区全部风格档案（预设 + 本机）
+  switch <id> [--no-writer] [--no-headline]                  切换激活的风格档案（style list 里的 id）
   analyze <f1.md|-> [f2.md...] [--note <t>] [--out <p.json>] [--prompt-only]
                                                              分析参考文章提炼风格档案
   preview <profile.json|-> [--topic <t>] [--prompt-only]     按风格档案现场试写
-  apply <profile.json|-> [--no-writer] [--no-headline]       启用个人风格并写入 skills/
+  apply <profile.json|-> [--id <档案id>] [--no-writer] [--no-headline]
+                                                             启用个人风格并写入 skills/（预设 ID 或本机档案 ID）
   restore [--backup]                                         恢复内置默认风格（或恢复 .bak 备份）`,
 
   settings: `用法: dsh-xiaoyue-write-flow settings <get|set> [options]
@@ -884,6 +889,46 @@ async function handleStyle(argv, io, secrets) {
       : '当前使用内置默认风格。'
     return emitSuccess(io, values.json, state, text)
   }
+  if (action === 'presets') {
+    const { values, positionals } = parseSubcommandArgs(rest)
+    if (values.help) return emitSuccess(io, values.json, { help: SUB_HELP.style }, SUB_HELP.style)
+    assertPositionals(positionals, 0, '用法：dsh-xiaoyue-write-flow style presets')
+    const presets = listWritingStylePresets()
+    const text = [`内置 ${presets.length} 套预设写作风格：`, ...presets.map(p => `  ${p.id.padEnd(16)} ${p.name}（${p.tagline}）`)].join('\n')
+    return emitSuccess(io, values.json, { presets }, text)
+  }
+  if (action === 'list') {
+    const { values, positionals } = parseSubcommandArgs(rest)
+    if (values.help) return emitSuccess(io, values.json, { help: SUB_HELP.style }, SUB_HELP.style)
+    assertPositionals(positionals, 0, '用法：dsh-xiaoyue-write-flow style list')
+    const library = await readStyleLibrary(resolveDataDir(values, io.env))
+    const all = [...library.presets, ...library.saved]
+    const lines = all.map(item => {
+      const mark = item.active ? '→ ' : '  '
+      const sourceLabel = item.source === 'preset' ? '预设' : item.source === 'personal' ? '个人' : '本机'
+      return `${mark}${item.id.padEnd(16)} [${sourceLabel}] ${item.name}（${item.tagline}）`
+    })
+    const head = library.activeId
+      ? `当前激活：${library.activeId}（${library.activeName}）`
+      : '当前使用内置默认风格。'
+    return emitSuccess(io, values.json, library, [head, ...lines].join('\n'))
+  }
+  if (action === 'switch') {
+    const { values, positionals } = parseSubcommandArgs(rest, {
+      'no-writer': { type: 'boolean', default: false },
+      'no-headline': { type: 'boolean', default: false },
+    })
+    if (values.help) return emitSuccess(io, values.json, { help: SUB_HELP.style }, SUB_HELP.style)
+    const usage = '用法：dsh-xiaoyue-write-flow style switch <id> [--no-writer] [--no-headline]'
+    assertPositionals(positionals, 1, usage)
+    const id = positionals[0]
+    if (!id) throw new UsageError(usage)
+    const dataDir = resolveDataDir(values, io.env)
+    const result = await switchWritingStyle(dataDir, id, {
+      scopes: { writer: !values['no-writer'], headline: !values['no-headline'] },
+    })
+    return emitSuccess(io, values.json, result, `已切换到风格「${result.switchedTo.name}」（写入：${result.written.join('、') || '无'}）。`)
+  }
   if (action === 'analyze') {
     const { values, positionals } = parseSubcommandArgs(rest, {
       ...LLM_OPTIONS,
@@ -933,9 +978,10 @@ async function handleStyle(argv, io, secrets) {
     const { values, positionals } = parseSubcommandArgs(rest, {
       'no-writer': { type: 'boolean', default: false },
       'no-headline': { type: 'boolean', default: false },
+      id: { type: 'string' },
     })
     if (values.help) return emitSuccess(io, values.json, { help: SUB_HELP.style }, SUB_HELP.style)
-    const usage = '用法：dsh-xiaoyue-write-flow style apply <profile.json|-> [--no-writer] [--no-headline]'
+    const usage = '用法：dsh-xiaoyue-write-flow style apply <profile.json|-> [--id <档案id>] [--no-writer] [--no-headline]'
     assertPositionals(positionals, 1, usage)
     const file = positionals[0]
     if (!file) throw new UsageError(usage)
@@ -943,6 +989,7 @@ async function handleStyle(argv, io, secrets) {
     const dataDir = resolveDataDir(values, io.env)
     const result = await applyWritingStyle(dataDir, rawProfile, {
       scopes: { writer: !values['no-writer'], headline: !values['no-headline'] },
+      profileId: values.id,
     })
     return emitSuccess(io, values.json, result, `已启用个人写作风格（写入：${result.written.join('、') || '无'}）。`)
   }
@@ -956,7 +1003,7 @@ async function handleStyle(argv, io, secrets) {
     const result = await restoreDefaultStyle(dataDir, { restoreBackup: values.backup })
     return emitSuccess(io, values.json, result, values.backup ? '已从备份恢复风格文件。' : '已恢复内置默认风格。')
   }
-  throw new UsageError(`未知的 style 子命令：${action}（支持 status、analyze、preview、apply、restore）`)
+  throw new UsageError(`未知的 style 子命令：${action}（支持 status、presets、list、switch、analyze、preview、apply、restore）`)
 }
 
 function collectPatchSecrets(patch, secrets) {

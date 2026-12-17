@@ -20,6 +20,8 @@ import {
   readStyleState,
   applyWritingStyle,
   restoreDefaultStyle,
+  switchWritingStyle,
+  readStyleLibrary,
   analyzeWritingStyle,
   previewWritingStyle,
   previewPrincipleSkill,
@@ -27,6 +29,7 @@ import {
   withdrawPrincipleSkill,
   readAppliedPrinciplesMap,
 } from '../src/writing-style.js'
+import { WRITING_STYLE_PRESETS, listWritingStylePresets, resolveWritingStylePreset } from '../src/writing-style-presets.js'
 
 const SAMPLE_PROFILE = {
   name: '我的口语实战风',
@@ -712,6 +715,60 @@ test('Task 18 统一技能写入通道：二次应用、撤回、并发冲突 40
         await rm(roRoot, { recursive: true, force: true })
       }
     }
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('内置预设风格档案：6 套结构完整可规范化，可切换并自动存档回切', async () => {
+  assert.equal(WRITING_STYLE_PRESETS.length, 6)
+  const ids = new Set()
+  for (const preset of WRITING_STYLE_PRESETS) {
+    assert.ok(preset.id && preset.name && preset.tagline)
+    assert.ok(!ids.has(preset.id), `duplicate preset id: ${preset.id}`)
+    ids.add(preset.id)
+    const normalized = normalizeStyleProfile(preset.profile)
+    assert.equal(normalized.name, preset.profile.name)
+    assert.ok(normalized.voice.length >= 1 && normalized.rhythm.length >= 1)
+    assert.ok(normalized.headline.hooks.length >= 1)
+  }
+  assert.deepEqual(listWritingStylePresets().map(p => p.id).sort(), [...ids].sort())
+  assert.equal(resolveWritingStylePreset('not-a-preset'), null)
+
+  // 迁自 human-voice.json 的预设保住了原来的节奏与禁用词约束
+  const humanVoice = normalizeStyleProfile(resolveWritingStylePreset('human-voice').profile)
+  assert.match(humanVoice.rhythm.join(' '), /50 字/)
+  assert.ok(humanVoice.taboos.includes('赋能'))
+  assert.match(humanVoice.userNote, /除此之外/)
+
+  const root = await mkdtemp(join(tmpdir(), 'ws-preset-'))
+  try {
+    // 未启用时：library 列出 6 套预设且 activeId 为 null
+    let library = await readStyleLibrary(root)
+    assert.equal(library.presets.length, 6)
+    assert.equal(library.activeId, null)
+
+    const first = WRITING_STYLE_PRESETS[0]
+    const second = WRITING_STYLE_PRESETS[1]
+    await applyWritingStyle(root, first.profile, { profileId: first.id })
+    library = await readStyleLibrary(root)
+    assert.equal(library.activeId, first.id)
+    assert.ok(library.presets.find(p => p.id === first.id).active)
+
+    await switchWritingStyle(root, second.id)
+    library = await readStyleLibrary(root)
+    assert.equal(library.activeId, second.id)
+    const state = await readStyleState(root)
+    assert.equal(state.presetId, second.id)
+    assert.equal(state.profile.name, second.profile.name)
+
+    // 预设落库的快照不会再被列进本机档案（避免和预设列表重复）
+    assert.ok(!library.saved.some(s => s.id === first.id))
+    assert.equal(library.saved.length, 0)
+
+    // 还能切回第一套预设
+    await switchWritingStyle(root, first.id)
+    assert.equal((await readStyleState(root)).presetId, first.id)
   } finally {
     await rm(root, { recursive: true, force: true })
   }

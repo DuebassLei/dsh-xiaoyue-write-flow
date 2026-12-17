@@ -17,12 +17,14 @@ import {
   validPrincipleId,
 } from './review-growth/principles.js'
 import { buildSampleBundle, normalizeStyleProfile } from './writing-style-shared.js'
+import { isWritingStylePresetId, listWritingStylePresets, resolveWritingStylePreset } from './writing-style-presets.js'
 
 export const MANAGED_MARKER = 'managed_by: dsh-xiaoyue-write-flow-personal-style'
 export const PRINCIPLE_SKILL_TARGETS = ['writer', 'headline']
 
 const BUNDLED_SKILLS = join(dirname(fileURLToPath(import.meta.url)), '..', 'skills')
 const PROFILE_FILE = 'style-profile.json'
+const LIBRARY_FILE = 'style-library.json'
 const SCOPE_NAMES = ['writer', 'headline']
 const skillFileLocks = new Map()
 
@@ -314,6 +316,80 @@ async function readSavedRecord(root) {
   }
 }
 
+async function readLibrary(root) {
+  const raw = await readOptional(join(root, LIBRARY_FILE))
+  if (!raw) return null
+  try {
+    const parsed = JSON.parse(raw)
+    const entries = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}
+    const out = {}
+    for (const [id, entry] of Object.entries(entries)) {
+      if (!entry || typeof entry !== 'object') continue
+      out[id] = {
+        name: String(entry.name ?? ''),
+        profile: normalizeStyleProfile(entry.profile ?? {}),
+        addedAt: entry.addedAt ?? null,
+        updatedAt: entry.updatedAt ?? null,
+      }
+    }
+    return out
+  } catch {
+    return null
+  }
+}
+
+async function writeLibrary(root, library) {
+  await atomicWrite(join(root, LIBRARY_FILE), JSON.stringify(library, null, 2))
+}
+
+/**
+ * 读取工作区可用的全部写作风格档案：内置预设 + 本机档案库 + 当前启用档案。
+ * 兼容旧单档案 style-profile.json：其中的 profile 会作为 id='mine' 的本机档案呈现（不写库文件）。
+ */
+export async function readStyleLibrary(root) {
+  const [saved, library] = await Promise.all([readSavedRecord(root), readLibrary(root)])
+  const entries = { ...(library ?? {}) }
+
+  // 兼容旧单档案：只有没带 presetId（或 presetId 为 mine）的 profile 才当作本机个人档案
+  const savedPresetId = typeof saved?.presetId === 'string' ? saved.presetId : null
+  const legacy = saved?.profile && (!savedPresetId || savedPresetId === 'mine') ? normalizeStyleProfile(saved.profile) : null
+  if (legacy && !entries.mine) entries.mine = { name: legacy.name, profile: legacy, addedAt: null, updatedAt: saved.updatedAt ?? null }
+
+  const state = (await readStyleState(root)) ?? { active: false }
+  const currentId = state.active ? (saved?.presetId ?? 'mine') : (saved?.presetId ?? null)
+
+  const presetList = listWritingStylePresets()
+  const presetIds = new Set(presetList.map(preset => preset.id))
+  const presets = presetList.map(preset => ({
+    ...preset,
+    source: 'preset',
+    profile: null,
+    saved: false,
+    active: Boolean(state.active) && preset.id === currentId,
+    updatedAt: null,
+  }))
+  // 预设禁用时落库的快照（id 相同）不再列进本机档案，避免和预设列表重复
+  const savedEntries = Object.entries(entries)
+    .filter(([id]) => !presetIds.has(id))
+    .map(([id, entry]) => ({
+      id,
+      name: entry.name || entry.profile.name,
+      tagline: entry.profile.summary,
+      source: id === 'mine' ? 'personal' : 'local',
+      profile: entry.profile,
+      saved: true,
+      active: Boolean(state.active) && id === currentId,
+      updatedAt: entry.updatedAt ?? null,
+    }))
+
+  return {
+    presets,
+    saved: savedEntries,
+    activeId: state.active ? currentId : null,
+    activeName: state.active ? (entries[currentId]?.profile.name ?? currentId) : null,
+  }
+}
+
 /**
  * 读取工作区当前个人写作风格状态。active 与 scopes 一律以磁盘实际托管文件为准。
  */
@@ -336,6 +412,7 @@ export async function readStyleState(root) {
     active: scopes.writer || scopes.headline,
     scopes,
     profile: saved?.profile ? normalizeStyleProfile(saved.profile) : null,
+    presetId: typeof saved?.presetId === 'string' ? saved.presetId : null,
     sampleCount: Number(saved?.sampleCount ?? 0),
     sampleTitles: Array.isArray(saved?.sampleTitles) ? saved.sampleTitles : [],
     updatedAt: saved?.updatedAt ?? null,
@@ -360,13 +437,14 @@ async function deactivateManagedSkill(skillsDir, name, existingText) {
 /**
  * 启用或更新个人写作风格。
  * - 自动对客户端提交的 profile 重新规范化。
+ * - profileId 可为内置预设 ID（presetId 字段）或本机档案库 ID；启用时该档案会同步进档案库以便日后切回。
  * - 若目标文件为非托管文件或相对上次生成哈希有手改漂移，先做不覆盖旧备份的 .bak / 带时间戳备份。
  * - 若取消某个之前启用的 scope，自动清理对应的托管文件（若存在手改漂移则先备份再停用，并保留 headline.md 中的 ## 数据复盘规则）。
  */
 export async function applyWritingStyle(
   root,
   rawProfile,
-  { scopes = { writer: true, headline: true }, sampleTitles } = {},
+  { scopes = { writer: true, headline: true }, sampleTitles, profileId } = {},
 ) {
   const targetScopes = {
     writer: scopes?.writer !== false,
@@ -377,6 +455,13 @@ export async function applyWritingStyle(
   }
 
   const profile = normalizeStyleProfile(rawProfile)
+  const cleanProfileId = typeof profileId === 'string' ? profileId.trim() : ''
+  const isPreset = cleanProfileId ? isWritingStylePresetId(cleanProfileId) : false
+  if (cleanProfileId && !isPreset && !/^[\w-]{1,64}$/.test(cleanProfileId)) {
+    throw Object.assign(new Error('无效的风格档案 ID。'), { status: 400 })
+  }
+  const activeProfileId = cleanProfileId || 'mine'
+
   const skillsDir = join(root, 'skills')
   await mkdir(skillsDir, { recursive: true })
   const saved = (await readSavedRecord(root)) ?? {}
@@ -430,12 +515,26 @@ export async function applyWritingStyle(
     active: true,
     scopes: targetScopes,
     profile,
+    presetId: activeProfileId,
     sampleCount: titles.length || Number(saved.sampleCount ?? 0),
     sampleTitles: titles,
     managedHashes: nextHashes,
     updatedAt: new Date().toISOString(),
   }
+  // 先把当前激活的个人档案归档进库，再写新的 style-profile.json 与档案库，避免旧档案丢失。
+  await archiveLegacyMine(root)
   await atomicWrite(join(root, PROFILE_FILE), JSON.stringify(record, null, 2))
+
+  // 同步档案库：启用的档案（含内置预设的当前版本）落库，日后切回无需重新分析。
+  const library = (await readLibrary(root)) ?? {}
+  const prevEntry = library[activeProfileId]
+  library[activeProfileId] = {
+    name: profile.name,
+    profile,
+    addedAt: prevEntry?.addedAt ?? new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  }
+  await writeLibrary(root, library)
 
   return {
     state: await readStyleState(root),
@@ -443,6 +542,62 @@ export async function applyWritingStyle(
     removed,
     backedUp,
   }
+}
+
+/**
+ * 若存在尚未进档案库的个人档案（旧单文件时代没有 presetId，或当前激活的是个人档案），先归档进库，避免切换后丢失。
+ */
+async function archiveLegacyMine(root) {
+  const [saved, library] = await Promise.all([readSavedRecord(root), readLibrary(root)])
+  if (!saved?.profile || library?.mine) return
+  const presetId = typeof saved.presetId === 'string' ? saved.presetId : null
+  if (presetId && presetId !== 'mine') return
+  const lib = library ?? {}
+  lib.mine = {
+    name: String(saved.profile.name ?? ''),
+    profile: normalizeStyleProfile(saved.profile),
+    addedAt: saved.updatedAt ?? new Date().toISOString(),
+    updatedAt: saved.updatedAt ?? null,
+  }
+  await writeLibrary(root, lib)
+}
+
+/**
+ * 在已保存的档案之间切换当前生效风格：复用 applyWritingStyle 的托管写入、漂移备份与哈希机制。
+ */
+export async function switchWritingStyle(root, profileId, { scopes, sampleTitles } = {}) {
+  const cleanId = typeof profileId === 'string' ? profileId.trim() : ''
+  if (!cleanId) {
+    throw Object.assign(new Error('请提供要切换的风格档案 ID。'), { status: 400 })
+  }
+
+  await archiveLegacyMine(root)
+
+  const preset = resolveWritingStylePreset(cleanId)
+  const [saved, library] = await Promise.all([readSavedRecord(root), readLibrary(root)])
+  const mineProfile = library?.mine?.profile ?? null
+  const entry = preset ? null : (cleanId === 'mine' ? mineProfile : library?.[cleanId])
+  if (!preset && !entry) {
+    throw Object.assign(
+      cleanId === 'mine'
+        ? new Error('个人风格档案不存在，请先导入文章或应用一次个人风格。')
+        : new Error(`风格档案不存在：${cleanId}`),
+      { status: 404 },
+    )
+  }
+
+  const profile = preset ? preset.profile : entry
+  const savedTitles = Array.isArray(saved?.sampleTitles) ? saved.sampleTitles : undefined
+  const targetScopes = scopes
+    ? { writer: scopes?.writer !== false, headline: scopes?.headline !== false }
+    : (saved?.scopes ?? { writer: true, headline: true })
+
+  const result = await applyWritingStyle(root, profile, {
+    scopes: targetScopes,
+    sampleTitles: Array.isArray(sampleTitles) ? sampleTitles : savedTitles,
+    profileId: cleanId,
+  })
+  return { ...result, switchedTo: { id: cleanId, name: profile.name } }
 }
 
 /**

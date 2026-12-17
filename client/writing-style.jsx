@@ -10,6 +10,7 @@ import {
   renderStyleMarkdown,
   restoreStyle,
   setState,
+  switchStyle,
   toast,
   useStudio,
 } from './state.js'
@@ -97,7 +98,8 @@ function LinesEditor({ label, hint, items, resetKey, rows = 3, placeholder, onCh
 export function WritingStyleCard() {
   const style = useStudio(s => s.style)
   const [restoring, setRestoring] = React.useState(false)
-  const [confirmMode, setConfirmMode] = React.useState(null) // null | 'default' | 'backup'
+  const [confirmMode, setConfirmMode] = React.useState(null) // null | 'default' | 'backup' | { type: 'preset' | 'saved', id, name }
+  const [switching, setSwitching] = React.useState(false)
   const moreRef = React.useRef(null)
   const importRef = React.useRef(null)
   const hadConfirm = React.useRef(false)
@@ -128,6 +130,25 @@ export function WritingStyleCard() {
     }
   }
 
+  const onSwitch = async id => {
+    if (switching) return
+    setSwitching(true)
+    try {
+      const res = await switchStyle(id)
+      setConfirmMode(null)
+      toast(`已切换到「${res.switchedTo?.name || id}」口吻`)
+    } catch (err) {
+      toast(err.message, true)
+    } finally {
+      setSwitching(false)
+    }
+  }
+
+  const openSwitchPanel = () => {
+    setConfirmMode('switch')
+    if (!style?.library) void loadStyleProfile()
+  }
+
   if (!style) {
     return <StyleRow label="写作口吻" ariaLabel="写作口吻" status={<span className="ws-shimmer">正在读取…</span>} />
   }
@@ -156,12 +177,16 @@ export function WritingStyleCard() {
   ].filter(Boolean)
 
   const menuItems = [
+    ...(active ? [{ label: '切换风格口吻', onSelect: openSwitchPanel }] : []),
     ...(active ? [
       { label: '补充文章重学', onSelect: () => openStyleWizard(1) },
       { label: '恢复默认风格', disabled: restoring, onSelect: () => setConfirmMode('default') },
     ] : []),
     ...(hasBackup ? [{ label: '恢复之前的自定义版本', disabled: restoring, onSelect: () => setConfirmMode('backup') }] : []),
   ]
+
+  const library = style.library
+  const switchItems = [...(library?.presets ?? []), ...(library?.saved ?? [])]
 
   const meta = active ? [
     scopeLabels.length ? `生效于 ${scopeLabels.join('、')}` : null,
@@ -174,7 +199,7 @@ export function WritingStyleCard() {
       label="写作口吻"
       ariaLabel="写作口吻"
       status={active ? (profile?.name || '写作口吻') : '还没建，现在用内置的默认口吻'}
-      note={active ? profile?.summary : '导入 1–5 篇你写过的文章，提炼成你的专属写法。'}
+      note={active ? profile?.summary : '导入 1–5 篇你写过的文章，提炼成你的专属写法；也可以直接选一套内置预设口吻。'}
       meta={meta}
       actions={(
         <>
@@ -185,13 +210,53 @@ export function WritingStyleCard() {
               {profile ? (
                 <button type="button" className="ws-sk-btn" onClick={() => openStyleWizard(2)}>继续编辑上次的</button>
               ) : null}
+              <button type="button" className="ws-sk-btn" onClick={openSwitchPanel}>选一套预设口吻</button>
               <button type="button" ref={importRef} className="ws-sk-btn is-primary" onClick={() => openStyleWizard(1)}>导入文章</button>
             </>
           )}
           {menuItems.length ? <MoreMenu label="写作口吻的更多操作" items={menuItems} triggerRef={moreRef} /> : null}
         </>
       )}
-      after={confirmMode ? (
+      after={confirmMode === 'switch' ? (
+        <div
+          className="ws-sk-confirm"
+          role="dialog"
+          aria-label="切换风格口吻"
+          onKeyDown={event => { if (event.key === 'Escape' && !switching) setConfirmMode(null) }}
+        >
+          <p>选一套口吻切到当前工作区。切换前生效的文件如有手改会自动备份，已写入的数据复盘规则会保留。</p>
+          {switchItems.length ? (
+            <div className="ws-preset-list" role="list">
+              {switchItems.map(item => {
+                const isActive = item.active
+                return (
+                  <button
+                    key={`${item.source}-${item.id}`}
+                    type="button"
+                    role="listitem"
+                    className={`ws-preset-item${isActive ? ' is-active' : ''}`}
+                    aria-disabled={isActive || switching}
+                    onClick={() => { if (!isActive && !switching) void onSwitch(item.id) }}
+                  >
+                    <span className="ws-preset-name">
+                      {item.name}
+                      <em className={`ws-preset-tag is-${item.source}`}>{item.source === 'preset' ? '预设' : '本机'}</em>
+                    </span>
+                    <span className="ws-preset-note">
+                      {isActive ? '当前生效' : item.tagline}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          ) : (
+            <p className="ws-preset-empty">正在读取风格档案…</p>
+          )}
+          <div className="ws-sk-confirm-acts">
+            <button type="button" className="ws-sk-btn" autoFocus aria-disabled={switching} onClick={() => { if (!switching) setConfirmMode(null) }}>关闭</button>
+          </div>
+        </div>
+      ) : confirmMode ? (
         <div
           className="ws-sk-confirm"
           role="alertdialog"

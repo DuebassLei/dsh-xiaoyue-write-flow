@@ -2257,7 +2257,7 @@ function Paper({ article, chars, reviewTarget, reviewPulse, searchMatchedIds }) 
   if (job?.kind === 'draft') {
     return (
       <div ref={wrapRef} className="ws-sheet-wrap">
-        <div className="ws-row"><div className="ws-sheet is-first is-last"><p className="ws-live">{job.text || <span className="ws-shimmer">正在写正文…</span>}</p></div><div className="ws-margin" /></div>
+        <div className="ws-row"><div className="ws-sheet is-first is-last"><p className="ws-live">{job.text || <span className="ws-draft-status" role="status">正在写正文…</span>}</p></div><div className="ws-margin" /></div>
       </div>
     )
   }

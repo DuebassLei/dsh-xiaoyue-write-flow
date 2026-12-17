@@ -132,10 +132,12 @@ import {
   previewPrincipleSkill,
   previewWritingStyle,
   readAppliedPrinciplesMap,
+  readStyleLibrary,
   readStyleState,
   renderHeadlineSkill,
   renderWriterSkill,
   restoreDefaultStyle,
+  switchWritingStyle,
   withdrawPrincipleSkill,
 } from './writing-style.js'
 import { readZipEntries } from './zip-reader.js'
@@ -2243,9 +2245,10 @@ export async function route(deps, req, res) {
       return json(res, 200, { dir, skills: await skillSources(dir) })
     }
     if (path === 'style/profile') {
-      const styleState = await readStyleState(store.root)
+      const [styleState, library] = await Promise.all([readStyleState(store.root), readStyleLibrary(store.root)])
       return json(res, 200, {
         ...styleState,
+        library,
         previewMarkdown: await renderStylePreviewMarkdown(store.root, styleState.profile),
       })
     }
@@ -4708,12 +4711,28 @@ export async function route(deps, req, res) {
       const result = await applyWritingStyle(store.root, body.profile, {
         scopes: body.scopes,
         sampleTitles: body.sampleTitles,
+        profileId: typeof body.profileId === 'string' ? body.profileId : '',
       })
       return json(res, 200, {
         ...result,
+        library: await readStyleLibrary(store.root),
         previewMarkdown: await renderStylePreviewMarkdown(store.root, result.state.profile),
         skills: await skillSources(join(store.root, 'skills')),
       })
+    }
+    case 'style/switch': {
+      try {
+        const result = await switchWritingStyle(store.root, body.id, { scopes: body.scopes })
+        return json(res, 200, {
+          ...result,
+          library: await readStyleLibrary(store.root),
+          previewMarkdown: await renderStylePreviewMarkdown(store.root, result.state.profile),
+          skills: await skillSources(join(store.root, 'skills')),
+        })
+      } catch (err) {
+        if (err?.status === 404) return json(res, 404, { error: err.message })
+        throw err
+      }
     }
     case 'derive/generate': {
       const state = await store.read()
@@ -5206,6 +5225,7 @@ export async function route(deps, req, res) {
       const result = await restoreDefaultStyle(store.root, { restoreBackup: body.restoreBackup === true })
       return json(res, 200, {
         ...result,
+        library: await readStyleLibrary(store.root),
         previewMarkdown: await renderStylePreviewMarkdown(store.root, result.state.profile),
         skills: await skillSources(join(store.root, 'skills')),
       })

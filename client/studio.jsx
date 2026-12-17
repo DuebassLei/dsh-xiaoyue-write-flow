@@ -857,7 +857,6 @@ export function StudioView({ data }) {
     setBusy('create')
     try {
       await runCreateSingle()
-      setModeView('single')
       toast('已开始生成')
     } catch (err) {
       toast(err?.message || '生成失败', true)
@@ -1369,9 +1368,11 @@ export function StudioView({ data }) {
   const samplePending = activeJob?.sampleOnly === true && !activeJob?.anchorItemId
   const visibleCount = modeView === 'single' ? 1 : modeView === 'series' ? draftCards.length : modeView === 'comic' ? comicPages.length : 0
   const itemUnit = activeJob?.mode === 'comic' ? '页' : '张'
+  const isSingle = modeView === 'single'
+  const generateBatch = modeView === 'series' ? generateSeries : generateComic
 
-  return (
-    <main className="ws-page ws-studio-page">
+  const workspaceHeader = (
+    <>
       <header className="ws-studio-top">
         <div className="ws-studio-top-title">
           <span className="ws-studio-badge">画室</span>
@@ -1394,6 +1395,18 @@ export function StudioView({ data }) {
       {!packReady && catalog ? (
         <PackGuide pack={catalog} onRefresh={() => refresh()} />
       ) : null}
+      <div className="ws-studio-mode-tabs" role="tablist" aria-label="创作模式">
+        {STUDIO_MODES_VIEW.map(m => (
+          <button
+            key={m.id}
+            type="button"
+            role="tab"
+            aria-selected={modeView === m.id}
+            className={`ws-studio-mode-tab${modeView === m.id ? ' is-active' : ''}`}
+            onClick={() => setModeView(m.id)}
+          >{m.label}</button>
+        ))}
+      </div>
       <div className="ws-studio-compose">
         <label className="ws-studio-compose-field">
           <span>标题</span>
@@ -1427,29 +1440,16 @@ export function StudioView({ data }) {
           </select>
         </label>
         <span className="ws-studio-count">{modeView === 'comic' ? '页数' : '张数'} {visibleCount}/{maxItems}</span>
-        {modeView === 'single' ? (
-          <button type="button" className="ws-btn ws-btn-dark" disabled={busy === 'create' || !packReady} onClick={() => void generateSingle()}>
-            {busy === 'create' ? '生成中…' : '生成单张'}
+        <div className="ws-studio-compose-actions" role="group" aria-label="生成操作">
+          <button type="button" className="ws-btn ws-btn-dark" disabled={Boolean(busy) || !packReady} onClick={() => void (isSingle ? generateSingle() : generateBatch(false))}>
+            {isSingle ? (busy === 'create' ? '生成中…' : '生成单张') : (busy === 'create' ? '提交中…' : '生成全套')}
           </button>
-        ) : modeView === 'series' ? (
-          <>
-            <button type="button" className="ws-btn ws-btn-line" disabled={Boolean(busy) || !packReady} onClick={() => void generateSeries(true)}>
+          {!isSingle ? (
+            <button type="button" className="ws-btn ws-btn-line" disabled={Boolean(busy) || !packReady} onClick={() => void generateBatch(true)}>
               {busy === 'sample' ? '生成样张中…' : '先出样张'}
             </button>
-            <button type="button" className="ws-btn ws-btn-dark" disabled={Boolean(busy) || !packReady} onClick={() => void generateSeries(false)}>
-              {busy === 'create' ? '提交中…' : '生成全套'}
-            </button>
-          </>
-        ) : modeView === 'comic' ? (
-          <>
-            <button type="button" className="ws-btn ws-btn-line" disabled={Boolean(busy) || !packReady} onClick={() => void generateComic(true)}>
-              {busy === 'sample' ? '生成样张中…' : '先出样张'}
-            </button>
-            <button type="button" className="ws-btn ws-btn-dark" disabled={Boolean(busy) || !packReady} onClick={() => void generateComic(false)}>
-              {busy === 'create' ? '提交中…' : '生成全套'}
-            </button>
-          </>
-        ) : null}
+          ) : null}
+        </div>
         <label className="ws-btn ws-btn-line">
           导入配方
           <input
@@ -1465,7 +1465,10 @@ export function StudioView({ data }) {
         </label>
         <button type="button" className="ws-btn ws-btn-line" disabled={!activeJob || busy === 'export'} onClick={() => void exportRecipe()}>导出配方</button>
       </div>
-      {modeView === 'series' ? (
+    </>
+  )
+
+  const storyboard = modeView === 'series' ? (
         <section className="ws-studio-series" aria-label="系列分镜草稿">
           <div className="ws-studio-series-head">
             <h2>系列分镜草稿（{draftCards.length}/{maxItems}）</h2>
@@ -1635,8 +1638,7 @@ export function StudioView({ data }) {
             />
           </label>
         </section>
-      ) : null}
-      {modeView === 'comic' ? (
+  ) : modeView === 'comic' ? (
         <section className="ws-studio-comic ws-studio-series" aria-label="漫图分镜草稿">
           <div className="ws-studio-series-head">
             <h2>漫图分镜（{comicPages.length}/{maxItems} 页）</h2>
@@ -1675,6 +1677,7 @@ export function StudioView({ data }) {
               <button type="button" className="ws-btn ws-btn-line" onClick={addComicPage}>添加一页</button>
             </div>
           </div>
+          <p className="ws-studio-mode-note">漫图为 2–12 页分镜/漫画，默认使用 SB-* 漫画分镜图型；可逐页编辑、单页重规划后再生成。</p>
           <div className="ws-studio-comic-rules">
             <div className="ws-studio-inline-field">
               <span>旁白</span>
@@ -1846,24 +1849,13 @@ export function StudioView({ data }) {
             />
           </label>
         </section>
-      ) : null}
+  ) : null
+
+  return (
+    <main className="ws-page ws-studio-page">
+      {workspaceHeader}
       <div className="ws-studio-layout">
         <aside className="ws-studio-left" aria-label="画室配方">
-          <div className="ws-studio-mode-tabs" role="tablist" aria-label="创作模式">
-            {STUDIO_MODES_VIEW.map(m => (
-              <button
-                key={m.id}
-                type="button"
-                role="tab"
-                aria-selected={modeView === m.id}
-                className={`ws-studio-mode-tab${modeView === m.id ? ' is-active' : ''}`}
-                onClick={() => setModeView(m.id)}
-              >{m.label}</button>
-            ))}
-          </div>
-          {modeView === 'comic' ? (
-            <p className="ws-studio-mode-note">漫图为 2–12 页分镜/漫画，默认使用 SB-* 漫画分镜图型；在上方草稿区逐页编辑、单页重规划后再生成。</p>
-          ) : null}
           {!recipe || !options ? (
             <p className="ws-muted">正在读取配方选项…</p>
           ) : (
@@ -2119,6 +2111,7 @@ export function StudioView({ data }) {
           </section>
         </aside>
       </div>
+      {storyboard}
       {applyDialog?.kind === 'cover' && activeJob ? (
         <CoverApplyDialog
           job={activeJob}

@@ -826,7 +826,17 @@ export function renderStyleMarkdown(profile, signal) {
 export async function applyStyle(payload) {
   const result = await postJson('style/apply', payload)
   setState(s => ({
-    style: { ...result.state, previewMarkdown: result.previewMarkdown },
+    style: { ...result.state, library: result.library, previewMarkdown: result.previewMarkdown },
+    skills: s.skills ? { ...s.skills, skills: result.skills } : s.skills,
+  }))
+  await refresh()
+  return result
+}
+
+export async function switchStyle(id) {
+  const result = await postJson('style/switch', { id })
+  setState(s => ({
+    style: { ...result.state, library: result.library, previewMarkdown: result.previewMarkdown },
     skills: s.skills ? { ...s.skills, skills: result.skills } : s.skills,
   }))
   await refresh()
@@ -836,7 +846,7 @@ export async function applyStyle(payload) {
 export async function restoreStyle({ restoreBackup = false } = {}) {
   const result = await postJson('style/restore', { restoreBackup })
   setState(s => ({
-    style: { ...result.state, previewMarkdown: result.previewMarkdown },
+    style: { ...result.state, library: result.library, previewMarkdown: result.previewMarkdown },
     skills: s.skills ? { ...s.skills, skills: result.skills } : s.skills,
   }))
   await refresh()
