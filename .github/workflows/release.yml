@@ -90,7 +90,7 @@ jobs:
       # electron-builder 的 files 白名单依赖 dist/ 产物（client.js、react.js 等），先构建。
       - run: npm run build
       - name: Build desktop app
-        run: npx electron-builder ${{ matrix.args }} --config.extraMetadata.environment.DESKTOP_ACTIVATION_SEED="${{ secrets.DESKTOP_ACTIVATION_SEED }}"
+        run: npx electron-builder ${{ matrix.args }} --config.extraMetadata.main=desktop/main.cjs --config.extraMetadata.environment.DESKTOP_ACTIVATION_SEED="${{ secrets.DESKTOP_ACTIVATION_SEED }}"
         env:
           # 未签名构建：跳过 macOS 公证与 Windows 签名探测，避免无证书时报错。
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'

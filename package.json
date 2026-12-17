@@ -172,6 +172,8 @@
     "npmRebuild": false,
     "compression": "normal",
     "publish": null,
-    "afterPack": "scripts/fix-packed-main.mjs"
+    "extraMetadata": {
+      "main": "desktop/main.cjs"
+    }
   }
 }
