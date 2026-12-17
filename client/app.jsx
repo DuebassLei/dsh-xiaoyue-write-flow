@@ -8,7 +8,7 @@ import { coverStylePreviews } from './cover-style-previews.js'
 import React from 'react'
 import { cardMarkdown, emphasisFormats, formatSelection, insertFormats } from './editor-format.js'
 import { ColophonSlipModal } from './colophon-slip.jsx'
-import { act, checkCloudBannerOnStartup, confirmAction, copyDetectionText, copyMarkdown, copyText, countCurrentParagraphDrafts, deleteArticle, deleteCustomCoverStyle, dismissCloudBanner, getState, loadCoverStyles, loadInsights, loadLayout, loadRevisions, loadSettings, loadVersion, mutateGrowth, openColophonSlip, openCustomCoverStyleWizard, openStyleWizard, previewMarkdownReimport, refresh, reimportMarkdown, rememberArticleView, rememberLayoutPreview, replaceArticleText, retryAssetCleanup, runCloudBannerAction, setQuickCaptureOpen, setState, toast, uploadImage, uploadReport, useAllTimeReads, useStudio } from './state.js'
+import { act, checkCloudBannerOnStartup, confirmAction, copyDetectionText, copyMarkdown, copyText, countCurrentParagraphDrafts, deleteArticle, deleteCustomCoverStyle, dismissCloudBanner, getState, loadCoverStyles, loadInlineStyles, loadInsights, loadLayout, loadRevisions, loadSettings, loadVersion, mutateGrowth, openColophonSlip, openCustomCoverStyleWizard, openStyleWizard, previewMarkdownReimport, refresh, reimportMarkdown, rememberArticleView, rememberLayoutPreview, replaceArticleText, retryAssetCleanup, runCloudBannerAction, setQuickCaptureOpen, setState, toast, uploadImage, uploadReport, useAllTimeReads, useStudio } from './state.js'
 import { describeCloudBanner } from './cloud-sync-model.js'
 import { DshModelDialog } from './model-dialog.jsx'
 import { SettingsDialog } from './settings-dialog.jsx'
@@ -4043,7 +4043,23 @@ export function NewDialog() {
   const [attemptNote, setAttemptNote] = React.useState(savedDraft?.attemptNote ?? '')
   const [material, setMaterial] = React.useState(savedDraft?.material ?? '')
   const [markdown, setMarkdown] = React.useState(savedDraft?.markdown ?? '')
+  const [autoCover, setAutoCover] = React.useState(savedDraft?.autoCover ?? false)
+  const [autoCoverStyle, setAutoCoverStyle] = React.useState(savedDraft?.autoCoverStyle ?? 'classic')
+  const [autoCoverCount, setAutoCoverCount] = React.useState(savedDraft?.autoCoverCount ?? 1)
+  const [autoInline, setAutoInline] = React.useState(savedDraft?.autoInline ?? false)
+  const [autoInlineStyle, setAutoInlineStyle] = React.useState(savedDraft?.autoInlineStyle ?? '')
+  const coverStylesState = useStudio(s => s.coverStyles)
+  const inlineStylesState = useStudio(s => s.inlineStyles)
   React.useEffect(() => { if (!getState().insights) void loadInsights() }, [])
+  React.useEffect(() => {
+    if (!getState().coverStyles) void loadCoverStyles()
+    if (!getState().inlineStyles) void loadInlineStyles()
+  }, [])
+  const coverStyleOptions = coverStylesState?.styles?.length ? coverStylesState.styles : COVER_STYLES
+  const inlineStyleOptions = inlineStylesState?.styles ?? []
+  const resolvedInlineStyleId = autoInlineStyle && inlineStyleOptions.some(item => item.id === autoInlineStyle)
+    ? autoInlineStyle
+    : inlineStyleOptions[0]?.id ?? ''
   const unlinkedAttempts = React.useMemo(
     () => (insights?.experiments ?? []).filter(e => e && !e.draftId && !e.result && e.adoption !== 'skipped' && e.action),
     [insights],
@@ -4066,7 +4082,7 @@ export function NewDialog() {
   }, [close])
 
   const openStyleFromNew = () => {
-    setState({ newDialogDraft: { tab, topic, reviewTopic, attemptId, attemptNote, material, markdown } })
+    setState({ newDialogDraft: { tab, topic, reviewTopic, attemptId, attemptNote, material, markdown, autoCover, autoCoverStyle, autoCoverCount, autoInline, autoInlineStyle } })
     openStyleWizard(1, { returnTo: 'new' })
   }
   const staleAttemptSelected = Boolean(attemptId && !unlinkedAttempts.some(e => e.id === attemptId))
@@ -4080,9 +4096,13 @@ export function NewDialog() {
     if (busy || readingRef.current || staleAttemptSelected) return
     const selectedAttempt = attemptId ? unlinkedAttempts.find(e => e.id === attemptId) : null
     const resolvedAttemptNote = attemptNote.trim() || selectedAttempt?.action || ''
+    const auto = {}
+    if (autoCover) auto.cover = { style: autoCoverStyle, count: Number(autoCoverCount) || 1 }
+    if (autoInline && resolvedInlineStyleId) auto.inline = { style: resolvedInlineStyleId }
     setBusy(true)
     const ok = await act('articles/new', {
       id: undefined,
+      ...(Object.keys(auto).length ? { auto } : {}),
       ...(tab === 'paste'
         ? { markdown }
         : {
@@ -4281,6 +4301,65 @@ export function NewDialog() {
                 <p className="ws-ccw-stage-note">
                   成稿后直接进入稿面，可逐段质检、对话改稿并一键排版发往公众号。
                 </p>
+
+                <section className="ws-new-auto-box" aria-label="写完自动生成">
+                  <div className="ws-new-auto-head">
+                    <span className="ws-new-auto-kicker">AUTO VISUALS · 写完自动生成</span>
+                    <span className="ws-new-auto-note">消耗生图额度</span>
+                  </div>
+                  <label className="ws-new-auto-row">
+                    <input
+                      type="checkbox"
+                      disabled={locked}
+                      checked={autoCover}
+                      onChange={e => setAutoCover(e.target.checked)}
+                    />
+                    <span>正文写完后自动生成封面</span>
+                  </label>
+                  {autoCover ? (
+                    <div className="ws-new-auto-detail">
+                      <label className="ws-ccw-field">
+                        <span className="ws-ccw-field-head"><span>封面风格</span></span>
+                        <select disabled={locked} value={autoCoverStyle} onChange={e => setAutoCoverStyle(e.target.value)}>
+                          {!coverStyleOptions.some(item => item.id === autoCoverStyle) ? (
+                            <option value={autoCoverStyle}>{autoCoverStyle}</option>
+                          ) : null}
+                          {coverStyleOptions.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                        </select>
+                      </label>
+                      <label className="ws-ccw-field">
+                        <span className="ws-ccw-field-head"><span>生成张数</span></span>
+                        <select disabled={locked} value={autoCoverCount} onChange={e => setAutoCoverCount(Number(e.target.value))}>
+                          {[1, 2, 3, 4].map(n => <option key={n} value={n}>{n} 张</option>)}
+                        </select>
+                      </label>
+                    </div>
+                  ) : null}
+                  <label className="ws-new-auto-row">
+                    <input
+                      type="checkbox"
+                      disabled={locked || !inlineStyleOptions.length}
+                      checked={autoInline}
+                      onChange={e => setAutoInline(e.target.checked)}
+                    />
+                    <span>写完后自动分析插图位并生成插图{autoInline && '（图床已配置时自动插入正文）'}</span>
+                  </label>
+                  {autoInline && inlineStyleOptions.length ? (
+                    <div className="ws-new-auto-detail">
+                      <label className="ws-ccw-field">
+                        <span className="ws-ccw-field-head"><span>插图画风</span></span>
+                        <select disabled={locked} value={resolvedInlineStyleId} onChange={e => setAutoInlineStyle(e.target.value)}>
+                          {inlineStyleOptions.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                        </select>
+                      </label>
+                    </div>
+                  ) : null}
+                  {(autoCover || autoInline) ? (
+                    <p className="ws-new-auto-hint">
+                      写作和标题照常进行，配图在写完后自动补跑；未配置生图服务时会跳过并提示，不影响成稿。
+                    </p>
+                  ) : null}
+                </section>
               </aside>
             </div>
           )}

@@ -708,3 +708,127 @@ test('正文插图路由支持 OpenAI：缺 Key 拦截、自定义 Base URL 透�
   assert.equal(current.inlineDiagrams[0].provider, 'openai')
   assert.equal(current.inlineDiagrams[0].model, 'gpt-image-2.6-flare')
 })
+
+test('articles/new 校验自动配图意图：非法风格被拒绝，合法意图写入稿件', async () => {
+  const { store } = await setup({ fetchImpl: arkSuccess })
+  const deps = { ctx: { get: () => null }, store, pipeline: { job: () => null, draft() {}, titles() {} }, fetchImpl: arkSuccess }
+  const post = async payload => {
+    const req = {
+      url: '/dsh-xiaoyue-write-flow/articles/new', method: 'POST', headers: {},
+      async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(payload)) },
+    }
+    let result
+    try {
+      await route(deps, req, { setHeader() {}, end(value) { result = value ? JSON.parse(value) : undefined } })
+    } catch (err) {
+      return { error: err.message, status: err.status }
+    }
+    return result
+  }
+  const bad = await post({ markdown: '# 校验一\n\n正文', auto: { cover: { style: 'no-such-style' } } })
+  assert.equal(bad.status, 400)
+  assert.equal(bad.error, '封面风格不存在，请重新选择。')
+  const badInline = await post({ markdown: '# 校验二\n\n正文', auto: { inline: { style: 'no-such-style' } } })
+  assert.equal(badInline.status, 400)
+  assert.equal(badInline.error, '请选择有效的插图风格。')
+  const ok = await post({ markdown: '# 校验三\n\n正文', auto: { cover: { style: 'felt', count: 2 }, inline: { style: 'notebook' } } })
+  assert.ok(!ok.error, ok.error)
+  const state = await store.read()
+  const created = state.articles.find(item => item.title === '校验三')
+  assert.ok(created, '稿件应已创建')
+  assert.deepEqual(created.autoGenerate, { cover: { style: 'felt', count: 2 }, inline: { style: 'notebook' } })
+})
+
+test('articles/new 未勾选自动配图时不写 autoGenerate 意图', async () => {
+  const { store } = await setup({ fetchImpl: arkSuccess })
+  const deps = { ctx: { get: () => null }, store, pipeline: { job: () => null, draft() {}, titles() {} }, fetchImpl: arkSuccess }
+  const post = async payload => {
+    const req = {
+      url: '/dsh-xiaoyue-write-flow/articles/new', method: 'POST', headers: {},
+      async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(payload)) },
+    }
+    let result
+    await route(deps, req, { setHeader() {}, end(value) { result = value ? JSON.parse(value) : undefined } })
+    return result
+  }
+  const res = await post({ markdown: '# 未勾选\n\n正文' })
+  assert.ok(!res.error, res.error)
+  const state = await store.read()
+  const created = state.articles.find(item => item.title === '未勾选')
+  assert.ok(created, '稿件应已创建')
+  assert.equal(created.autoGenerate, undefined)
+})
+
+test('从选题写时自动配图等写作结束再触发，写作失败不留错误提示', async () => {
+  const store = new Store(mkdtempSync(join(tmpdir(), 'ws-auto-timing-')))
+  let writing = true
+  let writeDone
+  const done = new Promise(resolve => { writeDone = resolve })
+  const pipeline = {
+    job: () => (writing ? { kind: 'draft', label: '写正文' } : null),
+    draft() {
+      // 模拟写作失败：正文一直没写出来。
+      setTimeout(() => { writing = false; writeDone() }, 200)
+    },
+    titles() {},
+  }
+  const deps = {
+    ctx: {
+      get: name => {
+        if (name === 'llm') return { resolveModelInfo: async () => null }
+        if (name === 'agentDefaultModel') return { currentSelection: () => ({ provider: 'p', model: 'm' }) }
+        return null
+      },
+    },
+    store,
+    pipeline,
+    fetchImpl: async () => { throw new Error('fetch') },
+  }
+  const req = {
+    url: '/dsh-xiaoyue-write-flow/articles/new', method: 'POST', headers: {},
+    async *[Symbol.asyncIterator]() {
+      yield Buffer.from(JSON.stringify({ topic: '选题稿', auto: { cover: { style: 'felt', count: 1 } } }))
+    },
+  }
+  await route(deps, req, { setHeader() {}, end() {} })
+  await done
+  await new Promise(resolve => setTimeout(resolve, 600))
+  const state = await store.read()
+  const article = state.articles.find(item => item.topic === '选题稿')
+  assert.ok(article, '稿件应已创建')
+  // 写作没产出正文：自动链静默放弃，不写提示、不清意图（意图保留给用户后续手动触发或重写）。
+  assert.ok(!article.notice, '写作失败不应留下自动配图提示')
+  assert.deepEqual(article.autoGenerate, { cover: { style: 'felt', count: 1 } })
+})
+
+test('勾选自动封面但未配置生图服务时，跳过自动配图并留下提示，成稿不受影响', async () => {
+  const { store } = await setup({ fetchImpl: arkSuccess })
+  await updateSettings(store.root, { coverProvider: 'ark', arkKey: '' })
+  const deps = { ctx: { get: () => null }, store, pipeline: { job: () => null, draft() {}, titles() {} }, fetchImpl: arkSuccess }
+  const post = async payload => {
+    const req = {
+      url: '/dsh-xiaoyue-write-flow/articles/new', method: 'POST', headers: {},
+      async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(payload)) },
+    }
+    let result
+    await route(deps, req, { setHeader() {}, end(value) { result = value ? JSON.parse(value) : undefined } })
+    return result
+  }
+  const res = await post({ markdown: '# 跳过提示\n\n正文', auto: { cover: { style: 'felt', count: 1 } } })
+  assert.ok(!res.error, res.error)
+  const deadline = Date.now() + 8000
+  let settled = false
+  while (Date.now() < deadline && !settled) {
+    const state = await store.read()
+    const current = state.articles.find(item => item.title === '跳过提示')
+    if (current?.notice) {
+      assert.equal(current.autoGenerate, null)
+      assert.match(current.notice.text, /未配置可用的生图服务，已跳过自动配图/)
+      assert.equal(current.notice.error, true)
+      settled = true
+    } else {
+      await new Promise(resolve => setTimeout(resolve, 100))
+    }
+  }
+  assert.ok(settled, '自动配图应在超时前给出跳过提示')
+})

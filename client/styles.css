@@ -16419,6 +16419,67 @@ dialog.ws-prm-dialog {
   text-underline-offset: 3px;
 }
 
+.ws-new-auto-box {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+}
+.ws-new-auto-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ws-new-auto-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  color: var(--ink2);
+}
+.ws-new-auto-note {
+  font-size: 11px;
+  color: var(--ink3, var(--ink2));
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 1px 8px;
+}
+.ws-new-auto-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.ws-new-auto-row input[type='checkbox'] {
+  width: 14px;
+  height: 14px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.ws-new-auto-detail {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding-left: 22px;
+}
+.ws-new-auto-detail .ws-ccw-field {
+  margin: 0;
+}
+.ws-new-auto-detail select {
+  width: 100%;
+  font-size: 12.5px;
+}
+.ws-new-auto-hint {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--ink2);
+}
+
 @media (max-width: 820px) {
   .ws-new-dialog {
     height: auto;
