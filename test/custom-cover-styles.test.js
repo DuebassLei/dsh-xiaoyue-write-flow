@@ -72,10 +72,10 @@ const VALID_TEMPLATE = [
   '```',
 ].join('\n')
 
-test('CRUD 与排序：空目录返回 7 套内置，新建/读取/更新/删除完整落盘且反引号围栏无损', async () => {
+test('CRUD 与排序：空目录返回 8 套内置，新建/读取/更新/删除完整落盘且反引号围栏无损', async () => {
   const root = mkdtempSync(join(tmpdir(), 'ws-custom-style-crud-'))
   const initial = await listCoverStyles(root)
-  assert.equal(initial.styles.length, 7)
+  assert.equal(initial.styles.length, 8)
   assert.deepEqual(initial.warnings, [])
   assert.ok(initial.styles.every(s => s.source === 'builtin'))
 
@@ -92,7 +92,7 @@ test('CRUD 与排序：空目录返回 7 套内置，新建/读取/更新/删除
   assert.match(first.style.id, /^custom-[a-f0-9]{8}$/)
   assert.equal(first.style.source, 'custom')
   assert.equal(first.style.previewFile, 'preview.png')
-  assert.equal(first.styles.length, 8)
+  assert.equal(first.styles.length, 9)
 
   // 确认磁盘结构为 meta.json + template.txt + guidance.txt + preview.png，且草稿图已被转正清理
   const styleDir = join(root, 'cover-styles', first.style.id)
@@ -101,7 +101,7 @@ test('CRUD 与排序：空目录返回 7 套内置，新建/读取/更新/删除
   assert.equal(await readFile(join(styleDir, 'template.txt'), 'utf8'), VALID_TEMPLATE)
   await assert.rejects(readDraftPreview(root, draftToken))
 
-  // 再建第 2 套，确保按 createdAt 升序排在内置 7 套之后
+  // 再建第 2 套，确保按 createdAt 升序排在内置 8 套之后
   await new Promise(r => setTimeout(r, 15))
   const second = await saveCustomCoverStyle(root, {
     name: '极简白纸风',
@@ -112,8 +112,8 @@ test('CRUD 与排序：空目录返回 7 套内置，新建/读取/更新/删除
   })
   assert.equal(second.style.previewFile, null)
   const listed = await listCoverStyles(root)
-  assert.equal(listed.styles.length, 9)
-  assert.deepEqual(listed.styles.slice(7).map(s => s.id), [first.style.id, second.style.id])
+  assert.equal(listed.styles.length, 10)
+  assert.deepEqual(listed.styles.slice(8).map(s => s.id), [first.style.id, second.style.id])
 
   // 读取详情与 resolveCoverStyle
   const full = await readCustomCoverStyle(root, first.style.id)
@@ -139,7 +139,7 @@ test('CRUD 与排序：空目录返回 7 套内置，新建/读取/更新/删除
 
   // 删除移除目录
   const afterDelete = await deleteCustomCoverStyle(root, first.style.id)
-  assert.equal(afterDelete.styles.length, 8)
+  assert.equal(afterDelete.styles.length, 9)
   assert.equal(await readCustomCoverStyle(root, first.style.id), null)
 })
 
@@ -235,7 +235,7 @@ test('两阶段原子落盘与失败恢复：新建不留脏目录、更新失�
     })),
   )
   assert.equal(new Set(results.map(r => r.style.id)).size, 5)
-  assert.equal((await listCoverStyles(root)).styles.length, 7 + 1 + 5)
+  assert.equal((await listCoverStyles(root)).styles.length, 8 + 1 + 5)
 })
 
 test('损坏目录隔离与隐藏/暂存目录忽略', async () => {
@@ -250,8 +250,8 @@ test('损坏目录隔离与隐藏/暂存目录忽略', async () => {
   await mkdir(join(stylesDir, '_drafts'), { recursive: true })
 
   const listed = await listCoverStyles(root)
-  assert.equal(listed.styles.length, 8)
-  assert.equal(listed.styles[7].id, ok.style.id)
+  assert.equal(listed.styles.length, 9)
+  assert.equal(listed.styles[8].id, ok.style.id)
   assert.equal(listed.warnings.length, 2)
 })
 

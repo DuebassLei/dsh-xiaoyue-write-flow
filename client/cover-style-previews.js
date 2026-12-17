@@ -6,6 +6,7 @@ import kineticPreview from './assets/cover-styles/kinetic.webp'
 import grungePreview from './assets/cover-styles/grunge.webp'
 import magentaPreview from './assets/cover-styles/magenta.webp'
 import feltPreview from './assets/cover-styles/felt.webp'
+import animePreview from './assets/cover-styles/anime.webp'
 
 export const coverStylePreviews = {
   classic: classicPreview,
@@ -15,4 +16,5 @@ export const coverStylePreviews = {
   grunge: grungePreview,
   magenta: magentaPreview,
   felt: feltPreview,
+  anime: animePreview,
 }

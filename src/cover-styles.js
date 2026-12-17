@@ -6,6 +6,7 @@ export const COVER_STYLES = [
   { id: 'grunge', name: '颗粒海报', description: '暖白皱纸、黑白摄影、颗粒喷溅和亮绿高亮，适合实测和玩法拆解。', source: 'builtin', usePortrait: true },
   { id: 'magenta', name: '纪实海报', description: '做旧水泥墙、主题点色、英文巨字和桌前人物摄影，适合工具实测和反差主题。', source: 'builtin', usePortrait: true },
   { id: 'felt', name: '羊毛毡手作', description: '米色手工纸底、羊毛毡黏土微缩场景、宋体大标题和品牌色小字，适合产品发布和资讯解读。', source: 'builtin', usePortrait: false },
+  { id: 'anime', name: '清新日漫 Q 版', description: '明亮虚化日漫场景、左侧 Q 版二次元角色抱超大道具、右侧撞色立体大字标题，适合年轻化话题和爆款封面。', source: 'builtin', usePortrait: false },
 ]
 
 export const CUSTOM_COVER_STYLE_LIMITS = Object.freeze({

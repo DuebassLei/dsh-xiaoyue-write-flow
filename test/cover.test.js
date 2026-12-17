@@ -1057,10 +1057,10 @@ test('OpenAI 设置：持久化脱敏、Base URL 规范化、非法值拦截与�
 test('cover-styles.js：浏览器安全、内置元数据和共享纯函数', async () => {
   const source = await readFile(new URL('../src/cover-styles.js', import.meta.url), 'utf8')
   assert.ok(!/from\s+['"]node:/.test(source), 'cover-styles.js 必须保持浏览器安全')
-  assert.equal(COVER_STYLES.length, 7)
+  assert.equal(COVER_STYLES.length, 8)
   for (const item of COVER_STYLES) {
     assert.equal(item.source, 'builtin')
-    assert.equal(item.usePortrait, item.id !== 'felt')
+    assert.equal(item.usePortrait, !['felt', 'anime'].includes(item.id))
   }
   assert.deepEqual(CUSTOM_COVER_STYLE_LIMITS, {
     maxStyles: 30,
@@ -1159,7 +1159,7 @@ test('callModel strictImages：不支持识图或运行时报图片错误时直�
   assert.match(fallbackReason, /不支持图片输入/)
 })
 
-test('内置封面风格：7 套 buildCoverPromptRequest 保持 SKILL.md 与模板逐字不变', async () => {
+test('内置封面风格：8 套 buildCoverPromptRequest 保持 SKILL.md 与模板逐字不变', async () => {
   const skill = await readFile(join(COVER_SKILL_DIR, 'SKILL.md'), 'utf8')
   for (const style of COVER_STYLES) {
     const templateName = style.id === 'classic' ? 'prompt_template.md' : `prompt_template_${style.id}.md`

@@ -122,13 +122,13 @@ async function waitCover(request) {
   assert.fail('正式封面生成未结束')
 }
 
-test('GET cover-styles：无文章时也可访问，返回 7 套内置、visionSupport 三态与 activeTestJob', async () => {
+test('GET cover-styles：无文章时也可访问，返回 8 套内置、visionSupport 三态与 activeTestJob', async () => {
   for (const [modalities, expected] of [[['text', 'image'], true], [['text'], false], [null, null]]) {
     const { request } = await createHost({ modalities, withArticle: false })
     const res = await request('cover-styles')
     assert.equal(res.status, 200)
     const data = res.json()
-    assert.equal(data.styles.length, 7)
+    assert.equal(data.styles.length, 8)
     assert.deepEqual(data.warnings, [])
     assert.equal(data.visionSupport, expected)
     assert.equal(data.activeTestJob, null)
@@ -180,7 +180,7 @@ test('自定义封面完整闭环：analyze -> test-generate 轮询 -> draft-pre
   })
   assert.equal(saved.status, 200)
   const savedStyle = saved.json().style
-  assert.equal(saved.json().styles.length, 8)
+  assert.equal(saved.json().styles.length, 9)
   assert.match(savedStyle.previewUrl, /cover-styles\/preview\?id=/)
 
   const item = await request(`cover-styles/item?id=${encodeURIComponent(savedStyle.id)}`)
