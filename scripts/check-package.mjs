@@ -10,6 +10,11 @@ assert.equal(lock.packages[''].version, pkg.version)
 for (const field of ['dependencies', 'optionalDependencies', 'peerDependencies']) {
   assert.equal(Object.keys(pkg[field] || {}).length, 0, `${field} breaks the zero-dependency contract`)
 }
+// electron 的 postinstall 会下载二进制并带上 default_app.asar，pnpm 安装插件时会因此失败。
+const desktopOnly = ['electron', 'electron-builder']
+for (const name of desktopOnly) {
+  assert.ok(pkg.devDependencies?.[name], `${name} must stay a local devDependency`)
+}
 if (process.env.GITHUB_REF_TYPE === 'tag') {
   assert.equal(process.env.GITHUB_REF_NAME, `v${pkg.version}`, 'Tag must exactly match package.json version')
 }

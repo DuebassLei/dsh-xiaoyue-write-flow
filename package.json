@@ -1,6 +1,6 @@
 {
   "name": "dsh-xiaoyue-write-flow",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "DeepSeek Harness 插件「小钥写作工作流」：写稿、按段改稿、朱雀报告质检、公众号排版预览和一键复制。",
   "type": "module",
   "main": "src/host.js",
@@ -54,7 +54,8 @@
     "desktop:dir": "npm run build && electron-builder --dir",
     "desktop:pack": "npm run build && electron-builder",
     "test": "node scripts/test.mjs",
-    "prepack": "npm run build",
+    "prepack": "node scripts/prepare-pack.mjs",
+    "postpack": "node scripts/prepare-pack.mjs --restore",
     "check:package": "node scripts/check-package.mjs",
     "smoke:package": "node scripts/smoke-package.mjs",
     "build:studio-pack": "node scripts/build-studio-pack.mjs"
