@@ -24,7 +24,7 @@
 
 <br>
 
-<img src="https://raw.githubusercontent.com/DuebassLei/dsh-xiaoyue-write-flow/main/docs/assets/hero.webp" alt="小钥写作工作流：从备稿灵感、按段改稿、暗房生图到公众号排版、一稿多发与数据复盘" width="100%">
+<img src="https://raw.githubusercontent.com/DuebassLei/dsh-xiaoyue-write-flow/main/docs/assets/hero.webp" alt="小钥写作工作流稿面首页：今日待办提醒、按工序状态归拢的文章卡片列表与旧纸头条" width="100%">
 
 <p align="center">
   <sub>本地优先 · 零运行时依赖 · DSH 插件与独立 CLI 共享 <code>~/.dsh/dsh-xiaoyue-write-flow/</code>，支持 R2 / Google Drive 云端同步。</sub>
@@ -36,12 +36,30 @@
 
 ## 安装入口
 
-本地优先架构，提供**两种运行入口**按需选择——DSH 插件与独立 CLI 共用本机目录 `~/.dsh/dsh-xiaoyue-write-flow/`（内置跨进程文件锁），支持通过 R2 / Google Drive 云端增量同步：
+本地优先架构，提供**三种运行入口**按需选择——独立桌面版开箱即用；DSH 插件与独立 CLI 共用本机目录 `~/.dsh/dsh-xiaoyue-write-flow/`（内置跨进程文件锁），支持通过 R2 / Google Drive 云端增量同步：
 
 | 入口方式 | 适合场景 | 文本模型方案 | 安装方式 |
 | --- | --- | --- | --- |
+| **桌面版（独立客户端）** | 不想装任何宿主，下载即用 | 直连 OpenAI 兼容接口（Ark / 百炼 / MiniMax 等） | 从 [GitHub Releases](https://github.com/DuebassLei/dsh-xiaoyue-write-flow/releases) 下载安装包，首次运行输入激活码 |
 | **DeepSeek Harness 插件** | DSH 桌面版 / 网页版用户 | 复用 DSH 宿主模型（支持按场景分槽位） | `dsh plugin --profile desktop add dsh-xiaoyue-write-flow` |
 | **独立 CLI（`dsh-xiaoyue-write-flow`）** | Claude Code / Cursor / Codex / 自动化脚本 | 零依赖直跑排版、体检、推草稿与小红书导出 | `npm install -g dsh-xiaoyue-write-flow` |
+
+### 桌面版（独立客户端）
+
+不需要 Node.js 命令行，从 [GitHub Releases](https://github.com/DuebassLei/dsh-xiaoyue-write-flow/releases) 下载对应系统的安装包安装即可：Windows 为 NSIS 安装程序，macOS 提供 arm64 / x64 两版 DMG，Linux 为 AppImage。桌面版自带完整工作台与全部工序；写作模型通过环境变量直连 OpenAI 兼容接口（Ark / 百炼 / MiniMax 等），不依赖 DeepSeek Harness。
+
+<sub>**提示**：安装包未做代码签名，macOS / Windows 首次运行可能提示安全确认，允许即可；首次启动需输入 8 位激活码（可向作者索取）。</sub>
+
+<details>
+<summary>源码构建桌面安装包</summary>
+
+```bash
+npm ci
+npm run build
+npx electron-builder --win nsis    # Windows；macOS 用 --mac dmg，Linux 用 --linux AppImage
+```
+
+</details>
 
 ### DeepSeek Harness 插件
 
