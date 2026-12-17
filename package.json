@@ -102,6 +102,7 @@
     },
     "asar": true,
     "asarUnpack": [
+      "package.json",
       "desktop/**",
       "src/**",
       "bin/**",
