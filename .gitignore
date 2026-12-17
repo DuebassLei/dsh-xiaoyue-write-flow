@@ -3,6 +3,7 @@ node_modules
 *.tgz
 .dev
 .stepcode/
+release/
 
 __pycache__/
 *.pyc

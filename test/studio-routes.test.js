@@ -4,9 +4,10 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { routeStudio } from '../src/studio-routes.js'
 import { updateSettings } from '../src/settings.js'
+import { createZip } from '../src/zip.js'
 import { readStudioJob, saveStudioJob, readStudioItemImage } from '../src/studio-store.js'
 import { waitForStudioIdle } from '../src/studio-runner.js'
-import { makePackFetch, makeTempDir, makeTempRoot, makeWebp, TINY_PNG, writeFixturePack } from './studio-fixtures.mjs'
+import { makePackFetch, makeTempDir, makeTempRoot, makeWebp, packTextFiles, TINY_PNG, writeFixturePack } from './studio-fixtures.mjs'
 
 function makeRes() {
   const headers = {}
@@ -77,7 +78,7 @@ const BASE_RECIPE = { provider: 'ark', resolution: '2K', ratio: '3:4', style: ''
 
 test('GET state / catalog：离线与就绪两态、按类别筛选、非法类别 400', async () => {
   const offlineRoot = await makeTempRoot('studio-routes-offline-')
-  const offlineDeps = { store: { root: offlineRoot }, env: {}, hostLabel: 'dsh', ownerId: null }
+  const offlineDeps = { store: { root: offlineRoot }, env: { HANDRAW_BUILTIN: '0' }, hostLabel: 'dsh', ownerId: null }
   const st = await call(offlineDeps, 'GET', 'studio/state')
   assert.equal(st.status, 200)
   assert.equal(st.json.pack.ready, false)
@@ -110,7 +111,7 @@ test('GET state / catalog：离线与就绪两态、按类别筛选、非法类�
 })
 
 test('GET pack-image：非法编号/类别拒绝、离线 404、未知编号 404、合法图片直读本地资源只读', async () => {
-  const offline = { store: { root: await makeTempRoot('studio-routes-offline2-') }, env: {}, hostLabel: 'dsh', ownerId: null }
+  const offline = { store: { root: await makeTempRoot('studio-routes-offline2-') }, env: { HANDRAW_BUILTIN: '0' }, hostLabel: 'dsh', ownerId: null }
   assert.equal((await call(offline, 'GET', 'studio/pack-image?kind=style&id=FA-001')).status, 404)
   assert.equal((await call(offline, 'GET', 'studio/pack-image?kind=nope&id=FA-001')).json.error, '未知素材类别。')
   assert.equal((await call(offline, 'GET', 'studio/pack-image?kind=style&id=..%2F..%2Fetc%2Fpasswd')).status, 400)
@@ -549,4 +550,31 @@ test('自定义 OpenAI 兼容：state 暴露已保存模型、模型列表留空
   })
   assert.equal(fallback.status, 200)
   assert.equal(fallback.json.job.recipe.model, 'agnes-image-2.5-flash')
+})
+
+test('POST studio/import-pack：zip 导入写入本机缓存并成为当前资源包', async () => {
+  const { deps } = await setup({ pack: false })
+  const files = []
+  for (const [rel, text] of Object.entries(packTextFiles())) files.push({ name: `references/${rel}`, data: Buffer.from(text, 'utf8') })
+  files.push({ name: 'images/individual/FA/FA-001.webp', data: makeWebp(40) })
+  files.push({ name: 'images/individual/FB/FB-002.webp', data: makeWebp(44) })
+  const zip = Buffer.from(createZip(files))
+  const res = makeRes()
+  const url = new URL('http://local/studio/import-pack')
+  const req = { method: 'POST', url: '/dsh-xiaoyue-write-flow/studio/import-pack' }
+  const helpers = { json, readBuffer: async () => zip, readJson: async () => ({}) }
+  await routeStudio(deps, req, res, 'studio/import-pack', url, helpers)
+  assert.equal(res.statusCode, 200)
+  const payload = JSON.parse(res.body.toString('utf8'))
+  assert.equal(payload.version, 'test-1')
+  assert.equal(payload.counts.styles, 2)
+  const cat = await call(deps, 'GET', 'studio/catalog')
+  assert.equal(cat.json.ready, true)
+  assert.equal(cat.json.source, 'cache')
+  assert.equal(cat.json.counts.styles, 2)
+
+  const badRes = makeRes()
+  await routeStudio(deps, req, badRes, 'studio/import-pack', url, { ...helpers, readBuffer: async () => Buffer.from('nope') })
+  assert.equal(badRes.statusCode, 400)
+  assert.match(JSON.parse(badRes.body.toString('utf8')).error, /ZIP|资源包/)
 })

@@ -354,8 +354,8 @@ flowchart LR
   <p>画风（支持双画风融合）+ 图型 + 主题色 + 影调 + 比例 + 纯图/图文模式 + 补充说明组成一份<strong>可导入导出的配方</strong>：单张快出、系列 1–12 张（AI 分镜规划或手动草稿卡，可先出样张确认再跑剩余，支持 CSV 导入）、漫图 2–12 页（默认 SB-* 漫画分镜图型，逐页编辑与单页重规划）。<code>SC-021</code> 图型支持 7 种构图变体。</p>
 </td>
 <td width="33.3%" valign="top">
-  <strong>资源包三级读取</strong>
-  <p>画风 FA–FI 九组、图型（含 71 条漫画分镜与 24 条 Logo 版式）、主题色与影调取自 <a href="https://github.com/yang0/handraw-style"><strong>yang0/handraw-style</strong></a>；运行时按<strong>本地资源目录（只读）→ 本机缓存 → 离线</strong>三级读取，支持一键同步官方资源（GitHub 失败自动回退 Gitee 镜像）。本地已有自定义风格以「我的画风」并入画风采单。</p>
+  <strong>资源包四层读取</strong>
+  <p>画风 FA–FI 九组、图型（含 71 条漫画分镜与 24 条 Logo 版式）、主题色与影调取自 <a href="https://github.com/yang0/handraw-style"><strong>yang0/handraw-style</strong></a>（MIT，署名 yang0）；运行时按<strong>本地资源目录（只读）→ 本机缓存 → 内置资源 → 离线</strong>四层读取：插件自带元数据与缩略图开箱即用（环境变量 HANDRAW_BUILTIN=0 可关闭），也支持一键同步官方资源（GitHub 失败自动回退 Gitee 镜像）或导入 Release 附件的资源包 zip。本地已有自定义风格以「我的画风」并入画风采单。</p>
 </td>
 <td width="33.3%" valign="top">
   <strong>产出回写与精修</strong>

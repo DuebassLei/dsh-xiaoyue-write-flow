@@ -5,6 +5,7 @@ import { test } from 'node:test'
 import {
   STUDIO_PACK_SOURCES,
   canonicalStyleId,
+  importPackZip,
   loadCatalog,
   offlineCatalog,
   packCounts,
@@ -19,14 +20,16 @@ import {
   studioCatalogView,
   syncPack,
 } from '../src/studio-catalog.js'
-import { FIXTURE_PACK, makePackFetch, makeTempDir, makeTempRoot, makeWebp, writeFixturePack } from './studio-fixtures.mjs'
+import { createZip } from '../src/zip.js'
+import { FIXTURE_PACK, makePackFetch, makeTempDir, makeTempRoot, makeWebp, packTextFiles, writeFixturePack } from './studio-fixtures.mjs'
 
-test('资源层：无本地目录无缓存时为离线兜底', async () => {
+test('资源层：关闭内置资源且无本地目录无缓存时为离线兜底', async () => {
   const root = await makeTempRoot()
-  const located = await resolvePack({ root })
+  const env = { HANDRAW_BUILTIN: '0' }
+  const located = await resolvePack({ root, env })
   assert.equal(located.source, 'offline')
   assert.equal(located.pack, null)
-  const catalog = await loadCatalog({ root })
+  const catalog = await loadCatalog({ root, env })
   assert.equal(catalog.ready, false)
   assert.equal(catalog.source, 'offline')
   assert.deepEqual(packCounts(catalog), { styles: 0, layouts: 0, colors: 0, tones: 0 })
@@ -153,7 +156,7 @@ test('资源层：本地资源包图片直读，路径穿越与不合法路径�
 
 test('资源层：离线时读取资源图片返回资源包未就绪', async () => {
   const root = await makeTempRoot()
-  await assert.rejects(() => readPackImage(root, 'style', 'FA-001'), /画风资源尚未就绪/)
+  await assert.rejects(() => readPackImage(root, 'style', 'FA-001', { env: { HANDRAW_BUILTIN: '0' } }), /画风资源尚未就绪/)
 })
 
 test('同步：GitHub 失败自动回退 Gitee 并写入本机缓存', async () => {
@@ -194,7 +197,7 @@ test('同步：全部镜像失败时抛出中文 502 文案，且不留下半截
     assert.match(err.message, /HANDRAW_PACK_DIR/)
     return true
   })
-  const catalog = await loadCatalog({ root })
+  const catalog = await loadCatalog({ root, env: { HANDRAW_BUILTIN: '0' } })
   assert.equal(catalog.ready, false)
 })
 
@@ -269,4 +272,52 @@ test('资源包目录只读：读取与同步都不会往本地资源目录写�
   await assert.rejects(() => readFile(localized), /ENOENT/)
   // 本地读取不会在存储根下创建缓存目录。
   await assert.rejects(() => stat(join(root, 'image-studio')), /ENOENT/)
+})
+
+function tinyPackZip({ omitStyles = false } = {}) {
+  const files = []
+  for (const [rel, text] of Object.entries(packTextFiles())) {
+    if (omitStyles && rel === 'styles.json') continue
+    files.push({ name: `handraw-style/references/${rel}`, data: Buffer.from(text, 'utf8') })
+  }
+  files.push({ name: 'handraw-style/images/individual/FA/FA-001.webp', data: makeWebp(40) })
+  files.push({ name: 'handraw-style/images/individual/FB/FB-002.webp', data: makeWebp(44) })
+  return Buffer.from(createZip(files))
+}
+
+test('内置资源：未配置本地目录与缓存时自动兜底并可直接读缩略图', async () => {
+  const root = await makeTempRoot()
+  const located = await resolvePack({ root })
+  assert.equal(located.source, 'builtin')
+  const catalog = await loadCatalog({ root })
+  assert.equal(catalog.ready, true)
+  assert.equal(catalog.source, 'builtin')
+  assert.ok(packCounts(catalog).styles > 100)
+  assert.ok(catalog.styles.some(stack => stack.id === 'FA-001'))
+  const img = await readPackImage(root, 'style', 'FA-001', { fetchImpl: async () => { throw new Error('不应联网') } })
+  assert.equal(img.contentType, 'image/webp')
+  assert.equal(img.buffer.subarray(0, 4).toString('ascii'), 'RIFF')
+  assert.equal((await resolvePack({ root, env: { HANDRAW_BUILTIN: '0' } })).source, 'offline')
+})
+
+test('importPackZip：校验 zip 并写入本机缓存，成为当前资源包', async () => {
+  const root = await makeTempRoot()
+  const result = await importPackZip({ root, buffer: tinyPackZip() })
+  assert.equal(result.version, 'test-1')
+  assert.equal(result.source, 'zip')
+  assert.equal(result.counts.styles, 2)
+  assert.equal((await resolvePack({ root })).source, 'cache')
+  const catalog = await loadCatalog({ root })
+  assert.equal(catalog.ready, true)
+  assert.equal(catalog.source, 'cache')
+  assert.equal(packCounts(catalog).styles, 2)
+  const img = await readPackImage(root, 'style', 'FA-001')
+  assert.equal(img.contentType, 'image/webp')
+  assert.equal(img.buffer.subarray(0, 4).toString('ascii'), 'RIFF')
+})
+
+test('importPackZip：缺文件或损坏的 zip 被拒绝', async () => {
+  const root = await makeTempRoot()
+  await assert.rejects(() => importPackZip({ root, buffer: tinyPackZip({ omitStyles: true }) }), /缺少 references\/styles\.json/)
+  await assert.rejects(() => importPackZip({ root, buffer: Buffer.from('not a zip') }), /ZIP|资源包/)
 })

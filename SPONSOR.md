@@ -10,6 +10,11 @@
   <sub>微信扫码赞赏 · <b>小钥</b></sub>
 </p>
 
+<p align="center">
+  <img src="docs/assets/wechat-official.jpg" width="180" alt="公众号二维码：小钥AI"><br>
+  <sub>微信扫码关注公众号 · <b>小钥AI</b></sub>
+</p>
+
 ## 同样很棒的免费支持方式
 
 - 给 [DuebassLei/dsh-xiaoyue-write-flow](https://github.com/DuebassLei/dsh-xiaoyue-write-flow) 点一颗 **Star**

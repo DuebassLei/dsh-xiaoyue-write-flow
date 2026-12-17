@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { hostname } from 'node:os'
+import { fileURLToPath } from 'node:url'
 import { COVER_PROVIDER_META, COVER_RESOLUTIONS, COVER_FORMATS, MAX_COVER_COUNT, providerFormats, providerMeta } from './cover-options.js'
 // dsh-xiaoyue-write-flow host 半片：/dsh-xiaoyue-write-flow/* 接口。
 import { dirname, join, resolve, sep } from 'node:path'
@@ -147,7 +148,19 @@ const MAX_ANALYZE_JSON = 10_000_000
 const MAX_PDF = 30_000_000
 const MAX_IMPORT = 10_000_000
 const MAX_NEWSPIC_ZIP = 40_000_000
-const { version: VERSION } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
+// 桌面端打包后 src/ 会被解包到 app.asar.unpacked，相对路径找不到 package.json（它留在 asar 内），
+// 所以先试相对路径，失败再回退到 asar 内的副本。
+async function readRootPackage() {
+  const relative = new URL('../package.json', import.meta.url)
+  try {
+    return JSON.parse(await readFile(relative, 'utf8'))
+  } catch {
+    const unpacked = fileURLToPath(relative)
+    const asarPath = unpacked.replace(`app.asar.unpacked${sep}`, `app.asar${sep}`)
+    return JSON.parse(await readFile(asarPath, 'utf8'))
+  }
+}
+const { version: VERSION } = await readRootPackage()
 function json(res, status, body) {
   res.statusCode = status
   res.setHeader('content-type', 'application/json; charset=utf-8')
@@ -4375,6 +4388,10 @@ export async function route(deps, req, res) {
         setModelOverride(next.model)
         setModelSlotOverrides(next.modelSlots)
       }
+      // 桌面端改了自定义接入配置时立即热生效（独立 CLI 上下文才有 setConfig）。
+      if (typeof deps.ctx.get('llm')?.setConfig === 'function') {
+        deps.ctx.get('llm').setConfig({ apiKey: next.llmApiKey, baseUrl: next.llmBaseUrl, model: next.llmModel })
+      }
       return json(res, 200, { ...(await readPublicSettings(store.root, next)), version: VERSION })
     }
     case 'chatgpt-sub/login': {
@@ -4406,6 +4423,17 @@ export async function route(deps, req, res) {
         unsupported: Boolean(result.unsupported),
         modelFound: result.unsupported || !model ? null : result.models.includes(model),
       })
+    }
+    case 'llm-compat/models': {
+      // 桌面端自定义文本模型接入：草稿里填了就用草稿值，没填用已保存的。
+      // 复用生图接口的连通性测试（同一个 /models 协议），但文案面向聊天模型。
+      const settings = await readSettings(store.root)
+      const pick = (field) => typeof body[field] === 'string' && body[field].trim() ? body[field].trim() : settings[field]
+      const baseUrl = pick('llmBaseUrl')
+      const apiKey = pick('llmApiKey')
+      if (!baseUrl || !apiKey) throw Object.assign(new Error('请先填写自定义模型接口的地址和 API Key。'), { status: 400 })
+      const result = await listCompatModels({ baseUrl, apiKey, fetchImpl: deps.fetchImpl })
+      return json(res, 200, { ok: true, models: result.models, count: result.count, unsupported: Boolean(result.unsupported) })
     }
     case 'zhuque/test': {
       // 用一句固定的话试一次，确认密钥和接口地址能用。填了新密钥就试新的，没填就试已保存的。
@@ -5346,6 +5374,14 @@ export function createHandler(ctx, {
       setModelSlotOverrides(saved.modelSlots)
     }).catch(() => {})
   }
+  // 桌面端自定义模型接入：把 settings.json 里保存的配置灌进独立 CLI 上下文。
+  // 插件宿主模式（llm 服务来自宿主）时跳过，避免覆盖宿主自己的模型。
+  const standaloneLlm = ctx.get('llm')
+  const applyStandaloneLlmConfig = settings => {
+    if (typeof standaloneLlm?.setConfig !== 'function') return
+    standaloneLlm.setConfig({ apiKey: settings.llmApiKey, baseUrl: settings.llmBaseUrl, model: settings.llmModel })
+  }
+  readSettings(store.root).then(applyStandaloneLlmConfig).catch(() => {})
   const handler = async (req, res) => {
     await startupReady
     try {

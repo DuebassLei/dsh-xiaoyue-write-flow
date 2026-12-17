@@ -101,24 +101,51 @@ function parseSseData(line) {
 }
 
 export function createStandaloneCtx({ apiKey = '', baseUrl = DEFAULT_BASE_URL, model = DEFAULT_MODEL, fetchImpl = fetch } = {}) {
-  const cleanKey = String(apiKey ?? '').trim()
-  const cleanModel = String(model ?? '').trim() || DEFAULT_MODEL
-  const selection = { provider: 'openai-compatible', model: cleanModel }
+  // 配置放进可变对象：桌面端可以在界面里改模型（setConfig），下一次调用立即生效。
+  const cfg = {
+    apiKey: String(apiKey ?? '').trim(),
+    baseUrl: String(baseUrl ?? DEFAULT_BASE_URL).trim() || DEFAULT_BASE_URL,
+    model: String(model ?? '').trim() || DEFAULT_MODEL,
+  }
 
   const llm = {
+    /** 热替换模型配置：只接受非空值，避免把界面误清空当成「要改」。 */
+    setConfig(next = {}) {
+      if (typeof next.apiKey === 'string') cfg.apiKey = next.apiKey.trim()
+      if (typeof next.baseUrl === 'string' && next.baseUrl.trim()) cfg.baseUrl = next.baseUrl.trim()
+      if (typeof next.model === 'string' && next.model.trim()) cfg.model = next.model.trim()
+    },
     async listProviders() {
       return [{ id: 'openai-compatible', name: 'OpenAI Compatible' }]
     },
-    async listModels() {
-      return [{ id: cleanModel, name: cleanModel }]
+    /** 配了 Key 和地址就拉真实模型列表；失败或没配则回落到当前配置的模型名。 */
+    async listModels(provider) {
+      const fallback = [{ id: cfg.model, name: cfg.model }]
+      if (!cfg.apiKey || !cfg.baseUrl) return fallback
+      try {
+        const res = await fetchImpl(`${validateBaseUrl(cfg.baseUrl)}/models`, {
+          headers: { authorization: `Bearer ${cfg.apiKey}` },
+          signal: AbortSignal.timeout(30_000),
+        })
+        if (!res.ok) return fallback
+        const data = await res.json()
+        const items = Array.isArray(data?.data) ? data.data : []
+        const models = items
+          .map(m => ({ id: String(m?.id ?? '').trim(), name: String(m?.id ?? '').trim() }))
+          .filter(m => m.id)
+        return models.length ? models : fallback
+      } catch {
+        return fallback
+      }
     },
     async prepareCall({ model: reqModel, maxTokens = 8000 } = {}, _signal, cb) {
+      const cleanKey = cfg.apiKey
       if (!cleanKey) {
-        throw Object.assign(new Error(`缺少模型 API Key，请设置环境变量 ${ENV_STUDIO_KEY}（或 ${ENV_OPENAI_KEY}），或改用 --prompt-only 模式。`), { status: 400 })
+        throw Object.assign(new Error(`缺少模型 API Key：请在「AI 模型 → 自定义接入」里填写，或设置环境变量 ${ENV_STUDIO_KEY}（或 ${ENV_OPENAI_KEY}）。`), { status: 400 })
       }
-      const normalizedBase = validateBaseUrl(baseUrl)
+      const normalizedBase = validateBaseUrl(cfg.baseUrl)
       const endpoint = normalizedBase.endsWith('/chat/completions') ? normalizedBase : `${normalizedBase}/chat/completions`
-      const targetModel = String(reqModel ?? '').trim() || cleanModel
+      const targetModel = String(reqModel ?? '').trim() || cfg.model
       const controls = {
         config: { model: targetModel, maxTokens },
         async *stream(req) {
@@ -217,7 +244,7 @@ export function createStandaloneCtx({ apiKey = '', baseUrl = DEFAULT_BASE_URL, m
   }
 
   const agentDefaultModel = {
-    currentSelection: () => selection,
+    currentSelection: () => ({ provider: 'openai-compatible', model: cfg.model }),
   }
 
   return {

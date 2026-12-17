@@ -1,11 +1,16 @@
 // src/studio-catalog.js
-// 画室资源层：三级读取（本地资源目录 → 本机缓存 → 离线兜底）与官方资源包同步。
+// 画室资源层：四层读取（本地资源目录 → 本机缓存 → 内置资源 → 离线兜底）与官方资源包同步。
 // 资源目录与缓存均为只读素材：不写入用户配置目录，不包含任何密钥。
 import { createHash } from 'node:crypto'
-import { mkdir, readFile, readdir, realpath, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { writeJsonAtomic } from './fs-json.js'
 import { isCustomInlineStyleId, listCustomInlineStyles, readCustomInlineStyle } from './custom-inline-styles.js'
+import { readZipEntries } from './zip-reader.js'
+
+// 随包内置的 handraw-style 元数据（references）与缩略图（thumbs），见 vendor/handraw-style。
+export const STUDIO_BUILTIN_PACK_DIR = fileURLToPath(new URL('../vendor/handraw-style/', import.meta.url))
 
 export const STUDIO_PACK_PREFIX = 'skills/handdraw-style-prompter/references'
 export const STUDIO_PACK_SOURCES = [
@@ -131,8 +136,25 @@ async function resolveCachePack(root) {
   }
 }
 
-/** 定位当前生效的资源包：本地目录优先，其次本机缓存；都没有则离线。 */
-export async function resolvePack({ root = '', settings = null, env = null } = {}) {
+async function resolveBuiltinPack() {
+  const referencesDir = join(STUDIO_BUILTIN_PACK_DIR, 'references')
+  if (!(await fileExists(join(referencesDir, 'styles.json')))) return null
+  const thumbsDir = join(STUDIO_BUILTIN_PACK_DIR, 'thumbs')
+  return {
+    kind: 'builtin',
+    referencesDir,
+    imagesDir: (await dirExists(thumbsDir)) ? thumbsDir : null,
+    version: '',
+  }
+}
+
+function builtinEnabled(env) {
+  const flag = String(env?.HANDRAW_BUILTIN ?? process.env.HANDRAW_BUILTIN ?? '').trim().toLowerCase()
+  return !(flag === '0' || flag === 'false' || flag === 'off')
+}
+
+/** 定位当前生效的资源包：本地目录优先，其次本机缓存，再次随包内置资源；都没有则离线。 */
+export async function resolvePack({ root = '', settings = null, env = null, builtin = true } = {}) {
   const configured = String(env?.HANDRAW_PACK_DIR || settings?.studio?.packDir || '').trim()
   if (configured) {
     const local = await resolveLocalPack(configured)
@@ -140,6 +162,10 @@ export async function resolvePack({ root = '', settings = null, env = null } = {
   }
   const cached = await resolveCachePack(root)
   if (cached) return { source: 'cache', pack: cached, configured }
+  if (builtin && builtinEnabled(env)) {
+    const bundled = await resolveBuiltinPack()
+    if (bundled) return { source: 'builtin', pack: bundled, configured }
+  }
   return { source: 'offline', pack: null, configured }
 }
 
@@ -664,4 +690,70 @@ export async function syncPack({ root, source = 'auto', force = false, fetchImpl
     } catch { /* 尝试下一个镜像 */ }
   }
   throw studioError('画风资源同步失败：GitHub 与 Gitee 镜像都不可用，请检查网络或改为配置本地资源目录（studio.packDir / HANDRAW_PACK_DIR）。', 502)
+}
+
+function listPackZipFiles(entries) {
+  const names = [...entries.keys()]
+  const stylesEntry = names.find(name => name === 'references/styles.json' || name.endsWith('/references/styles.json'))
+  if (!stylesEntry) throw studioError('资源包里缺少 references/styles.json。', 400)
+  const prefix = stylesEntry.slice(0, stylesEntry.length - 'references/styles.json'.length)
+  const files = new Map()
+  for (const [name, data] of entries) {
+    if (!name.startsWith(prefix)) continue
+    const rel = name.slice(prefix.length).replace(/^\//, '')
+    if (rel.startsWith('__MACOSX/')) continue
+    if (!(rel.startsWith('references/') || rel.startsWith('images/'))) continue
+    files.set(rel, data)
+  }
+  return files
+}
+
+function packZipCounts(files) {
+  const counts = {}
+  for (const [key, name] of [['styles', 'styles.json'], ['layouts', 'layouts.json'], ['colors', 'colors.json'], ['tones', 'tones.json']]) {
+    const data = files.get(`references/${name}`)
+    if (!data) throw studioError(`资源包里缺少 references/${name}。`, 400)
+    let parsed
+    try { parsed = JSON.parse(Buffer.from(data).toString('utf8')) } catch { throw studioError(`资源包里的 ${name} 解析失败。`, 400) }
+    try { counts[key] = ensureArray(parsed, name).length } catch { throw studioError(`资源包里的 ${name} 解析失败。`, 400) }
+  }
+  return counts
+}
+
+/** 导入用户下载的 handraw-style 资源包 zip：校验后写入本机缓存，并设为当前生效资源包。 */
+export async function importPackZip({ root, buffer } = {}) {
+  if (!root) throw studioError('缺少存储目录。', 500)
+  const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer ?? [])
+  if (!bytes.length) throw studioError('资源包文件为空。', 400)
+  let entries
+  try {
+    entries = await readZipEntries(bytes, { maxEntries: 5000, maxFileBytes: STUDIO_PACK_MAX_IMAGE, maxTotalBytes: 300 * 1024 * 1024 })
+  } catch (err) {
+    throw studioError(err?.message || 'ZIP 文件损坏或无效。', 400)
+  }
+  const files = listPackZipFiles(entries)
+  const counts = packZipCounts(files)
+  for (const rel of [...files.keys()]) {
+    if (rel.startsWith('images/') && !rel.toLowerCase().endsWith('.webp')) files.delete(rel)
+  }
+  const versionRaw = await (async () => {
+    const data = files.get('references/version.json')
+    if (!data) return null
+    try { return JSON.parse(Buffer.from(data).toString('utf8')) } catch { return null }
+  })()
+  const version = safeVersionName(versionRaw?.version ?? versionRaw?.tag ?? 'zip')
+  const cacheRoot = studioCacheRoot(root)
+  const versionDir = join(cacheRoot, version)
+  await rm(versionDir, { recursive: true, force: true }).catch(() => {})
+  const manifestFiles = {}
+  for (const [rel, data] of files) {
+    const target = join(versionDir, ...rel.split('/'))
+    await mkdir(dirname(target), { recursive: true, mode: 0o700 })
+    await writeFile(target, data, { mode: 0o600 })
+    manifestFiles[rel] = sha256(Buffer.from(data))
+  }
+  const manifest = { version, source: 'zip', syncedAt: new Date().toISOString(), files: manifestFiles }
+  await writeJsonAtomic(join(versionDir, 'manifest.json'), manifest)
+  await writeJsonAtomic(join(cacheRoot, 'current.json'), { version })
+  return { version, source: 'zip', syncedAt: manifest.syncedAt, files: Object.keys(manifestFiles).length, counts }
 }

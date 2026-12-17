@@ -60,13 +60,14 @@ async function setupRoot({ pack = true } = {}) {
 }
 
 test('studio help、options 与离线 catalog', async () => {
+  const off = { env: { HANDRAW_BUILTIN: '0' } }
   const helpIo = makeIo()
   assert.equal(await runCli(['studio', '--help'], helpIo), 0)
   assert.match(helpIo.read().out, /studio/)
   assert.match(helpIo.read().out, /single/)
 
   const root = await setupRoot({ pack: false })
-  const { code, parsed } = await callJson(['studio', 'options', '--data-dir', root])
+  const { code, parsed } = await callJson(['studio', 'options', '--data-dir', root], off)
   assert.equal(code, 0)
   assert.equal(parsed.ok, true)
   assert.equal(parsed.maxItems, 12)
@@ -74,13 +75,13 @@ test('studio help、options 与离线 catalog', async () => {
   assert.ok(parsed.options.ratios.some(r => r.id === '3:4'))
   assert.ok(parsed.options.providers.some(p => p.id === 'ark'))
 
-  const catalog = await callJson(['studio', 'catalog', '--kind', 'style', '--data-dir', root])
+  const catalog = await callJson(['studio', 'catalog', '--kind', 'style', '--data-dir', root], off)
   assert.equal(catalog.code, 0)
   assert.equal(catalog.parsed.ready, false)
   assert.match(catalog.parsed.guide, /资源|handraw-style/)
   assert.deepEqual(catalog.parsed.styles, [])
 
-  const humanIo = makeIo()
+  const humanIo = makeIo(off)
   assert.equal(await runCli(['studio', 'options', '--data-dir', root], humanIo), 0)
   assert.match(humanIo.read().out, /最多 12 张/)
   assert.match(humanIo.read().out, /资源包/)

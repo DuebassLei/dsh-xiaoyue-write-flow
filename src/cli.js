@@ -4,6 +4,7 @@ import { alpineReferenceFor } from './xhs-alpine-layouts.js'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { skillSources } from './ai.js'
 import { createArticle, listMeta, splitMarkdown, toMarkdown } from './article.js'
@@ -50,7 +51,19 @@ import { applyStudioItem } from './studio-apply.js'
 import { editStudioItem } from './studio-edit.js'
 import { stitchStudioJob } from './studio-stitch.js'
 
-const { version: VERSION } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
+// 桌面端打包后 src/ 会被解包到 app.asar.unpacked，相对路径找不到 package.json（它留在 asar 内），
+// 所以先试相对路径，失败再回退到 asar 内的副本。
+async function readRootPackage() {
+  const relative = new URL('../package.json', import.meta.url)
+  try {
+    return JSON.parse(await readFile(relative, 'utf8'))
+  } catch {
+    const unpacked = fileURLToPath(relative)
+    const asarPath = unpacked.replace('app.asar.unpacked', 'app.asar')
+    return JSON.parse(await readFile(asarPath, 'utf8'))
+  }
+}
+const { version: VERSION } = await readRootPackage()
 
 const ENV_ZHUQUE_KEY = ['ZHUQUE', 'API', 'KEY'].join('_')
 const ENV_WECHAT_APP_ID = ['WECHAT', 'APP', 'ID'].join('_')

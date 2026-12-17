@@ -1,15 +1,9 @@
 import { blockKind, cleanDisplayTitle, parseMarkdownImage, plainOf, splitMarkdown, unescapeMarkdown } from '../src/article.js'
 import { composeReviewSeed, seedText } from '../src/review-growth/references.js'
 import { DEFAULT_GALLERY_LABEL, galleryColors, parseGalleryBlock } from '../src/gallery.js'
-import magentaPreview from './assets/cover-styles/magenta.webp'
 import { acceptsReferenceImage, COVER_PROVIDERS, providerFormats, providerMeta, COVER_RESOLUTIONS, MAX_COVER_COUNT } from '../src/cover-options.js'
-import classicPreview from './assets/cover-styles/classic.webp'
-import editorialPreview from './assets/cover-styles/editorial.webp'
-import campaignPreview from './assets/cover-styles/campaign.webp'
-import kineticPreview from './assets/cover-styles/kinetic.webp'
-import grungePreview from './assets/cover-styles/grunge.webp'
-import feltPreview from './assets/cover-styles/felt.webp'
 import { COVER_STYLES, CUSTOM_COVER_STYLE_LIMITS, resolveCoverStyleName } from '../src/cover-styles.js'
+import { coverStylePreviews } from './cover-style-previews.js'
 // 稿面：左边对话改稿，中间是稿子和纸边批注，右边是标题、朱雀质检和导出。
 import React from 'react'
 import { cardMarkdown, emphasisFormats, formatSelection, insertFormats } from './editor-format.js'
@@ -2702,8 +2696,6 @@ function ChatPane({ article }) {
     </section>
   )
 }
-
-const coverStylePreviews = { classic: classicPreview, editorial: editorialPreview, campaign: campaignPreview, kinetic: kineticPreview, grunge: grungePreview, magenta: magentaPreview, felt: feltPreview }
 
 function CoverZoom({ scrim, target, src, maxWidth = 860 }) {
   const geom = React.useMemo(() => {

@@ -241,7 +241,7 @@ export function zipFilename(jobId) {
 export function describePack(pack) {
   if (!pack) return { ready: false, text: '资源包状态暂不可用' }
   if (!pack.ready) return { ready: false, text: '资源包尚未就绪' }
-  const sourceLabel = pack.source === 'local' ? '本地目录' : pack.source === 'cache' ? '本机缓存' : '在线'
+  const sourceLabel = pack.source === 'local' ? '本地目录' : pack.source === 'cache' ? '本机缓存' : pack.source === 'builtin' ? '内置资源' : '在线'
   const counts = pack.counts ?? {}
   return {
     ready: true,

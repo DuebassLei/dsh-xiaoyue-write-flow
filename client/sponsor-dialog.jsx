@@ -1,6 +1,7 @@
 // 赞赏卡片与轻弹窗：微信赞赏码离线打包为 data URL，无网络也能秒开。
 import React from 'react'
 import sponsorQr from './assets/wechat-sponsor.webp'
+import officialQr from './assets/wechat-official.webp'
 import { DialogIcon } from './model-dialog.jsx'
 import { useDialogClose } from './motion.jsx'
 import { copyText, setState } from './state.js'
@@ -100,6 +101,16 @@ export function SponsorDialog() {
           <p className="ws-sp-desc">
             小钥写作工作流基于 MIT 协议完全免费开源。如果这套工作台确实帮你省下了写稿、配图或排版的时间，欢迎自愿请作者喝杯咖啡，支持项目持续迭代。
           </p>
+
+          <div className="ws-sp-official">
+            <div className="ws-sp-qr-mat ws-sp-official-qr">
+              <img src={officialQr} width={96} height={96} alt="公众号二维码：小钥AI" />
+            </div>
+            <div className="ws-sp-official-copy">
+              <p className="ws-sp-official-title">作者公众号 · <strong>小钥AI</strong></p>
+              <p className="ws-sp-official-desc">微信扫一扫关注，看更多 AI 工程实践与内容工具分享。</p>
+            </div>
+          </div>
 
           <div className="ws-st-contact-pills ws-sp-links">
             <button

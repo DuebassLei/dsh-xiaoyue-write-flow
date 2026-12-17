@@ -1,7 +1,7 @@
-import React from 'react'
+                                                                                                                                                                                                                                                          import React from 'react'
 import { applyModelSelectionToList, buildModelCatalog, stepActiveKey } from './model-dialog-model.js'
 import { scrollBehavior, useDialogClose, useSlidingIndicator } from './motion.jsx'
-import { loadModels, saveSettings, setState, useStudio } from './state.js'
+import { listLlmCompatModels, loadModels, saveSettings, setState, useStudio } from './state.js'
 
 export function DialogIcon({ name, size = 15 }) {
   const paths = {
@@ -47,8 +47,148 @@ export function RadioMark({ selected, saving }) {
   )
 }
 
+// 自定义接入：桌面端/独立运行时的文本模型配置面板。地址 + API Key + 模型名存进设置，
+// 保存后立即热生效并重新拉取模型列表；「获取模型」用 /models 协议探一次连通性。
+function CustomLlmPanel({ settings, onRefresh }) {
+  const [baseUrl, setBaseUrl] = React.useState(settings?.llmBaseUrl ?? '')
+  const [apiKey, setApiKey] = React.useState('')
+  const [model, setModel] = React.useState(settings?.llmModel ?? '')
+  const [probing, setProbing] = React.useState(false)
+  const [saving, setSaving] = React.useState(false)
+  const [probeNote, setProbeNote] = React.useState(null)
+  const [showKey, setShowKey] = React.useState(false)
+
+  const busy = probing || saving
+  const dirty = apiKey.trim() !== '' || model !== (settings?.llmModel ?? '')
+
+  const apply = async patch => {
+    if (busy) return
+    setSaving(true)
+    const ok = await saveSettings(patch)
+    if (!ok) {
+      setSaving(false)
+      return
+    }
+    setApiKey('')
+    setShowKey(false)
+    setSaving(false)
+    setProbeNote(null)
+    // 保存成功后留在面板里，Key 输入框清空表示「保持不变」
+    if (onRefresh) onRefresh()
+  }
+
+  const probe = async () => {
+    if (busy) return
+    setProbing(true)
+    setProbeNote(null)
+    const patch = {}
+    if (baseUrl.trim()) patch.llmBaseUrl = baseUrl.trim()
+    if (apiKey.trim()) patch.llmApiKey = apiKey.trim()
+    const result = await listLlmCompatModels(patch)
+    setProbing(false)
+    if (result?.error) {
+      setProbeNote({ kind: 'bad', text: result.error })
+      return
+    }
+    if (!result?.count) {
+      setProbeNote({ kind: 'bad', text: '接口连通，但没有返回任何模型。' })
+      return
+    }
+    setProbeNote({ kind: 'ok', text: `接口连通，拉到 ${result.count} 个模型。保存后在「自定义接入」提供方里选用。` })
+  }
+
+  return (
+    <div className="ws-md-ledger">
+      <section className="ws-md-sec" aria-label="自定义模型接入">
+        <header className="ws-md-sec-head">
+          <h3>
+            <span className="ws-md-sec-mark" aria-hidden="true">
+              <DialogIcon name="terminal" size={13} />
+            </span>
+            <span>自定义接入</span>
+          </h3>
+          <span className="ws-md-sec-count">{settings?.llmKeySet ? '已配置' : '未配置'}</span>
+        </header>
+        <div className="ws-md-custom">
+          <p className="ws-md-custom-note">
+            接入任意 OpenAI 兼容协议的模型服务（如 DeepSeek、Kimi、OpenRouter、本地 Ollama 等）。保存后立即生效，打包的桌面端不再依赖启动时的环境变量。
+          </p>
+          <label className="ws-md-custom-field">
+            <span>接口地址（Base URL）</span>
+            <input
+              type="text"
+              value={baseUrl}
+              readOnly={busy}
+              spellCheck={false}
+              autoComplete="off"
+              placeholder="https://api.deepseek.com/v1"
+              onChange={event => setBaseUrl(event.target.value)}
+            />
+          </label>
+          <label className="ws-md-custom-field">
+            <span>API Key</span>
+            <span className="ws-md-custom-key">
+              <input
+                type={showKey ? 'text' : 'password'}
+                value={apiKey}
+                readOnly={busy}
+                spellCheck={false}
+                autoComplete="off"
+                placeholder={settings?.llmKeySet ? '已设置（留空则保持不变）' : 'sk-…'}
+                onChange={event => setApiKey(event.target.value)}
+              />
+              <button
+                type="button"
+                className="ws-md-custom-eye"
+                aria-label={showKey ? '隐藏 Key' : '显示 Key'}
+                onClick={() => setShowKey(prev => !prev)}
+              >
+                <DialogIcon name={showKey ? 'eyeOff' : 'eye'} size={13} />
+              </button>
+            </span>
+          </label>
+          <label className="ws-md-custom-field">
+            <span>模型名</span>
+            <input
+              type="text"
+              value={model}
+              readOnly={busy}
+              spellCheck={false}
+              autoComplete="off"
+              placeholder="deepseek-chat"
+              onChange={event => setModel(event.target.value)}
+            />
+          </label>
+          {probeNote ? (
+            <p className={`ws-md-custom-probe is-${probeNote.kind}`} role="status">
+              <DialogIcon name={probeNote.kind === 'ok' ? 'check' : 'alert'} size={13} />
+              <span>{probeNote.text}</span>
+            </p>
+          ) : null}
+          <div className="ws-md-custom-acts">
+            <button type="button" className="ws-md-empty-btn" disabled={busy} onClick={() => void probe()}>
+              <DialogIcon name={probing ? 'sync' : 'scan'} size={13} />
+              <span>{probing ? '正在探测…' : '获取模型'}</span>
+            </button>
+            <button
+              type="button"
+              className="ws-md-custom-save"
+              disabled={busy || (!dirty && !baseUrl.trim())}
+              onClick={() => void apply({ llmBaseUrl: baseUrl.trim(), llmApiKey: apiKey.trim(), llmModel: model.trim() })}
+            >
+              <DialogIcon name={saving ? 'sync' : 'check'} size={13} />
+              <span>{saving ? '保存中…' : '保存并生效'}</span>
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+  )
+}
+
 export function DshModelDialog({ initialSlot = 'default', headerExtra = null } = {}) {
   const studioData = useStudio(s => s.data)
+  const appSettings = useStudio(s => s.settings)
   const [list, setList] = React.useState(null)
   const [slot, setSlot] = React.useState(initialSlot)
   const [scope, setScope] = React.useState('all')
@@ -56,6 +196,7 @@ export function DshModelDialog({ initialSlot = 'default', headerExtra = null } =
   const [savingKey, setSavingKey] = React.useState(null)
   const [activeKey, setActiveKey] = React.useState(null)
   const [receipt, setReceipt] = React.useState(null)
+  const [showCustom, setShowCustom] = React.useState(false)
 
   const dialogRef = React.useRef(null)
   const searchRef = React.useRef(null)
@@ -66,6 +207,13 @@ export function DshModelDialog({ initialSlot = 'default', headerExtra = null } =
   const busy = savingKey !== null
 
   const { closing, requestClose: close } = useDialogClose(() => setState({ dialog: null }))
+
+  const customConfigured = Boolean(appSettings?.llmKeySet && appSettings?.llmBaseUrl)
+  const openCustom = React.useCallback(() => {
+    setShowCustom(true)
+    setScope('all')
+    setQuery('')
+  }, [])
 
   const fetchList = React.useCallback(() => {
     const reqId = ++reqIdRef.current
@@ -242,6 +390,7 @@ export function DshModelDialog({ initialSlot = 'default', headerExtra = null } =
         return
       }
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        if (showCustom) return
         if (!catalog.selectableItems.length) return
         event.preventDefault()
         const delta = event.key === 'ArrowDown' ? 1 : -1
@@ -256,7 +405,7 @@ export function DshModelDialog({ initialSlot = 'default', headerExtra = null } =
         const focused = document.activeElement
         const isSearchFocused = focused === searchRef.current
         const isContainerFocused = focused === dialogRef.current || focused === document.body
-        if ((isSearchFocused || isContainerFocused) && activeKey) {
+        if (!showCustom && (isSearchFocused || isContainerFocused) && activeKey) {
           const hit = catalog.selectableItems.find(item => item.key === activeKey)
           if (hit) {
             event.preventDefault()
@@ -288,7 +437,7 @@ export function DshModelDialog({ initialSlot = 'default', headerExtra = null } =
     }
     window.addEventListener('keydown', onKeyDown, true)
     return () => window.removeEventListener('keydown', onKeyDown, true)
-  }, [activeKey, busy, catalog.sections, catalog.selectableItems, close, pick, query, scrollRowIntoView])
+  }, [activeKey, busy, catalog.sections, catalog.selectableItems, close, pick, query, scrollRowIntoView, showCustom])
 
   const {
     containerRef: scenesRef,
@@ -482,7 +631,7 @@ export function DshModelDialog({ initialSlot = 'default', headerExtra = null } =
           ) : null}
         </header>
 
-        {/* 主体：左渠道索引栏 + 右模型清册 */}
+        {/* 主体：左渠道索引栏 + 右模型清册；自定义接入面板优先于清单区 */}
         {!list ? (
           <div className="ws-md-body ws-md-skeleton" aria-busy="true" aria-label="正在读取可用模型">
             <div className="ws-md-rail">
@@ -510,11 +659,28 @@ export function DshModelDialog({ initialSlot = 'default', headerExtra = null } =
               <span>重新读取</span>
             </button>
           </div>
+        ) : showCustom ? (
+          <div className="ws-md-body">
+            <nav className="ws-md-rail" aria-label="模型提供方">
+              <button
+                type="button"
+                className="ws-md-rail-item"
+                aria-current="true"
+                onClick={openCustom}
+              >
+                <span className="ws-md-seal is-active" aria-hidden="true">
+                  <DialogIcon name="terminal" size={12} />
+                </span>
+                <span className="ws-md-rail-name">自定义接入</span>
+              </button>
+            </nav>
+            <CustomLlmPanel settings={appSettings} onRefresh={() => setShowCustom(false)} />
+          </div>
         ) : !catalog.totalProviders ? (
           <div className="ws-md-empty">
             <span className="ws-md-empty-seal" aria-hidden="true"><DialogIcon name="grid" size={17} /></span>
             <h3>尚未接入模型提供方</h3>
-            <p>先在 DeepSeek Harness 设置里配置至少一个模型提供方，再回到小钥写作工作流切换。</p>
+            <p>在 DeepSeek Harness 设置里配置模型提供方，或点左侧「自定义接入」填写 OpenAI 兼容接口。</p>
             <button type="button" className="ws-md-empty-btn" onClick={() => fetchList()}>
               <DialogIcon name="refresh" size={13} />
               <span>重新检测</span>
@@ -541,6 +707,19 @@ export function DshModelDialog({ initialSlot = 'default', headerExtra = null } =
                 </span>
                 <span className="ws-md-rail-name">全部模型</span>
                 <span className="ws-md-rail-count">{catalog.railItems[0]?.count ?? 0}</span>
+              </button>
+
+              <button
+                type="button"
+                className={`ws-md-rail-item is-custom-entry${customConfigured ? ' has-active' : ''}`}
+                title="接入 OpenAI 兼容协议的自定义模型服务"
+                onClick={openCustom}
+              >
+                <span className={`ws-md-seal${customConfigured ? ' is-active' : ''}`} aria-hidden="true">
+                  <DialogIcon name="terminal" size={12} />
+                </span>
+                <span className="ws-md-rail-name">自定义接入</span>
+                {customConfigured ? <span className="ws-md-rail-dot" aria-label="已配置" /> : null}
               </button>
 
               <div className="ws-md-rail-label">

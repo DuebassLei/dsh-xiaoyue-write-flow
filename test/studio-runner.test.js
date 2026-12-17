@@ -58,8 +58,8 @@ function dataUrlPayloads(value) {
   return typeof value === 'string' ? [value] : []
 }
 
-async function runJob(root, job, { settings, fetchImpl, sampleOnly = false } = {}) {
-  await startStudioJob({ root, jobId: job.id, sampleOnly, settings, fetchImpl })
+async function runJob(root, job, { settings, fetchImpl, sampleOnly = false, env = null } = {}) {
+  await startStudioJob({ root, jobId: job.id, sampleOnly, settings, fetchImpl, env })
   const idle = await waitForStudioIdle(root)
   assert.equal(idle, true, '生成队列未在限定时间内结束')
   return readStudioJob(root, job.id)
@@ -378,7 +378,7 @@ test('资源包未就绪且使用资源画风时不发请求，条目记为失�
     items: [{ theme: '离线资源', layout: 'none' }],
   })
   const fetchImpl = jsonFetch(() => pngReply())
-  const done = await runJob(root, job, { settings, fetchImpl })
+  const done = await runJob(root, job, { settings, fetchImpl, env: { HANDRAW_BUILTIN: '0' } })
   assert.equal(fetchImpl.calls.length, 0)
   assert.equal(done.status, 'failed')
   assert.equal(done.items[0].error, '画室资源包尚未就绪，请先同步资源包或配置本地资源目录。')

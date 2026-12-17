@@ -222,13 +222,28 @@ function PackGuide({ pack, onRefresh }) {
       toast(err?.message || '同步失败', true)
     } finally { setBusy('') }
   }
+  const importZip = async (file) => {
+    if (!file) return
+    setBusy('zip')
+    try {
+      const res = await fetch(apiUrl('studio/import-pack'), { method: 'POST', headers: { 'content-type': 'application/zip' }, body: file })
+      const body = await res.json().catch(() => null)
+      if (!res.ok) throw new Error(body?.error || `请求失败（${res.status}）`)
+      toast(`资源包已导入${body?.version ? `（${body.version}）` : ''}`)
+      await onRefresh()
+    } catch (err) {
+      toast(err?.message || '导入资源包失败', true)
+    } finally { setBusy('') }
+  }
   return (
     <div className="ws-studio-guide" role="status">
-      <h3>画室资源包尚未就绪</h3>
-      <p className="ws-muted">画风、图型、主题色与影调来自 handraw-style 资源包。可以配置本地目录（只读），或同步官方资源到本机缓存。未就绪时仍可浏览已有作品。</p>
+      <h3>{pack?.ready ? '画室资源包' : '画室资源包尚未就绪'}</h3>
+      <p className="ws-muted">画风、图型、主题色与影调来自 handraw-style 资源包。插件已内置元数据与缩略图，开箱即用；也可以配置本地目录、同步官方资源或导入资源包 zip。</p>
       <ul className="ws-studio-guide-list">
+        <li>内置资源：随插件包提供 handraw-style 元数据与缩略图，无需联网。</li>
         <li>本地资源目录：指向本机 handraw-style 目录（也支持环境变量 HANDRAW_PACK_DIR）。</li>
         <li>同步官方资源：从 GitHub Raw 下载到本机 DSH 目录，失败时自动回退 Gitee 镜像。</li>
+        <li>导入资源包：选择 Release 附件的 handraw-style 资源包 zip，一键导入本机缓存。</li>
       </ul>
       <div className="ws-studio-guide-actions">
         <input
@@ -241,6 +256,16 @@ function PackGuide({ pack, onRefresh }) {
         />
         <button type="button" className="ws-btn ws-btn-dark" disabled={busy === 'dir'} onClick={() => void saveDir()}>{busy === 'dir' ? '保存中…' : '配置本地资源目录'}</button>
         <button type="button" className="ws-btn ws-btn-line" disabled={busy === 'sync'} onClick={() => void syncOfficial()}>{busy === 'sync' ? '同步中…' : '同步官方资源'}</button>
+        <label className="ws-btn ws-btn-line">
+          {busy === 'zip' ? '导入中…' : '导入资源包（zip）'}
+          <input
+            type="file"
+            accept=".zip,application/zip"
+            hidden
+            disabled={busy === 'zip'}
+            onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; void importZip(file) }}
+          />
+        </label>
       </div>
       {pack?.guide ? <p className="ws-muted ws-small">{pack.guide}</p> : null}
     </div>
@@ -718,6 +743,7 @@ export function StudioView({ data }) {
   const [applyDialog, setApplyDialog] = React.useState(null)
   const [editTarget, setEditTarget] = React.useState(null)
   const [zipStitch, setZipStitch] = React.useState(false)
+  const [packGuideOpen, setPackGuideOpen] = React.useState(false)
   const liveArticles = React.useMemo(
     () => (Array.isArray(data?.articles) ? data.articles : []).filter(a => a && a.id && !a.archivedAt),
     [data?.articles],
@@ -1383,6 +1409,7 @@ export function StudioView({ data }) {
         </div>
         <div className="ws-studio-top-actions">
           {catalog?.attribution ? <span className="ws-muted ws-small" title={attributionText(catalog.attribution)}>画风来源：{attributionText(catalog.attribution)}</span> : null}
+          <button type="button" className="ws-btn ws-btn-line" onClick={() => setPackGuideOpen(v => !v)}>{packGuideOpen ? '收起资源包' : '资源包'}</button>
           <button type="button" className="ws-btn ws-btn-line" onClick={() => void refresh()}>刷新</button>
         </div>
       </header>
@@ -1392,7 +1419,7 @@ export function StudioView({ data }) {
           <button type="button" className="ws-btn" onClick={() => void refresh()}>重试</button>
         </div>
       ) : null}
-      {!packReady && catalog ? (
+      {(!packReady || packGuideOpen) && catalog ? (
         <PackGuide pack={catalog} onRefresh={() => refresh()} />
       ) : null}
       <div className="ws-studio-mode-tabs" role="tablist" aria-label="创作模式">

@@ -1,7 +1,7 @@
 // src/studio-routes.js
 // /dsh-xiaoyue-write-flow/studio/* 接口。host.js 在 route() 开头分流到这里。
 import { readSettings } from './settings.js'
-import { loadCatalog, readPackImage, studioCatalogView, syncPack } from './studio-catalog.js'
+import { importPackZip, loadCatalog, readPackImage, studioCatalogView, syncPack } from './studio-catalog.js'
 import { MAX_STUDIO_ITEMS, normalizeStudioRecipe, studioOptionsView, studioTrim } from './studio-options.js'
 import {
   buildStudioItem, buildStudioJob, deleteStudioJob, listStudioJobs, readStudioItemImage, readStudioJob,
@@ -287,6 +287,14 @@ async function handleStudio(deps, req, res, path, url, helpers) {
   }
 
   if (req.method !== 'POST') return helpers.json(res, 405, { error: '不支持的请求方法' })
+
+  if (path === 'studio/import-pack') {
+    const buffer = await helpers.readBuffer(req, 300 * 1024 * 1024)
+    if (!buffer?.length) throw httpError('资源包文件为空。', 400)
+    const result = await importPackZip({ root, buffer })
+    return helpers.json(res, 200, result)
+  }
+
   const body = await helpers.readJson(req, 12 * 1024 * 1024).catch((err) => { throw err })
 
   if (path === 'studio/sync-pack') {

@@ -416,3 +416,7 @@ xiaoyue studio list / show <jobId> / retry <jobId> [--item id] / continue <jobId
 | 5 | 画室画风来源 | **用 `yang0/handraw-style` 里的和参考项目的画风** | 0.6、1.5、3.1.1 `studio-catalog` 三级读取；画风/图型/配色/影调全量编号 + `layouts/*.md` 模板 + 预览图/画风参考图；不打包素材；现有自定义风格包并入「我的画风」；本地封面 7 风格不混入画室 |
 
 **默认沿用（未另议）：** 双画风融合采用 dsh-handraw-style 规则；AI 辅助仅推荐编号不写提示词正文；系列先出样张再批量；共享 provider 层不改 `startCover`/`startInlineJob` 行为。
+
+## 7. 资源包随项目提供（2026-12-17 变更）
+
+采纳「内置缩略图 + 内置元数据 + Release zip 一键导入」：`vendor/handraw-style/references/` 内置 handraw-style 元数据（MIT，署名 yang0 / https://github.com/yang0/handraw-style），`vendor/handraw-style/thumbs/` 内置 200px 缩略图。读取顺序改为**本地资源目录 → 本机缓存 → 内置资源 → 离线**（`HANDRAW_BUILTIN=0` 可关闭内置兜底）。新增 `POST studio/import-pack`（zip 校验后写入本机缓存）与 `scripts/build-studio-pack.mjs`（生成 Release 附件 `handraw-style-resource-pack.zip`）。上文「不打包任何 handraw 图片或 JSON 素材」仅指完整原图不再入包：包内只带元数据与缩略图。

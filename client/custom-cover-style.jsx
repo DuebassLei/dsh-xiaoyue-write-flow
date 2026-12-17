@@ -30,6 +30,7 @@ import {
   useStudio,
 } from './state.js'
 import { StyleRow } from './style-row.jsx'
+import { coverStylePreviews } from './cover-style-previews.js'
 
 const TEST_STAGE_LABEL = {
   prompt: '正在分析测试内容…',
@@ -80,7 +81,9 @@ export function CustomCoverStyleCard() {
     void loadCoverStyles()
   }, [])
 
-  const customList = (coverStyles?.styles ?? []).filter(item => item.source === 'custom')
+  const allStyles = coverStyles?.styles ?? []
+  const builtinList = allStyles.filter(item => item.source !== 'custom')
+  const customList = allStyles.filter(item => item.source === 'custom')
   const atLimit = customList.length >= CUSTOM_COVER_STYLE_LIMITS.maxStyles
 
   const onDelete = async item => {
@@ -101,8 +104,8 @@ export function CustomCoverStyleCard() {
     <StyleRow
       label="封面风格"
       ariaLabel="封面风格"
-      status={customList.length ? `${customList.length} 套自定义` : '还没有，只用内置风格'}
-      note={customList.length ? '在每篇文章的「选择封面风格」里直接用。' : '上传你喜欢的封面参考图，拆成可复用的 21:9 模板。'}
+      status={coverStyles ? `${builtinList.length} 套内置 · ${customList.length} 套自定义` : '读取中…'}
+      note={customList.length ? '在每篇文章的「选择封面风格」里直接用。' : '内置风格可在每篇文章的「选择封面风格」里直接选用；上传参考图可新建自定义风格。'}
       actions={(
         <button
           type="button"
@@ -117,38 +120,59 @@ export function CustomCoverStyleCard() {
       <CustomCoverTestBanner returnTo="skills" />
       {coverStyles?.error ? <p className="ws-sk-row-warn">读取封面风格失败：{coverStyles.error}</p> : null}
       {coverStyles?.warnings?.length ? <p className="ws-sk-row-warn">{coverStyles.warnings.join(' ')}</p> : null}
+      {builtinList.length ? (
+        <div className="ws-sk-style-group">
+          <span className="ws-sk-style-group-title">内置风格（{builtinList.length}）</span>
+          <ul className="ws-sk-thumbs">
+            {builtinList.map(item => (
+              <li className="ws-sk-thumb" key={item.id}>
+                {coverStylePreviews[item.id] ? (
+                  <img className="ws-sk-thumb-art" src={coverStylePreviews[item.id]} alt="" title={item.description} loading="lazy" />
+                ) : (
+                  <div className="ws-sk-thumb-art is-empty" title={item.description}><span>{item.name}</span></div>
+                )}
+                <span className="ws-sk-thumb-name" title={item.name}>{item.name}</span>
+                <span className="ws-sk-thumb-meta">{item.usePortrait ? '含博主出镜' : '纯视觉/无真人'}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       {customList.length ? (
-        <ul className="ws-sk-thumbs">
-          {customList.map(item => (
-            <li className="ws-sk-thumb" key={item.id}>
-              {item.previewUrl ? (
-                <img className="ws-sk-thumb-art" src={item.previewUrl} alt="" title={item.description} loading="lazy" />
-              ) : (
-                <div className="ws-sk-thumb-art is-empty" title={item.description}><span>{item.name}</span></div>
-              )}
-              <span className="ws-sk-thumb-name" title={item.name}>{item.name}</span>
-              <span className="ws-sk-thumb-meta">
-                {item.usePortrait ? '含博主出镜' : item.useStyleReference ? '纯视觉 · 风格参考图' : '纯视觉/无真人'}
-              </span>
-              <span className="ws-sk-thumb-acts">
-                <button
-                  type="button"
-                  onClick={() => openCustomCoverStyleWizard({ mode: 'edit', styleId: item.id, returnTo: 'skills' })}
-                >
-                  编辑
-                </button>
-                <button
-                  type="button"
-                  className="is-bad"
-                  disabled={deletingId === item.id}
-                  onClick={() => void onDelete(item)}
-                >
-                  {deletingId === item.id ? '删除中…' : '删除'}
-                </button>
-              </span>
-            </li>
-          ))}
-        </ul>
+        <div className="ws-sk-style-group">
+          <span className="ws-sk-style-group-title">我的自定义（{customList.length}）</span>
+          <ul className="ws-sk-thumbs">
+            {customList.map(item => (
+              <li className="ws-sk-thumb" key={item.id}>
+                {item.previewUrl ? (
+                  <img className="ws-sk-thumb-art" src={item.previewUrl} alt="" title={item.description} loading="lazy" />
+                ) : (
+                  <div className="ws-sk-thumb-art is-empty" title={item.description}><span>{item.name}</span></div>
+                )}
+                <span className="ws-sk-thumb-name" title={item.name}>{item.name}</span>
+                <span className="ws-sk-thumb-meta">
+                  {item.usePortrait ? '含博主出镜' : item.useStyleReference ? '纯视觉 · 风格参考图' : '纯视觉/无真人'}
+                </span>
+                <span className="ws-sk-thumb-acts">
+                  <button
+                    type="button"
+                    onClick={() => openCustomCoverStyleWizard({ mode: 'edit', styleId: item.id, returnTo: 'skills' })}
+                  >
+                    编辑
+                  </button>
+                  <button
+                    type="button"
+                    className="is-bad"
+                    disabled={deletingId === item.id}
+                    onClick={() => void onDelete(item)}
+                  >
+                    {deletingId === item.id ? '删除中…' : '删除'}
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : null}
     </StyleRow>
   )

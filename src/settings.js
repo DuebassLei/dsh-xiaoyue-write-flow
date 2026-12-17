@@ -315,6 +315,10 @@ function normalizeSettings(raw) {
     preflightWords: cleanPreflightWords(saved.preflightWords) ?? DEFAULTS.preflightWords,
     zhuqueKey: typeof saved.zhuqueKey === 'string' ? saved.zhuqueKey : '',
     zhuqueEndpoint: typeof saved.zhuqueEndpoint === 'string' && saved.zhuqueEndpoint ? saved.zhuqueEndpoint : DEFAULT_ENDPOINT,
+    // 桌面端自定义模型接入（独立 CLI 上下文专用；插件宿主模式下忽略）。
+    llmApiKey: typeof saved.llmApiKey === 'string' ? saved.llmApiKey.trim().slice(0, 400) : '',
+    llmBaseUrl: typeof saved.llmBaseUrl === 'string' ? saved.llmBaseUrl.trim().slice(0, 2000) : '',
+    llmModel: typeof saved.llmModel === 'string' ? saved.llmModel.trim().slice(0, 200) : '',
     mpAccounts,
     mpDefaultId,
     mp: activeMp ? mpAccountCore(activeMp) : { ...DEFAULT_MP, author: fallbackMpAuthor },
@@ -477,6 +481,19 @@ export async function updateSettings(root, body) {
   if (cleanPreflightWords(body.preflightWords) !== null) next.preflightWords = cleanPreflightWords(body.preflightWords)
   if (typeof body.zhuqueKey === 'string') next.zhuqueKey = body.zhuqueKey.trim().slice(0, 400)
   if (typeof body.zhuqueEndpoint === 'string') next.zhuqueEndpoint = body.zhuqueEndpoint.trim() ? checkEndpoint(body.zhuqueEndpoint.trim()) : DEFAULT_ENDPOINT
+  // 桌面端自定义模型接入。地址允许空（表示清除）；非空时校验必须是可用 URL。
+  if (typeof body.llmApiKey === 'string') next.llmApiKey = body.llmApiKey.trim().slice(0, 400)
+  if (typeof body.llmModel === 'string') next.llmModel = body.llmModel.trim().slice(0, 200)
+  if (typeof body.llmBaseUrl === 'string') {
+    const text = body.llmBaseUrl.trim()
+    if (!text) next.llmBaseUrl = ''
+    else {
+      let url
+      try { url = new URL(text) } catch { throw Object.assign(new Error('模型接口地址不是有效的 URL。'), { status: 400 }) }
+      if (!/^https?:$/.test(url.protocol)) throw Object.assign(new Error('模型接口地址必须以 http:// 或 https:// 开头。'), { status: 400 })
+      next.llmBaseUrl = text.replace(/\/+$/, '')
+    }
+  }
   if (body.brand && typeof body.brand === 'object') {
     if (typeof body.brand.author === 'string') {
       const author = brandField(body.brand.author, 32)
@@ -757,6 +774,16 @@ export function publicSettings(settings, chatgptSub = null) {
     zhuqueEndpointDefault: settings.zhuqueEndpoint === DEFAULT_ENDPOINT,
     model: settings.model,
     modelSlots: settings.modelSlots ?? {},
+    // 桌面端自定义模型接入：Key 只回「是否已设置」，地址和模型名可回显。
+    llm: {
+      baseUrl: settings.llmBaseUrl ?? '',
+      model: settings.llmModel ?? '',
+      keySet: Boolean(settings.llmApiKey),
+    },
+    // 兼容旧版读法：模型弹窗直接读这三个字段。
+    llmBaseUrl: settings.llmBaseUrl ?? '',
+    llmModel: settings.llmModel ?? '',
+    llmKeySet: Boolean(settings.llmApiKey),
     studio: {
       packDir: typeof settings.studio?.packDir === 'string' ? settings.studio.packDir : '',
     },

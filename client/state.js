@@ -1039,6 +1039,15 @@ export async function loadModels() {
   return request('models')
 }
 
+/** 拉取自定义文本模型接入的模型列表。返回 {ok, models, count, unsupported} 或 {error}。 */
+export async function listLlmCompatModels(patch) {
+  try {
+    return await request('llm-compat/models', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(patch ?? {}) })
+  } catch (err) {
+    return { error: err.message }
+  }
+}
+
 // ---------- 复盘 ----------
 
 let insightsRequest = 0

@@ -3,7 +3,7 @@
 // 2. unpdf → dist/unpdf.mjs，读朱雀报告 PDF 用。
 // 3. image-crop → dist/image-crop.mjs，跨平台裁切封面用；后两者打进来之后插件没有任何运行时依赖，装上就能跑。
 import { build, context } from 'esbuild'
-import { readFile } from 'node:fs/promises'
+import { copyFile, readFile } from 'node:fs/promises'
 
 const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
 const watch = process.argv.includes('--watch')
@@ -51,6 +51,16 @@ const imageCrop = {
 
 await build(pdf)
 await build(imageCrop)
+// 桌面端在浏览器上下文里用 UMD 版 React（宿主插件模式由 DSH 注入 react，不走这条路径）。
+// 把生产版 UMD 复制进 dist/，这样打包时它和 client.js 走同一套产物白名单，
+// 不必依赖 electron-builder 对 devDependencies 目录的匹配规则。
+const REACT_UMD = [
+  ['node_modules/react/umd/react.production.min.js', 'dist/react.js'],
+  ['node_modules/react-dom/umd/react-dom.production.min.js', 'dist/react-dom.js'],
+]
+for (const [from, to] of REACT_UMD) {
+  await copyFile(new URL(`../${from}`, import.meta.url), new URL(`../${to}`, import.meta.url))
+}
 await build({
   ...imageCrop,
   stdin: { contents: "export * from './src/image-ops.js'", resolveDir: process.cwd() },

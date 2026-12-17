@@ -8859,6 +8859,9 @@ body[data-ds-dark-theme] .ws-root .ws-ex-taboo-text {
 .ws-preset-empty { margin: 0; font-size: 12px; color: var(--ink2); }
 .ws-sk-row-warn { margin: 0; font-size: 13px; color: var(--bad); }
 .ws-sk-row-body > .ws-custom-cover-banner { margin-top: 8px; }
+.ws-sk-style-group { display: flex; flex-direction: column; }
+.ws-sk-style-group + .ws-sk-style-group { margin-top: 4px; }
+.ws-sk-style-group-title { margin-top: 10px; font-size: 12px; line-height: 18px; color: var(--ink2); }
 .ws-sk-thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 12px; margin: 8px 0 0; padding: 0; list-style: none; }
 .ws-sk-thumb { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .ws-sk-thumb-art { display: block; width: 100%; aspect-ratio: 21 / 9; margin-bottom: 6px; border-radius: 10px; background: var(--hover); object-fit: cover; }
@@ -9990,6 +9993,111 @@ body[data-ds-dark-theme] .ws-root .ws-md-row.is-on {
 .ws-md-empty-btn:hover {
   background: var(--hover);
   border-color: color-mix(in srgb, var(--ink) 26%, var(--line));
+}
+
+/* 自定义接入面板：OpenAI 兼容协议的地址 / Key / 模型名配置 */
+.ws-md-custom {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 18px 20px;
+}
+.ws-md-custom-note {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 19px;
+  color: var(--ink2);
+}
+.ws-md-custom-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.ws-md-custom-field > span {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.ws-md-custom-field > input,
+.ws-md-custom-key > input {
+  height: 34px;
+  width: 100%;
+  padding: 0 11px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  font-size: 13px;
+  outline: none;
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+.ws-md-custom-field > input:focus,
+.ws-md-custom-key > input:focus {
+  border-color: color-mix(in srgb, var(--ink) 34%, var(--line));
+}
+.ws-md-custom-key {
+  position: relative;
+  display: block;
+}
+.ws-md-custom-key > input {
+  padding-right: 38px;
+}
+.ws-md-custom-eye {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink2);
+}
+.ws-md-custom-eye:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.ws-md-custom-probe {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 19px;
+}
+.ws-md-custom-probe.is-ok { color: var(--ok); }
+.ws-md-custom-probe.is-bad { color: var(--bad); }
+.ws-md-custom-probe svg { flex: none; margin-top: 3px; }
+.ws-md-custom-acts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ws-md-custom-acts .ws-md-empty-btn { margin-top: 0; }
+.ws-md-custom-save {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--ink) 72%, transparent);
+  background: var(--ink);
+  color: var(--card);
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+.ws-md-custom-save:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.ws-md-rail-item.is-custom-entry .ws-md-rail-name {
+  letter-spacing: 0.01em;
 }
 
 /* 底部微注栏 */
@@ -12417,6 +12525,47 @@ body[data-ds-dark-theme] .ws-cm-pop {
   max-width: 348px;
   font-size: 13px;
   line-height: 21px;
+  color: var(--ink2);
+}
+.ws-sp-official {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  max-width: 348px;
+  padding: 10px 14px 10px 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--ink) 2.4%, var(--card));
+  text-align: left;
+}
+.ws-sp-official-qr {
+  padding: 5px;
+  border-radius: 10px;
+  box-shadow: none;
+}
+.ws-sp-official-qr img {
+  width: 96px;
+  height: 96px;
+  border-radius: 6px;
+}
+.ws-sp-official-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.ws-sp-official-title {
+  margin: 0;
+  font-size: 13px;
+  line-height: 19px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.ws-sp-official-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
   color: var(--ink2);
 }
 .ws-sp-links {
