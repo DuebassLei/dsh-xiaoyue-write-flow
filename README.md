@@ -3,7 +3,7 @@
   <img src="https://raw.githubusercontent.com/DuebassLei/dsh-xiaoyue-write-flow/main/icon.svg" width="76" height="76" alt="小钥写作工作流图标">
   <h1>小钥写作工作流</h1>
   <p><sub>XIAOYUE WRITE FLOW · LOCAL-FIRST EDITORIAL WORKBENCH</sub></p>
-  <p><strong>从一条零散灵感或一份 Markdown 出发，把写作、质检、暗房生图、排版直推、小红书一稿多发与复盘留在同一张桌面。</strong></p>
+  <p><strong>灵感、成稿、生图、排版、发文、复盘——写公众号和小红书需要走的路，这一套工作台全包了，而且全都跑在你自己的电脑上。</strong></p>
   <br>
   <p>
     <a href="#安装入口"><img alt="DeepSeek Harness 0.2.x" src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.x-2D2C2A?style=flat-square&labelColor=171716"></a>
@@ -27,7 +27,7 @@
 <img src="https://raw.githubusercontent.com/DuebassLei/dsh-xiaoyue-write-flow/main/docs/assets/hero.webp" alt="小钥写作工作流稿面首页：今日待办提醒、按工序状态归拢的文章卡片列表与旧纸头条" width="100%">
 
 <p align="center">
-  <sub>本地优先 · 零运行时依赖 · DSH 插件与独立 CLI 共享 <code>~/.dsh/dsh-xiaoyue-write-flow/</code>，支持 R2 / Google Drive 云端同步。</sub>
+  <sub>所有数据只存在本机 · 运行时不依赖任何 npm 包 · DSH 插件与独立 CLI 共用 <code>~/.dsh/dsh-xiaoyue-write-flow/</code>，需要多设备时用 R2 / Google Drive 同步。</sub>
 </p>
 
 <br>
@@ -36,30 +36,13 @@
 
 ## 安装入口
 
-本地优先架构，提供**三种运行入口**按需选择——独立桌面版开箱即用；DSH 插件与独立 CLI 共用本机目录 `~/.dsh/dsh-xiaoyue-write-flow/`（内置跨进程文件锁），支持通过 R2 / Google Drive 云端增量同步：
+三种入口按你的环境挑一个就行。DSH 插件和独立 CLI 读写同一个本机目录 `~/.dsh/dsh-xiaoyue-write-flow/`（内置跨进程文件锁，可以同时开），配好 R2 / Google Drive 还能跨设备增量同步；如果连宿主都不想装，直接用桌面版：
 
 | 入口方式 | 适合场景 | 文本模型方案 | 安装方式 |
 | --- | --- | --- | --- |
-| **桌面版（独立客户端）** | 不想装任何宿主，下载即用 | 直连 OpenAI 兼容接口（Ark / 百炼 / MiniMax 等） | 从 [GitHub Releases](https://github.com/DuebassLei/dsh-xiaoyue-write-flow/releases) 下载安装包，首次运行输入激活码 |
 | **DeepSeek Harness 插件** | DSH 桌面版 / 网页版用户 | 复用 DSH 宿主模型（支持按场景分槽位） | `dsh plugin --profile desktop add dsh-xiaoyue-write-flow` |
 | **独立 CLI（`dsh-xiaoyue-write-flow`）** | Claude Code / Cursor / Codex / 自动化脚本 | 零依赖直跑排版、体检、推草稿与小红书导出 | `npm install -g dsh-xiaoyue-write-flow` |
-
-### 桌面版（独立客户端）
-
-不需要 Node.js 命令行，从 [GitHub Releases](https://github.com/DuebassLei/dsh-xiaoyue-write-flow/releases) 下载对应系统的安装包安装即可：Windows 为 NSIS 安装程序，macOS 提供 arm64 / x64 两版 DMG，Linux 为 AppImage。桌面版自带完整工作台与全部工序；写作模型通过环境变量直连 OpenAI 兼容接口（Ark / 百炼 / MiniMax 等），不依赖 DeepSeek Harness。
-
-<sub>**提示**：安装包未做代码签名，macOS / Windows 首次运行可能提示安全确认，允许即可；首次启动需输入 8 位激活码（可向作者索取）。</sub>
-
-<details>
-<summary>源码构建桌面安装包</summary>
-
-```bash
-npm ci
-npm run build
-npx electron-builder --win nsis    # Windows；macOS 用 --mac dmg，Linux 用 --linux AppImage
-```
-
-</details>
+| **桌面版（独立客户端）** | 不想装任何宿主，下载即用 | 直连 OpenAI 兼容接口（Ark / 百炼 / MiniMax 等） | 从 [GitHub Releases](https://github.com/DuebassLei/dsh-xiaoyue-write-flow/releases) 下载安装包，首次运行输入激活码 |
 
 ### DeepSeek Harness 插件
 
@@ -138,13 +121,30 @@ dsh plugin --profile desktop remove dsh-xiaoyue-write-flow
 
 </details>
 
+### 桌面版（独立客户端）
+
+不需要 Node.js 命令行，从 [GitHub Releases](https://github.com/DuebassLei/dsh-xiaoyue-write-flow/releases) 下载对应系统的安装包安装即可：Windows 为 NSIS 安装程序，macOS 提供 arm64 / x64 两版 DMG，Linux 为 AppImage。桌面版自带完整工作台与全部工序；写作模型通过环境变量直连 OpenAI 兼容接口（Ark / 百炼 / MiniMax 等），不依赖 DeepSeek Harness。
+
+<sub>**提示**：安装包未做代码签名，macOS / Windows 首次运行可能提示安全确认，允许即可；首次启动需输入 8 位激活码（可向作者索取）。</sub>
+
+<details>
+<summary>源码构建桌面安装包</summary>
+
+```bash
+npm ci
+npm run build
+npx electron-builder --win nsis    # Windows；macOS 用 --mac dmg，Linux 用 --linux AppImage
+```
+
+</details>
+
 <br>
 
 ---
 
 ## 系统功能
 
-它不是一堆彼此割裂的小工具，而是一条**数据互通、按段留痕、每步可撤销**的工序闭环——备稿、稿面、封面插图与画室、排版、分发、复盘依次衔接，另有**独立「画室」图片工坊**做单张图、系列统一风格与漫图；内置 **5 套界面皮肤**（Editorial 纸面编辑部 / Classic 经典 / Landscape 山水 / Orbit 轨道 / Plain 素笺）× **5 套界面配色**，可自由搭配，复盘实验与个人写作风格会持续回流到下一篇稿面。
+写过的稿子、配过的图、试过的排版风格，平时散落在十几个软件里，换一篇稿就要重新搬一遍。小钥写作工作流把这些环节接到了一起：一篇稿从选题到发布经过 01–06 六道工位，每一步的产物（纸条、改稿记录、图片、版本）都留在同一个工作区里，随时能回头改、能撤销。除了主线，还有独立的「画室」管单张图、系列套图和漫图；界面有 **5 套皮肤**（Editorial 纸面编辑部 / Classic 经典 / Landscape 山水 / Orbit 轨道 / Plain 素笺）× **5 套配色**随便换。复盘里验证过的写法和文风偏好，下一篇开稿时会自动带进来。
 
 <img src="https://raw.githubusercontent.com/DuebassLei/dsh-xiaoyue-write-flow/main/docs/assets/workflow.gif" alt="小钥写作工作流六道工序全链路闭环：01 备稿、02 稿面、03 视觉、04 排版、05 分发、06 复盘与复盘回流" width="100%">
 
@@ -152,7 +152,7 @@ dsh plugin --profile desktop remove dsh-xiaoyue-write-flow
 
 ### 01 · 备稿与商单闭环
 
-> 动笔之前，把零散灵感、甲方约束与交稿排期拢在手边。
+> 想法先别急着丢。记下来、归好类、排上日期，接商单也不慌。
 
 <img src="https://raw.githubusercontent.com/DuebassLei/dsh-xiaoyue-write-flow/main/docs/assets/prep.webp" alt="备稿页：顶部快捷速记、左侧交稿时间表与商单袋、右侧图文纸条" width="100%">
 
@@ -193,7 +193,7 @@ dsh plugin --profile desktop remove dsh-xiaoyue-write-flow
 
 ### 02 · 稿面精修与双层质检
 
-> 只改你指定的段落，每一次改动都留痕、可对比、可撤销。
+> AI 改稿最怕"越改越乱"。这里只动你点名的段落，改了什么、改前改后，都摊开给你看。
 
 <img src="https://raw.githubusercontent.com/DuebassLei/dsh-xiaoyue-write-flow/main/docs/assets/writing.webp" alt="成稿工作区：左侧对话改稿、中间纸面按段精修与组件插入、右侧五印进度与标题候选" width="100%">
 
@@ -225,7 +225,7 @@ dsh plugin --profile desktop remove dsh-xiaoyue-write-flow
 
 ### 03 · 封面、插图、动画卡与暗房图库
 
-> 从生图、选版、全屏暗房精修到回写正文，所有视觉资产在同一条版本链里流转。
+> 封面插图不用来回切工具。生成、挑选、精修、插回正文，图片的每次迭代都有版本可查。
 
 <table>
 <tr>
@@ -273,7 +273,7 @@ dsh plugin --profile desktop remove dsh-xiaoyue-write-flow
 
 ### 04 · 公众号排版、装裱组件与直推草稿箱
 
-> 100% 公众号白名单内联样式，纯 JS 零外部依赖引擎，预览所见即发布所得。
+> 排版引擎是纯 JS 写的，样式全部落在公众号白名单内。预览里长什么样，发出去就是什么样，不用二次调整。
 
 <img src="https://raw.githubusercontent.com/DuebassLei/dsh-xiaoyue-write-flow/main/docs/assets/layout.webp" alt="公众号排版预览：15 套正文皮肤、15 色与自定义配色、开头横幅、配图框、文末标识、信息流预览与推送草稿箱" width="100%">
 
@@ -298,7 +298,7 @@ dsh plugin --profile desktop remove dsh-xiaoyue-write-flow
 
 ### 05 · 公众号贴图（小绿书）与一稿多发
 
-> 打磨好一篇公众号母稿，进入独立「贴图」或「一稿多发 → 小红书」共用同一套图文画布——一边直推公众号贴图草稿箱（支持增量原地更新），一边导出小红书 2× 高清图文，顺手派生串推与通用 Markdown。
+> 一篇公众号母稿，能顺手变成小绿书和小红书图文。两个出口共用同一块图文画布：小绿书直推草稿箱且支持原地更新，小红书导出 2× 高清图文，还能派生出串推和通用 Markdown。
 
 ```mermaid
 flowchart LR
@@ -335,7 +335,7 @@ flowchart LR
 
 ### 06 · 排期日历、数据复盘与个人文风
 
-> 排期负责节奏，复盘负责验证，个人技能把有效经验沉淀成下一篇的默认标准。
+> 排期管"这周发什么"，复盘管"哪类稿子数据好"。验证有效的写法会存进个人技能，下一篇直接按它来。
 
 <table>
 <tr>
@@ -357,7 +357,7 @@ flowchart LR
 
 ### 画室 · 图片生成工坊
 
-> 顶层独立「画室」入口：**单张图 / 系列统一风格套图 / 漫图**三种模式，配方驱动、最多 12 张，画风、图型、主题色与影调来自官方 `handraw-style` 资源包，作品可直接回写封面、正文插图与暗房图库。
+> 主线之外的独立生图入口，三种玩法：**单张图 / 系列统一风格套图 / 漫图**。每次出图由一份"配方"（画风、图型、主题色、影调等）驱动，一次最多 12 张；画风、图型、主题色与影调来自官方 `handraw-style` 资源包，成品能直接用作封面、正文插图或存进暗房图库。
 
 <table>
 <tr>
@@ -402,7 +402,7 @@ flowchart LR
 
 ### 按需配置与云端同步
 
-> 文本模型、质检、生图与图床均使用你自己的账号与额度，API 密钥仅保存在本机 `settings.json`（权限 `600`），界面永不回传明文。
+> 用到的外部服务（文本模型、朱雀质检、生图、图床）全部走你自己的账号，额度自己控制。API 密钥只存在本机 `settings.json`（权限 `600`），界面和请求里都不会出现明文。
 
 | 服务 | 用途 | 配置入口 |
 | --- | --- | --- |
@@ -535,9 +535,9 @@ dsh-xiaoyue-write-flow draft push final.md --article <articleId> --dry-run --jso
 
 ## 许可证与致谢
 
-本项目采用 [MIT 许可证](LICENSE) 开源。感谢 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 提供插件宿主能力，排版引擎源自 [DuebassLei/wechat-article-skills](https://github.com/DuebassLei/wechat-article-skills)（MIT）。
+本项目采用 [MIT 许可证](LICENSE) 开源。感谢 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 提供插件宿主能力，排版引擎源自 [DuebassLei/xiaoyue-write-flow](https://github.com/DuebassLei/xiaoyue-write-flow)（MIT）。
 
 <p align="center">
   <br>
-  <sub>Crafted for writers who care about every paragraph · Local-first · MIT</sub>
+  <sub>备稿、成稿、生图、排版、发布、复盘——都在这里 · MIT</sub>
 </p>
