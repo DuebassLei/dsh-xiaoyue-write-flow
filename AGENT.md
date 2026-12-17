@@ -1,0 +1,40 @@
+# AGENT.md · 小钥写作工作流开发规范
+
+本仓库同时提供 DeepSeek Harness（DSH）插件、独立 CLI 和模拟宿主的本地预览。三者共享业务逻辑和本地数据格式。技术栈：Node.js ≥ 20、JavaScript ESM、React 18 / JSX、esbuild、`node:test`。
+
+## 开工顺序
+
+1. **确认范围**：先看 `git status --short`，保留已有改动。按下表找到功能入口，读实现及邻近测试；涉及 Host、CLI 或落盘格式时，核对其他入口是否共用同一契约。
+2. **做最小修改**：沿用相邻代码的命名、格式和错误处理方式。通用业务规则放在 `src/`，由 Host 和 CLI 复用；界面交互与展示逻辑留在 `client/`。改源文件，不手改 `dist/`。
+3. **验证后交付**：按下方验证清单跑受影响的检查；用 `git diff --check` 和 `git diff --stat` 复核范围。交代改了什么、实际验证了什么、哪些检查未跑。未经要求，不提交、不推送、不发版。
+
+## 按任务找入口
+
+| 任务 | 先读 |
+| --- | --- |
+| 插件挂载、模块切换、全局状态 | [client/index.jsx](client/index.jsx) 注册宿主面板；[client/app.jsx](client/app.jsx) 组织工作台；[client/state.js](client/state.js) 管理客户端状态与请求；[client/styles.css](client/styles.css) 是公共样式入口。 |
+| Web API、鉴权、接口错误 | [src/host.js](src/host.js) 的 `createHandler` 与对应业务模块；鉴权回归见 [test/host-auth.test.js](test/host-auth.test.js)。 |
+| CLI 命令、参数与输出 | [bin/dsh-xiaoyue-write-flow.js](bin/dsh-xiaoyue-write-flow.js) → [src/cli.js](src/cli.js)；先看对应子命令的 `--help` 和测试。 |
+| 稿件、设置与 JSON 持久化 | [src/store.js](src/store.js)、[src/settings.js](src/settings.js)、[src/fs-json.js](src/fs-json.js)；数据结构见 [README 配置与架构](README.md#配置与架构)。 |
+| 写作提示词、公众号排版 | 模型与提示词加载看 [src/ai.js](src/ai.js) 和 [skills/](skills/)；公众号排版规则看 [vendor/layout/](vendor/layout/)。先确认工作区是否存在同名技能覆盖。 |
+| 画室：单张、系列、漫图 | 界面与分镜状态看 [client/studio.jsx](client/studio.jsx)、[client/studio-model.js](client/studio-model.js)；服务看 [src/studio-routes.js](src/studio-routes.js)、[src/studio-store.js](src/studio-store.js)、[src/studio-runner.js](src/studio-runner.js)。 |
+| 云同步、备份或发布 | 改同步与备份时看 [云端同步与备份配置指南](docs/cloud-sync-guide.md)；改安装包或发布流程时看 [CI 配置](.github/workflows/ci.yml) 和 [维护与发版指南](.github/RELEASING.md)。 |
+
+## 开发约束
+
+- **数据隔离**：宿主和 CLI 默认共享 `~/.dsh/dsh-xiaoyue-write-flow/`。本地预览使用模拟宿主与 `.dev/`；若环境已设置 `DSH_HOME`，预览会沿用它，测试前请确认路径指向隔离目录。CLI 实测写操作时显式传 `--data-dir <临时目录>`；自动化测试使用临时目录和模拟服务，不访问真实账号、模型额度或发布目标。
+- **接口与数据兼容**：外部输入在接口层校验，沿用既有错误结构；写 JSON 优先复用 `writeJsonAtomic`。改字段时检查旧数据能否读取、其他入口能否继续使用。密钥由 Host 或 CLI 在本机使用，API 响应、日志、导出和测试夹具不应包含真实凭证。
+- **界面稳定**：沿用现有 `ws-*` 样式和主题变量。涉及界面时验证默认/暗色主题与窄宽度；涉及 Tab、折叠或异步刷新时，检查焦点、滚动位置、公共按钮坐标和已填写草稿。画室的模式按钮和公共工作台不能再被分镜区顶动，分镜区在公共工作台之后渲染。
+- **安装包约束**：发布包零运行时 npm 依赖；React 由宿主提供，构建期依赖由 [scripts/build.mjs](scripts/build.mjs) 按产物打包。客户端或本地解析工具的源文件变更后运行 `npm run build`，复核随仓库跟踪的 `dist/` 产物。
+
+## 本地启动与验证
+
+首次启动：在根目录依次运行 `npm ci`、`npm run build`、`npm run dev`，再打开 `http://127.0.0.1:4173`。前端迭代可另开终端运行 `npm run watch`。脚本定义以 [package.json](package.json) 为准。
+
+| 改动 | 验证 |
+| --- | --- |
+| 局部业务逻辑、接口、CLI | 先用 `node --test <具体测试文件>` 跑相关用例，例如 `node --test test/studio-routes.test.js`；新增或改变行为时补对应测试。 |
+| JSX、CSS、交互 | `npm run build`，在浏览器按真实操作路径复测。仅构建成功不能证明布局或交互正确。 |
+| 跨模块、共享数据或兼容性 | `npm test` 跑全量测试；跨平台验证优先用该入口，它会展开测试文件列表，无需依赖 shell 的通配符行为。 |
+| 构建、依赖、包入口、发版 | `npm run check:package`；按发版指南生成安装包并跑 `npm run smoke:package`，确认不安装开发依赖也能运行。 |
+| 仅改文档 | 核对路径、命令和事实，检查差异；无需重建应用。 |
