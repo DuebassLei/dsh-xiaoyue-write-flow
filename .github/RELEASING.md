@@ -5,6 +5,14 @@
 - `CI`：push 到 `main` 或提交 PR 时，在 Linux / Windows / macOS × Node 20 / 22 上运行元数据与冲突标记检查、提交差异空白检查、`npm ci`、构建、全量测试和安装包冒烟。
 - `Release`：push `v*` 标签时先核对标签与 `package.json`、锁文件版本，再重跑上述六组构建、测试和包冒烟。全部通过后，将 Linux / Node 22 验证的同一份 `.tgz` 发布到 npm，并创建带自动提交说明及安装包附件的 GitHub Release。
 
+`Release` 还包含一个并行的 `desktop` 任务，用 electron-builder 在四个平台构建桌面客户端（Windows NSIS 安装包、macOS arm64/x64 DMG、Linux AppImage），产物以 artifact 形式保留 14 天，并由 `publish` 任务汇总上传到 GitHub Release。桌面构建未签名（`CSC_IDENTITY_AUTO_DISCOVERY=false`），用户首次运行需自行允许；本地复现：
+
+```sh
+npm ci
+npm run build
+npx electron-builder --win nsis --publish never   # 或 --mac dmg / --linux AppImage
+```
+
 `npm pack` 会通过现有 `prepack` 自动重建 `dist/`。冒烟测试在仓库外的临时目录使用 `--offline --omit=dev --ignore-scripts` 安装包，通过实际 `dsh-xiaoyue-write-flow` 命令检查版本、内置技能和离线排版，并验证 DSH 导出入口及预打包文件。可在本地复现：
 
 ```sh

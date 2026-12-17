@@ -5,7 +5,7 @@ on:
     tags: ['v*']
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: release-${{ github.ref }}
@@ -56,8 +56,63 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  desktop:
+    name: Desktop ${{ matrix.label }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            label: Windows x64
+            # publish 配置是 never，产物只落在 release/，由后面的步骤传给 GitHub Release。
+            args: --win nsis --publish never
+          - os: macos-latest
+            label: macOS arm64
+            args: --mac dmg --arm64 --publish never
+          - os: macos-latest
+            label: macOS x64
+            args: --mac dmg --x64 --publish never
+          - os: ubuntu-latest
+            label: Linux x64
+            args: --linux AppImage --x64 --publish never
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+      # 桌面端构建工具（electron/electron-builder）只在发版时安装，日常 CI 不受影响。
+      - run: npm ci
+      # electron-builder 的 files 白名单依赖 dist/ 产物（client.js、react.js 等），先构建。
+      - run: npm run build
+      - name: Build desktop app
+        run: npx electron-builder ${{ matrix.args }} --config.extraMetadata.environment.DESKTOP_ACTIVATION_SEED="${{ secrets.DESKTOP_ACTIVATION_SEED }}"
+        env:
+          # 未签名构建：跳过 macOS 公证与 Windows 签名探测，避免无证书时报错。
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          # Linux 上打包 AppImage 需要 fuse；runner 默认没有。
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+      - name: Collect desktop artifacts
+        shell: bash
+        run: |
+          mkdir -p artifacts/desktop
+          # macOS 产物名含空格（"小钥写作工作流-0.4.17-arm64.dmg"），用 -print0 安全拷贝；
+          # blockmap 一并上传便于校验。
+          find release -maxdepth 1 -type f \( -name '*.exe' -o -name '*.dmg' -o -name '*.AppImage' -o -name '*.zip' -o -name '*.blockmap' \) -print0 | xargs -0 -I{} cp {} artifacts/desktop/
+          ls -la artifacts/desktop
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-${{ matrix.label }}
+          path: artifacts/desktop/*
+          if-no-files-found: error
+          retention-days: 14
+
   publish:
-    needs: verify
+    needs: [verify, desktop]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -124,3 +179,39 @@ jobs:
             [[ "$RELEASE_TAG" != *-* ]] || args+=(--prerelease)
             gh release create "$RELEASE_TAG" "${packages[0]}" --verify-tag --title "$RELEASE_TAG" --notes-file release-notes.md "${args[@]}"
           fi
+      - name: Build handraw-style resource pack zip
+        id: studio-pack
+        continue-on-error: true
+        shell: bash
+        run: |
+          tmp=$(mktemp -d)
+          git clone --depth 1 https://github.com/yang0/handraw-style.git "$tmp/handraw-style"
+          node scripts/build-studio-pack.mjs --source "$tmp/handraw-style" --out artifacts/handraw-style-resource-pack.zip
+      - name: Attach handraw-style resource pack to Release
+        if: steps.studio-pack.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        shell: bash
+        run: gh release upload "$RELEASE_TAG" artifacts/handraw-style-resource-pack.zip --clobber
+      # 桌面安装包随 Release 一起发布（desktop job 并行构建，这里汇总上传）。
+      - name: Download desktop artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: desktop-*
+          path: artifacts/desktop
+          merge-multiple: true
+      - name: Attach desktop installers to Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          # bash 3.2（macOS runner）没有 nullglob，用 find 收集避免空目录时 glob 不展开。
+          files=$(find artifacts/desktop -type f | tr '\n' ' ')
+          if [[ -z "$files" ]]; then
+            echo '::warning::没有桌面产物可上传'
+            exit 0
+          fi
+          # shellcheck disable=SC2086
+          gh release upload "$RELEASE_TAG" $files --clobber
