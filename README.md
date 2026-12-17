@@ -128,7 +128,7 @@ dsh plugin --profile desktop remove dsh-xiaoyue-write-flow
 
 ## 全景链路
 
-它不是一堆彼此割裂的小工具，而是一条**数据互通、按段留痕、每步可撤销**的工序闭环——备稿、稿面、封面插图与画室、排版、分发、复盘依次衔接，另有**独立「画室」图片工坊**做单张图、系列统一风格与漫图；内置 **Editorial（纸面编辑部）** 与 **Classic（经典）** 双界面皮肤，复盘实验与个人写作风格会持续回流到下一篇稿面。
+它不是一堆彼此割裂的小工具，而是一条**数据互通、按段留痕、每步可撤销**的工序闭环——备稿、稿面、封面插图与画室、排版、分发、复盘依次衔接，另有**独立「画室」图片工坊**做单张图、系列统一风格与漫图；内置 **5 套界面皮肤**（Editorial 纸面编辑部 / Classic 经典 / Landscape 山水 / Orbit 轨道 / Plain 素笺）× **5 套界面配色**，可自由搭配，复盘实验与个人写作风格会持续回流到下一篇稿面。
 
 <img src="https://raw.githubusercontent.com/DuebassLei/dsh-xiaoyue-write-flow/main/docs/assets/workflow.gif" alt="小钥写作工作流六道工序全链路闭环：01 备稿、02 稿面、03 视觉、04 排版、05 分发、06 复盘与复盘回流" width="100%">
 
@@ -305,8 +305,8 @@ flowchart LR
 <table>
 <tr>
 <td width="33.3%" valign="top">
-  <strong>10 套风格 + 参考图定制</strong>
-  <p>内置自由发挥、瑞士大字报 + 荧光笔、复古科技报纸、Monocle 日系杂志、工业工具说明书、红笔手账备课本、工程实测报告、编辑部杂志画报、黑胶 × 潮流 Zine 与瑞士山岳海报；支持叠加自然语言想法与最多 <strong>10 张参考图</strong>。</p>
+  <strong>10 套具名风格 + 自由发挥 + 参考图定制</strong>
+  <p>内置瑞士山岳海报、复古科技报纸 / 纽约客专栏、瑞士大字报 + 荧光笔、Monocle 日系杂志、工业工具说明书、红笔手账备课本、工程实测报告、编辑部杂志画报、黑胶 × 潮流 Zine 与<strong>青绿山水 · 数字长卷</strong>，另有 AI 自由发挥；支持叠加自然语言想法与最多 <strong>10 张参考图</strong>。</p>
 </td>
 <td width="33.3%" valign="top">
   <strong>共享无限画布 × 多版同屏对比</strong>
@@ -336,7 +336,7 @@ flowchart LR
   <h4>数据复盘 &amp; 个人写作风格</h4>
   <p>在「本期文章」展开任意文章，选择仅看数据、关联稿件或粘贴正文，也可以尝试读取公众号公开链接。点击生成后，写作模型会收到发表标题、统计指标、你选定的正文以及该篇已确认采用的写作尝试。单次点击收藏好句与点评，按稿件题材（<code>reviewTopic</code>）带入下一篇初稿、拟标题或改稿对话，并由你手动确认实际采用；发表后分层对照「首七天同口径」与「单篇明细快照（显式标出导出日龄）」并冻结判断快照。在「我的写法」中可纯本地手选跨篇批注与反例（可选开启 AI 分组提议：默认关闭，先看发送预览且每次最多 20 条，只发 <code>id / part / 短引文 / 摘要</code>，不含全稿、私有备注或其他收藏，模型仅返回 ID 分组），将验证过的习惯沉淀为按题材触发、可随时停用的个人写作准则；写进 <code>skills/writer.md</code> 或 <code>skills/headline.md</code> 与整体规律共用同一差异预览、哈希冲突检测、备份与单段撤回通道。单篇报告缓存留在本机，收藏、尝试、判断与已保留摘录随 <code>insights.json</code> 同步。</p>
   <img src="https://raw.githubusercontent.com/DuebassLei/dsh-xiaoyue-write-flow/main/docs/assets/insights.webp" alt="数据复盘：编辑部摘要、核心指标、每日阅读趋势、流量来源占比与单篇明细补齐" width="100%">
-  <p>导入公众号后台 XLS（数据趋势 / 用户增长 / 单篇明细），按题材与标题套路对比前 7 天表现，把「下一篇试什么」回流到稿面；支持投喂 <strong>1–5 篇过往文章</strong>提炼个人写作口吻，并固化为本地 Skill。完整的四阶段闭环、双口径规则与技能写入安全边界见 <a href="docs/review-growth-guide.md"><strong>复盘与个人写作体系指南</strong></a>。</p>
+  <p>导入公众号后台 XLS（数据趋势 / 用户增长 / 单篇明细），按题材与标题套路对比前 7 天表现，把「下一篇试什么」回流到稿面；内置<strong>朋友唠嗑、白描手记、犀利观点、慢热叙事、明白话科普、人味写作 6 套预设口吻</strong>可一键启用切换，也支持投喂 <strong>1–5 篇过往文章</strong>提炼个人写作口吻并固化为本地 Skill。完整的四阶段闭环、双口径规则与技能写入安全边界见 <a href="docs/review-growth-guide.md"><strong>复盘与个人写作体系指南</strong></a>。</p>
 </td>
 </tr>
 </table>
@@ -355,7 +355,7 @@ flowchart LR
 </td>
 <td width="33.3%" valign="top">
   <strong>资源包四层读取</strong>
-  <p>画风 FA–FI 九组、图型（含 71 条漫画分镜与 24 条 Logo 版式）、主题色与影调取自 <a href="https://github.com/yang0/handraw-style"><strong>yang0/handraw-style</strong></a>（MIT，署名 yang0）；运行时按<strong>本地资源目录（只读）→ 本机缓存 → 内置资源 → 离线</strong>四层读取：插件自带元数据与缩略图开箱即用（环境变量 HANDRAW_BUILTIN=0 可关闭），也支持一键同步官方资源（GitHub 失败自动回退 Gitee 镜像）或导入 Release 附件的资源包 zip。本地已有自定义风格以「我的画风」并入画风采单。</p>
+  <p>内置 <strong>396 款画风（FA–FI 九组）、194 种图型（含 71 条漫画分镜与 24 条 Logo 版式）、36 组主题色与 16 种影调</strong>，取自 <a href="https://github.com/yang0/handraw-style"><strong>yang0/handraw-style</strong></a>（MIT，署名 yang0）；运行时按<strong>本地资源目录（只读）→ 本机缓存 → 内置资源 → 离线</strong>四层读取：插件自带元数据与缩略图开箱即用（环境变量 HANDRAW_BUILTIN=0 可关闭），也支持一键同步官方资源（GitHub 失败自动回退 Gitee 镜像）或导入 Release 附件的资源包 zip。本地已有自定义风格以「我的画风」并入画风采单。</p>
 </td>
 <td width="33.3%" valign="top">
   <strong>产出回写与精修</strong>
@@ -400,9 +400,9 @@ flowchart LR
 | `detect` | 调用朱雀文本检测并定位标红段落 | `dsh-xiaoyue-write-flow detect article.md --json` |
 | `cover` | 生成 2.35:1 封面（支持 `--prompt-only` / `--prompt-file` 免生图模型 Key 闭环） | `dsh-xiaoyue-write-flow cover article.md --style felt --out cover.png --json` |
 | `draft` | 校验公众号凭证或直接推送排版稿件到草稿箱（`verify` / `push`，支持 `--account` 选账号） | `dsh-xiaoyue-write-flow draft push article.md --account <账号id> --style neo --theme forest --cover cover.png --json` |
-| `derive` | 一稿多发与公众号贴图直推（`markdown` / `thread` / `xhs` / `xhs push`，10 套风格、2× PNG 导出与增量原地更新） | `dsh-xiaoyue-write-flow derive xhs push <articleId> --json` |
+| `derive` | 一稿多发与公众号贴图直推（`markdown` / `thread` / `xhs`，其中 `xhs` 含 `options` / `apply` / `render` / `push` / `history` / `use`，10 套具名风格、2× PNG 导出与增量原地更新） | `dsh-xiaoyue-write-flow derive xhs push <articleId> --json` |
 | `studio` | 画室图片工坊（`options` / `catalog` / `sync-pack` / `single` / `plan` / `series` / `comic` / `list` / `show` / `retry` / `continue` / `cancel` / `apply` / `edit` / `stitch`，最多 12 张，作品回写封面/插图/图库） | `dsh-xiaoyue-write-flow studio series --topic "城市夜晚" --count 6 --layout-mode ai --json` |
-| `style` | 管理个人写作风格（`status` / `analyze` / `preview` / `apply` / `restore`） | `dsh-xiaoyue-write-flow style analyze sample1.md --prompt-only --json` |
+| `style` | 管理个人写作风格（`status` / `presets` / `list` / `switch` / `analyze` / `preview` / `apply` / `restore`，含 6 套内置预设口吻一键切换） | `dsh-xiaoyue-write-flow style presets --json` |
 | `articles` | 管理共享稿件库（`list` / `get` / `import`） | `cat article.md \| dsh-xiaoyue-write-flow articles import - --json` |
 | `insights` | 导入公众号后台 XLS 并汇总复盘指标 | `dsh-xiaoyue-write-flow insights summary --range 30 --json` |
 | `settings` | 查看或更新工作区配置（作者 / 标语 / 默认排版 / 体检词 / 服务凭证） | `dsh-xiaoyue-write-flow settings set --author "你的名字" --slogan "一句话标语" --json` |
@@ -484,7 +484,7 @@ npm pack                  # 构建并打包可安装的 tgz
 
 | 目录 | 职责 |
 | --- | --- |
-| `client/` · `dist/` | React 工作台界面、Editorial/Classic 双皮肤与 DSH 构建产物 |
+| `client/` · `dist/` | React 工作台界面、5 套界面皮肤 × 5 套配色与 DSH 构建产物 |
 | `src/` | Host 接口、文章流水线、图库暗房、生图/模型适配、排期与 XLS 解析 |
 | `bin/` | 独立 CLI 入口 `dsh-xiaoyue-write-flow` |
 | `vendor/layout/` | 纯 JS 微信公众号排版引擎（零运行时依赖） |

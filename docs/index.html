@@ -87,6 +87,7 @@
           <div class="chapter-mark"><span class="chapter-no">贰</span><span class="chapter-label">暗房与排版</span></div>
           <div>
             <h2 class="section-title">配好图，再为不同平台排版</h2>
+            <p style="margin:.7rem 0 0;color:var(--ink-soft, #6b6b63);line-height:1.8">独立「画室」提供单张、系列套图与多页漫图三种模式，内置 396 款画风、194 种图型、36 组主题色与 16 种影调，配方驱动、最多一次 12 张，作品可直接回写封面与正文插图。</p>
           </div>
         </div>
 
@@ -290,11 +291,11 @@
         img: 'assets/writing.webp',
         caption: '成稿工作区：左侧对话定向改段、中间按段精修与右侧标题候选',
         title: '选中哪一段，就改哪一段',
-        summary: '导入 Markdown 直入纸面稿纸，左侧一句话定向改段，正文支持插入组件、查找替换与飞书图片自动转存。',
+        summary: '导入 Markdown 直入纸面稿纸，左侧一句话定向改段，正文支持插入组件、查找替换与飞书图片自动转存。内置 6 套写作预设口吻可一键切换，也能从历史文章提炼个人文风。',
         points: [
           ['按段定向精修', '只动选中段落，不破坏全文语气与结构，告别整篇重写失控。'],
-          ['逐字对比', '未保存内容自动本机暂存，随时查看任意一次改稿的逐字对比。'],
-          ['五印进度清晰可见', '正文、标题、质检、封面、横幅五道状态一目了然，拒绝漏项。']
+          ['6 套口吻预设 + 个人文风', '朋友唠嗑、白描手记、犀利观点等预设一键启用，也可投喂 1–5 篇旧稿提炼专属口吻。'],
+          ['逐字对比', '未保存内容自动本机暂存，随时查看任意一次改稿的逐字对比。']
         ]
       },
       quality: {
@@ -338,7 +339,7 @@
         summary: '在 DeepSeek Harness 桌面版或网页版侧栏一键进入完整工作台。纯 JS 零运行时依赖，macOS、Windows、Linux 全平台通用，与 CLI 实时共享同一份本地数据目录。',
         facts: [
           ['适合人群', 'DeepSeek Harness 桌面版与网页版重度用户'],
-          ['模型配置', '直接复用 DSH 宿主模型，支持按写作、标题、视觉分槽位分配'],
+          ['模型配置', '直接复用 DSH 宿主模型，支持写稿、备稿、一稿多发、风格配图 4 个场景分槽位'],
           ['数据互通', '读写本机 ~/.dsh/dsh-xiaoyue-write-flow/，内置跨进程文件锁']
         ],
         label: '桌面版命令行安装（网页版将 desktop 改为 web）',
@@ -354,7 +355,7 @@
       },
       cli: {
         title: '在终端或编程助手里处理稿件',
-        summary: '不装任何宿主即可完整调用全部 13 个子命令，均支持 JSON 结构化输出与标准输入管道。搭配内置 Skill 文件，直接用自然语言让外部 Agent 帮你排版、体检、转小红书并推草稿箱。',
+        summary: '不装任何宿主即可完整调用全部 14 个子命令，均支持 JSON 结构化输出与标准输入管道。搭配内置 Skill 文件，直接用自然语言让外部 Agent 帮你排版、体检、转小红书并推草稿箱。',
         facts: [
           ['适合人群', 'Claude Code / Cursor / Codex 用户与自动化脚本玩家'],
           ['核心能力', '备稿、体检、排版、SVG 卡、封面、小红书导出、推草稿箱全覆盖'],
@@ -363,12 +364,12 @@
         label: '全局安装或通过 npx 免安装试用（需 Node.js 20+）',
         cmd: 'npm install -g dsh-xiaoyue-write-flow',
         steps: [
-          '执行上方命令全局安装，运行 <code>dsh-xiaoyue-write-flow --help</code> 查看全部 13 个子命令。',
+          '执行上方命令全局安装，运行 <code>dsh-xiaoyue-write-flow --help</code> 查看全部 14 个子命令。',
           '想先免安装体验，可直接运行 <code>npx dsh-xiaoyue-write-flow --help</code>。',
           '在 Claude Code 或 Cursor 中加载内置 <code>dsh-xiaoyue-write-flow-cli</code> 技能，即可用自然语言调用。'
         ],
         linkHref: 'https://github.com/DuebassLei/dsh-xiaoyue-write-flow#方式二独立-cli-与外部-agent',
-        linkText: '查看 13 个子命令速查',
+        linkText: '查看 14 个子命令速查',
         note: '零运行时依赖 · 支持 --json'
       }
     };
