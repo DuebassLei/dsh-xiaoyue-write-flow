@@ -29,8 +29,19 @@ function walkFiles(node, visit) {
   visit(node)
 }
 
+// electron-builder 的 appOutDir 布局因平台而异：
+//   Windows / Linux → <appOutDir>/resources/app.asar
+//   macOS           → <appOutDir>/<ProductName>.app/Contents/Resources/app.asar
+export function resolveAsarPath(context) {
+  if (context.electronPlatformName === 'darwin') {
+    const appName = context.packager.appInfo.productFilename
+    return join(context.appOutDir, `${appName}.app`, 'Contents', 'Resources', 'app.asar')
+  }
+  return join(context.appOutDir, 'resources', 'app.asar')
+}
+
 export async function afterPack(context) {
-  const archive = join(context.appOutDir, 'resources', 'app.asar')
+  const archive = resolveAsarPath(context)
   const raw = readFileSync(archive)
   const { header, dataStart } = locateHeader(raw)
 
