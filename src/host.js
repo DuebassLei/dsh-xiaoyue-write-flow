@@ -3747,7 +3747,7 @@ export async function route(deps, req, res) {
         throw err
       }
       startImageImport(deps, article, urls)
-      if (!hasBody) pipeline.draft(article.id, { attemptNote })
+      if (!hasBody) pipeline.draft(article.id, { attemptNote, draftPlaceholders: body.draftPlaceholders === true, screenshotPlaceholders: body.screenshotPlaceholders === true })
       else if (!article.titles.length && body.titles !== false) pipeline.titles(article.id, { attemptNote })
       if (autoIntent) startAutoGenerate(deps, article.id)
       return ok()
@@ -4226,6 +4226,69 @@ export async function route(deps, req, res) {
         : null
       return json(res, 200, {
         ...snapshot,
+        assetCleanup,
+        ...(deleteWarning ? { warnings: [deleteWarning] } : {}),
+      })
+    }
+    case 'articles/delete-batch': {
+      const ids = [...new Set((Array.isArray(body.ids) ? body.ids : []).filter(id => typeof id === 'string' && id))]
+      if (!ids.length) throw Object.assign(new Error('请选择要删除的归档稿件。'), { status: 400 })
+      const queued = await store.update(state => {
+        const articles = ids.map(id => mustFind(state, id, selection))
+        for (const article of articles) {
+          mustArchived(article, '未归档稿件不能直接删除，请先归档后再删除。')
+          notBusy(pipeline, article.id)
+          if (
+            activeCoverJob(store, article.id, ownerId)
+            || activeImageJob(store, article.id, ownerId)
+            || activeDiagramJob(store, article.id, ownerId)
+            || activeXhsJob(store, article.id, ownerId)
+            || isDraftJobRunning(store, article.id, ownerId)
+            || isNewspicJobRunning(store, article.id, ownerId)
+            || hasDeriveJob(store, article.id)
+          ) {
+            throw Object.assign(new Error('请等封面生成、图片转存、插图、推送草稿箱或派生任务完成后再删除这篇文章。'), { status: 409 })
+          }
+        }
+        const removing = new Set(ids)
+        const remaining = state.articles.filter(a => !removing.has(a.id))
+        state.articles = remaining
+        for (const article of articles) selection?.clearIf(article.id)
+        if (state.currentId && removing.has(state.currentId)) state.currentId = remaining.findLast(a => !a.archivedAt)?.id ?? null
+        const remainingDiagramIds = new Set(
+          remaining.flatMap(a => inlineDiagramAssetEntries(a.inlineDiagrams).map(item => item.assetId)),
+        )
+        const remainingCoverKeys = new Set(
+          remaining.flatMap(a => coverAssetEntries(a).map(item => `${item.id}.${item.format}`)),
+        )
+        const additions = mergePendingAssets([], [
+          ...articles.flatMap(a => inlineDiagramAssetEntries(a.inlineDiagrams))
+            .filter(item => !remainingDiagramIds.has(item.assetId))
+            .map(item => ({ kind: 'inline-image', assetId: item.assetId, format: item.format ?? 'png' })),
+          ...articles.flatMap(a => coverAssetEntries(a))
+            .filter(item => !remainingCoverKeys.has(`${item.id}.${item.format}`))
+            .map(item => ({ kind: 'cover', id: item.id, format: item.format })),
+          ...articles.flatMap(a => articlePrepAssetRefs(a))
+            .map(item => ({ kind: 'prep-asset', assetId: item.assetId, ext: item.ext })),
+        ])
+        if (additions.length) {
+          state.pendingAssetCleanup = mergePendingAssets(state.pendingAssetCleanup, additions)
+        }
+        return { additions, deletedIds: articles.map(a => a.id) }
+      })
+      const flush = await flushPendingAssetCleanup(store, prepStore)
+      const queuedKeys = new Set(queued.additions.map(pendingAssetKey))
+      const failedCount = flush.remaining.filter(item => queuedKeys.has(pendingAssetKey(item))).length
+      const snapshot = await snap()
+      const assetCleanup = { ok: failedCount === 0, failedCount, pendingCount: flush.remaining.length }
+      const deleteWarning = failedCount > 0
+        ? (flush.blockedByStorageProblems
+          ? `稿件已删除，但工作区存在异常备份或损坏记录，已暂停清理 ${failedCount} 个附件文件${flush.storageProblems?.[0] ? `（${flush.storageProblems[0]}）` : ''}，已记录以便稍后重试。`
+          : `稿件已删除，但有 ${failedCount} 个附件文件未能清理，已记录以便稍后重试。`)
+        : null
+      return json(res, 200, {
+        ...snapshot,
+        deletedIds: queued.deletedIds,
         assetCleanup,
         ...(deleteWarning ? { warnings: [deleteWarning] } : {}),
       })
@@ -5360,7 +5423,7 @@ export async function route(deps, req, res) {
         }
       } else if (promoted.mode === 'ai') {
         if (body.skipPipeline !== true && article && article.blocks.length === 0 && !pipeline.job(promoted.articleId)) {
-          pipeline.draft?.(promoted.articleId)
+          pipeline.draft?.(promoted.articleId, { draftPlaceholders: body.draftPlaceholders === true, screenshotPlaceholders: body.screenshotPlaceholders === true })
         }
       }
       if (promoted.created && article?.autoGenerate) startAutoGenerate(deps, promoted.articleId)

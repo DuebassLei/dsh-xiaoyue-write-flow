@@ -109,6 +109,27 @@ function mapOutsideInlineCode(line, transform) {
   return out
 }
 
+export function stripDraftPlaceholders(markdown, { draftPlaceholders, screenshotPlaceholders }) {
+  const names = [!draftPlaceholders && '可补|可选|待补', !screenshotPlaceholders && '截图'].filter(Boolean).join('|')
+  if (!names) return markdown
+  const placeholder = new RegExp(String.raw`(?<![!\\])\[(?:${names})[：:][^\]]*\](?![\t ]*[(\[])|【(?:${names})[：:][^】]*】`, 'g')
+  let fence = ''
+  return markdown.split('\n').map(line => {
+    const mark = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
+    if (fence) {
+      if (mark && mark[1].startsWith(fence) && !mark[2].trim()) fence = ''
+      return line
+    }
+    if (mark) {
+      fence = mark[1]
+      return line
+    }
+    if (/^(?: {4}|\t)/.test(line)) return line
+    const clean = mapOutsideInlineCode(line, part => part.replace(placeholder, ''))
+    return clean !== line && /^\s*(?:(?:>|[-+*]|\d+[.)])\s*)?$/.test(clean) ? '' : clean
+  }).join('\n')
+}
+
 function cleanPlainSegment(seg) {
   // 1. 清理非链接/非图片位置的 \[...\]（例如飞书导出的 \[demo\.mp4\]），但保留 \[不是链接\](url) 与 \!\[...\]
   let out = seg.replace(/(^|[^!\\])\\\[((?:[^\\[\]\n]|\\.)*?)\\\](?!\s*\\?\()/g, (_, pre, inner) => `${pre}[${inner}]`)

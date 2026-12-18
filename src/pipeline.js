@@ -1,7 +1,7 @@
 // 成稿流水线：写正文 → 出标题；对话改稿；按朱雀报告改标红段。
 // 任务在 Host 里跑，关掉页面不会中断；同一篇文章同时只跑一个任务。
 import { callModel, cleanMarkdown, extractJson, loadSkill } from './ai.js'
-import { applyOps, discardSnapshot, fixGroups, fixPlan, HOOK_IDS, numbered, setBody, snapshot, toMarkdown, touch } from './article.js'
+import { applyOps, discardSnapshot, fixGroups, fixPlan, HOOK_IDS, numbered, setBody, snapshot, stripDraftPlaceholders, toMarkdown, touch } from './article.js'
 import { BANNER_STYLES, bannerGuide, bannerRules, DEFAULT_BANNER, normalizeSpec } from './banner.js'
 import { checkBanner, detectionText } from './layout.js'
 import { removeInlineImages } from './inline-assets.js'
@@ -20,8 +20,7 @@ import { MAX_DIGEST, sliceUtf16Safe } from './wechat-meta.js'
 const DRAFT_RULES = `# 本次输出要求
 - 只输出文章本身的 Markdown，不要任何解释、前言或结语说明。
 - 第一行是 \`# 标题\`，小节用 \`## 小标题 | 英文关键词\`：竖线后按该节实际内容提炼 1～2 个简短全大写英文词组（用 \` · \` 连接，如 \`LAUNCH · DISTRIBUTION\`、\`COST · CREATIVE ITERATION\`），贴合具体内容且各节不重复，不要写 \`PART 01\`、\`SUMMARY\`、\`OVERVIEW\` 这类固定编号或空泛套话。
-- 只用素材里出现过的事实、数字和经历。缺真实细节的地方写 \`[可补：需要什么]\` 占位，不要编造。
-- 需要截图的地方写 \`[截图：内容]\` 占位。`
+- 只用素材里出现过的事实、数字和经历，不要编造。`
 
 const TITLE_RULES = `# 本次输出要求
 为文章写 5 个候选标题和一条精简摘要。
@@ -140,10 +139,16 @@ export class Pipeline {
   }
 
   /** 按选题和素材写正文，写完接着出标题。 */
-  draft(articleId, { attemptNote = '' } = {}) {
+  draft(articleId, { attemptNote = '', draftPlaceholders = false, screenshotPlaceholders = false } = {}) {
     return this.start(articleId, 'draft', '写正文', async job => {
       const article = await this.article(articleId)
-      const system = `${await loadSkill('writer', this.skillsDir)}\n\n${DRAFT_RULES}`
+      const placeholderRule = draftPlaceholders
+        ? '- 本次启用待补标记。仅在缺少支撑核心观点的真实细节、数据或经历时，用 `[可补：具体要补什么]` 标出。'
+        : '- 本次关闭待补标记，此设置优先于写作风格。缺少事实时基于现有材料自然收束，省略无法证实的细节，不留 `[可补：…]`、`[可选：…]` 或其他待补标记。'
+      const screenshotRule = screenshotPlaceholders
+        ? '- 本次启用截图提示。仅在读者需要看见操作界面、配置或结果的位置，用 `[截图：画面内容说明]` 标出。'
+        : '- 本次关闭截图提示，不输出 `[截图：…]` 占位；如素材中有图片线索，改用文字说明，不编造图片内容。'
+      const system = `${await loadSkill('writer', this.skillsDir)}\n\n${DRAFT_RULES}\n${placeholderRule}\n${screenshotRule}`
       const cleanAttempt = String(attemptNote ?? '').trim().slice(0, 400)
       const user = [
         `选题：${article.topic || '（作者没有写选题，请从素材里提炼）'}`,
@@ -155,7 +160,8 @@ export class Pipeline {
         const target = state.articles.find(a => a.id === articleId)
         if (!target) return []
         const previous = target.inlineDiagrams ?? []
-        setBody(target, cleanMarkdown(text))
+        const markdown = cleanMarkdown(text)
+        setBody(target, stripDraftPlaceholders(markdown, { draftPlaceholders, screenshotPlaceholders }))
         target.notice = null
         touch(target)
         return previous

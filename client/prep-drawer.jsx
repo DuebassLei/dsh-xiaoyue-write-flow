@@ -46,7 +46,7 @@ function BagDrawerContent({ bag, hasModel, extractOpen, onOpenExtract, onClose, 
   const [menu, setMenu] = React.useState(null) // 'more' | 'delete' | 'foot'
   const [deleteNotesToo, setDeleteNotesToo] = React.useState(false)
   const [promoting, setPromoting] = React.useState('')
-  const [visuals, setVisuals] = React.useState({ cover: false, coverStyle: 'classic', coverCount: 1, inline: false, inlineStyle: '' })
+  const [visuals, setVisuals] = React.useState({ cover: false, coverStyle: 'classic', coverCount: 1, inline: false, inlineStyle: '', draftPlaceholders: false, screenshotPlaceholders: false })
   const [mdDragOver, setMdDragOver] = React.useState(false)
 
   const fileInputRef = React.useRef(null)
@@ -251,6 +251,8 @@ function BagDrawerContent({ bag, hasModel, extractOpen, onOpenExtract, onClose, 
       const res = await submitPromotion({
         bagId: bag.id,
         mode,
+        ...(mode === 'ai' && visuals.draftPlaceholders ? { draftPlaceholders: true } : {}),
+        ...(mode === 'ai' && visuals.screenshotPlaceholders ? { screenshotPlaceholders: true } : {}),
         ...(auto ? { auto } : {}),
         ...(mode === 'import' ? { markdown } : {}),
       })

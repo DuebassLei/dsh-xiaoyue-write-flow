@@ -2716,6 +2716,15 @@ button.ws-home-title::after { content: ''; position: absolute; inset: 0; border-
 .ws-home-row-actions .is-danger { color: var(--ink2); }
 .ws-home-row-actions .is-danger:hover { color: var(--bad); }
 .ws-home-row.is-archived .ws-home-row-status { display: none; }
+.ws-home-selectbar { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 2px 0 6px; color: var(--ink2); font-size: 12.5px; }
+.ws-home-select-all { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; }
+.ws-home-select-all input, .ws-home-select input { width: 15px; height: 15px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.ws-home-select-all input:disabled, .ws-home-select input:disabled { cursor: default; opacity: .55; }
+.ws-home-select-count { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; }
+.ws-home-selectbar .ws-home-select-delete { min-height: 30px; padding: 0 12px; font-size: 12.5px; }
+.ws-home-select { display: inline-flex; align-items: center; flex: none; min-height: 24px; }
+.ws-delete-article-list { display: grid; gap: 4px; max-height: 168px; overflow: auto; margin: 8px 0 0; padding: 0; list-style: none; font-size: 13px; }
+.ws-delete-article-list li { padding: 5px 8px; border-radius: 6px; background: var(--hover); overflow-wrap: anywhere; }
 .ws-home-read-summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
 .ws-home-read-summary > :last-child { grid-column: 2; }
 .ws-home-bar-track { display: flex; height: 4px; border-radius: 2px; background: var(--line); }

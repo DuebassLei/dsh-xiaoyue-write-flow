@@ -310,6 +310,8 @@ export function PrepView({ data }) {
         noteIds: ids,
         title: directPromote.title.trim() || deriveNoteTitle(selectedNoteObjects) || '未命名选题',
         mode,
+        ...(mode === 'ai' && directPromote.draftPlaceholders ? { draftPlaceholders: true } : {}),
+        ...(mode === 'ai' && directPromote.screenshotPlaceholders ? { screenshotPlaceholders: true } : {}),
       })
       if (res?.articleId) {
         clearSelection()
@@ -741,6 +743,8 @@ export function PrepView({ data }) {
           onAssign={bag => void handleBatchAssign(bag)}
           promote={directPromote}
           onPromoteTitleChange={title => setDirectPromote(prev => (prev ? { ...prev, title } : prev))}
+          onPromotePlaceholdersChange={draftPlaceholders => setDirectPromote(prev => (prev ? { ...prev, draftPlaceholders } : prev))}
+          onPromoteScreenshotsChange={screenshotPlaceholders => setDirectPromote(prev => (prev ? { ...prev, screenshotPlaceholders } : prev))}
           onClosePromote={() => setDirectPromote(null)}
           onRunPromote={mode => void runDirectPromote(mode)}
           onTogglePromote={openDirectPromoteConfirm}

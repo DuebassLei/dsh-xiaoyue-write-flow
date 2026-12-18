@@ -8,7 +8,7 @@ import { coverStylePreviews } from './cover-style-previews.js'
 import React from 'react'
 import { cardMarkdown, emphasisFormats, formatSelection, insertFormats } from './editor-format.js'
 import { ColophonSlipModal } from './colophon-slip.jsx'
-import { act, checkCloudBannerOnStartup, confirmAction, copyDetectionText, copyMarkdown, copyText, countCurrentParagraphDrafts, deleteArticle, deleteCustomCoverStyle, dismissCloudBanner, getState, loadCoverStyles, loadInlineStyles, loadInsights, loadLayout, loadRevisions, loadSettings, loadVersion, mutateGrowth, openColophonSlip, openCustomCoverStyleWizard, openStyleWizard, previewMarkdownReimport, refresh, reimportMarkdown, rememberArticleView, rememberLayoutPreview, replaceArticleText, retryAssetCleanup, runCloudBannerAction, setQuickCaptureOpen, setState, toast, uploadImage, uploadReport, useAllTimeReads, useStudio } from './state.js'
+import { act, checkCloudBannerOnStartup, confirmAction, copyDetectionText, copyMarkdown, copyText, countCurrentParagraphDrafts, deleteArticle, deleteArchivedMany, deleteCustomCoverStyle, dismissCloudBanner, getState, loadCoverStyles, loadInlineStyles, loadInsights, loadLayout, loadRevisions, loadSettings, loadVersion, mutateGrowth, openColophonSlip, openCustomCoverStyleWizard, openStyleWizard, previewMarkdownReimport, refresh, reimportMarkdown, rememberArticleView, rememberLayoutPreview, replaceArticleText, retryAssetCleanup, runCloudBannerAction, setQuickCaptureOpen, setState, toast, uploadImage, uploadReport, useAllTimeReads, useStudio } from './state.js'
 import { describeCloudBanner } from './cloud-sync-model.js'
 import { DshModelDialog } from './model-dialog.jsx'
 import { SettingsDialog } from './settings-dialog.jsx'
@@ -4043,6 +4043,8 @@ export function NewDialog() {
   const [attemptNote, setAttemptNote] = React.useState(savedDraft?.attemptNote ?? '')
   const [material, setMaterial] = React.useState(savedDraft?.material ?? '')
   const [markdown, setMarkdown] = React.useState(savedDraft?.markdown ?? '')
+  const [draftPlaceholders, setDraftPlaceholders] = React.useState(savedDraft?.draftPlaceholders ?? false)
+  const [screenshotPlaceholders, setScreenshotPlaceholders] = React.useState(savedDraft?.screenshotPlaceholders ?? false)
   const [autoCover, setAutoCover] = React.useState(savedDraft?.autoCover ?? false)
   const [autoCoverStyle, setAutoCoverStyle] = React.useState(savedDraft?.autoCoverStyle ?? 'classic')
   const [autoCoverCount, setAutoCoverCount] = React.useState(savedDraft?.autoCoverCount ?? 1)
@@ -4082,7 +4084,7 @@ export function NewDialog() {
   }, [close])
 
   const openStyleFromNew = () => {
-    setState({ newDialogDraft: { tab, topic, reviewTopic, attemptId, attemptNote, material, markdown, autoCover, autoCoverStyle, autoCoverCount, autoInline, autoInlineStyle } })
+    setState({ newDialogDraft: { tab, topic, reviewTopic, attemptId, attemptNote, material, markdown, draftPlaceholders, screenshotPlaceholders, autoCover, autoCoverStyle, autoCoverCount, autoInline, autoInlineStyle } })
     openStyleWizard(1, { returnTo: 'new' })
   }
   const staleAttemptSelected = Boolean(attemptId && !unlinkedAttempts.some(e => e.id === attemptId))
@@ -4108,6 +4110,8 @@ export function NewDialog() {
         : {
           topic,
           material,
+          ...(draftPlaceholders ? { draftPlaceholders: true } : {}),
+          ...(screenshotPlaceholders ? { screenshotPlaceholders: true } : {}),
           ...(reviewTopic.trim() ? { reviewTopic: reviewTopic.trim() } : {}),
           ...(attemptId ? { attemptId } : {}),
           ...(resolvedAttemptNote ? { attemptNote: resolvedAttemptNote } : {}),
@@ -4277,7 +4281,7 @@ export function NewDialog() {
                     {topic.trim() || '等待输入选题…'}
                   </h3>
                   <p className="ws-new-card-meta">
-                    {materialChars ? `已提供 ${materialChars.toLocaleString('zh-CN')} 字事实素材` : '纯选题起草 · 事实缺失处将自动标 [可补]'}
+                    {materialChars ? `已提供 ${materialChars.toLocaleString('zh-CN')} 字事实素材` : (draftPlaceholders ? '纯选题起草 · 事实缺失处会标 [可补]' : '纯选题起草 · 只写现有事实，不编造')}
                   </p>
                 </div>
 
@@ -4302,6 +4306,21 @@ export function NewDialog() {
                   成稿后直接进入稿面，可逐段质检、对话改稿并一键排版发往公众号。
                 </p>
 
+                <section className="ws-new-auto-box" aria-label="写作选项">
+                  <div className="ws-new-auto-head">
+                    <span className="ws-new-auto-kicker">DRAFT OPTIONS · 写作选项</span>
+                    <span className="ws-new-auto-note">默认关闭</span>
+                  </div>
+                  <label className="ws-new-auto-row">
+                    <input type="checkbox" disabled={locked} checked={draftPlaceholders} onChange={e => setDraftPlaceholders(e.target.checked)} />
+                    <span>事实缺失处标记待补内容</span>
+                  </label>
+                  <label className="ws-new-auto-row">
+                    <input type="checkbox" disabled={locked} checked={screenshotPlaceholders} onChange={e => setScreenshotPlaceholders(e.target.checked)} />
+                    <span>标记建议截图的位置</span>
+                  </label>
+                  <p className="ws-new-auto-hint">开启后会用 [截图：…] 标出适合展示操作界面或结果的位置；不会自动生成图片。</p>
+                </section>
                 <section className="ws-new-auto-box" aria-label="写完自动生成">
                   <div className="ws-new-auto-head">
                     <span className="ws-new-auto-kicker">AUTO VISUALS · 写完自动生成</span>
@@ -5315,10 +5334,14 @@ function DraftHome({ data }) {
   const [olderOpen, setOlderOpen] = React.useState(null)
   const [openFamilies, setOpenFamilies] = React.useState({})
   const [deleteTarget, setDeleteTarget] = React.useState(null)
+  const [selectedArchivedIds, setSelectedArchivedIds] = React.useState(() => new Set())
+  const [batchDeleteIds, setBatchDeleteIds] = React.useState(null)
   const pending = useStudio(s => s.pending)
   const now = useMinuteNow()
   const deleting = pending === 'articles/delete'
+  const batchDeleting = pending === 'articles/delete-batch'
   const { mounted: deleteMounted, closing: deleteClosing, value: activeDeleteTarget } = usePresenceValue(deleteTarget)
+  const { mounted: batchDeleteMounted, closing: batchDeleteClosing, value: activeBatchDeleteIds } = usePresenceValue(batchDeleteIds)
   // 阅读数始终按全时段，取不到就不显示。
   const reads = useAllTimeReads()
   const home = React.useMemo(
@@ -5332,13 +5355,37 @@ function DraftHome({ data }) {
     if (!latest || !canDeleteDraft(latest)) setDeleteTarget(null)
   }, [data.articles, deleteTarget])
   React.useEffect(() => {
-    if (!deleteTarget) return
+    if (!batchDeleteIds?.length) return
+    const valid = batchDeleteIds.filter(id => {
+      const latest = data.articles.find(item => item.id === id)
+      return latest && canDeleteDraft(latest)
+    })
+    if (valid.length !== batchDeleteIds.length) setBatchDeleteIds(valid.length ? valid : null)
+  }, [data.articles, batchDeleteIds])
+  React.useEffect(() => {
+    if (!selectedArchivedIds.size) return
+    const validIds = new Set(data.articles.filter(item => canDeleteDraft(item)).map(item => item.id))
+    setSelectedArchivedIds(prev => {
+      let removed = false
+      const next = new Set()
+      for (const id of prev) {
+        if (validIds.has(id)) next.add(id)
+        else removed = true
+      }
+      return removed ? next : prev
+    })
+  }, [data.articles, selectedArchivedIds])
+  React.useEffect(() => {
+    if (!deleteTarget && !batchDeleteIds?.length) return
     const onKeyDown = event => {
-      if (event.key === 'Escape' && !deleting) setDeleteTarget(null)
+      if (event.key === 'Escape' && !deleting && !batchDeleting) {
+        setDeleteTarget(null)
+        setBatchDeleteIds(null)
+      }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [deleteTarget, deleting])
+  }, [deleteTarget, batchDeleteIds, deleting, batchDeleting])
   const open = async (draft, target = null) => {
     if (pending) return
     if (target?.type === 'schedule') {
@@ -5379,6 +5426,26 @@ function DraftHome({ data }) {
       }
     }
   }
+  const confirmBatchDelete = async () => {
+    const ids = batchDeleteIds ?? []
+    if (!ids.length || pending) return
+    const targets = data.articles.filter(item => ids.includes(item.id) && canDeleteDraft(item))
+    if (!targets.length) {
+      setBatchDeleteIds(null)
+      return
+    }
+    const result = await deleteArchivedMany(targets.map(item => item.id))
+    if (result.ok) {
+      for (const id of result.deletedIds) clearArticleLocalState(id)
+      setBatchDeleteIds(null)
+      setSelectedArchivedIds(new Set())
+      if (result.assetCleanup?.ok === false) {
+        toast(result.warnings[0] || '稿件已删除，但部分附件未能清理，已记录以便稍后重试。', true)
+      } else {
+        toast(`已永久删除 ${result.deletedIds.length} 篇归档稿件`)
+      }
+    }
+  }
   const handleRetryCleanup = async () => {
     if (pending) return
     const result = await retryAssetCleanup()
@@ -5399,7 +5466,7 @@ function DraftHome({ data }) {
         : '还没有在写的稿件。可以新建文章，或从「已归档」恢复旧稿。'
   // 有搜索词时全部展开；否则用户切换过的按切换结果，其余只展开第一个月。
   const monthOpen = (id, index) => home.hasQuery || (id in openMonths ? openMonths[id] : index === 0)
-  const row = (draft, status, when, { toggle, staticTitle = false, scheduled = false } = {}) => {
+  const row = (draft, status, when, { toggle, staticTitle = false, scheduled = false, selectable = false, selected = false, onSelect = null } = {}) => {
     const title = cleanDisplayTitle(draft.title)
     const moveLabel = draft.archivedAt ? '恢复' : '归档'
     const actions = [
@@ -5414,6 +5481,12 @@ function DraftHome({ data }) {
         {!compact ? <ShelfCover draft={draft} /> : null}
         <div className="ws-home-title-cell">
           <div className="ws-shelf-title-line">
+            {selectable ? (
+              <label className="ws-home-select" onClick={event => event.stopPropagation()}>
+                <input type="checkbox" checked={selected} disabled={Boolean(pending)}
+                  onChange={() => onSelect?.(draft.id)} aria-label={`选择：${title}`} />
+              </label>
+            ) : null}
             {staticTitle ? <span className="ws-home-title" title={title}>{title}</span> : (
               <button type="button" className="ws-home-title" title={title} disabled={Boolean(pending)} onClick={() => open(draft)}>{title}</button>
             )}
@@ -5442,6 +5515,23 @@ function DraftHome({ data }) {
   const activeRow = ({ draft }, toggle) => row(draft,
     <ShelfStep draft={draft} tooltip={tooltip} open={open} busy={Boolean(pending)} />,
     formatShortDate(draft.scheduledFor || draft.updatedAt), { toggle, scheduled: Boolean(draft.scheduledFor) })
+  const allArchivedSelected = home.archived.length > 0 && home.archived.every(draft => selectedArchivedIds.has(draft.id))
+  const toggleArchived = id => setSelectedArchivedIds(prev => {
+    const next = new Set(prev)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    return next
+  })
+  const toggleAllArchived = () => {
+    setSelectedArchivedIds(allArchivedSelected ? new Set() : new Set(home.archived.map(draft => draft.id)))
+  }
+  const openBatchDelete = () => {
+    const ids = data.articles.filter(item => selectedArchivedIds.has(item.id) && canDeleteDraft(item)).map(item => item.id)
+    if (ids.length) setBatchDeleteIds(ids)
+  }
+  const batchDeleteTargets = activeBatchDeleteIds?.length
+    ? data.articles.filter(item => activeBatchDeleteIds.includes(item.id))
+    : []
   const hero = featured ? resolveHeroPlan(featured) : null
   const coverTarget = { view: 'paper', sideTab: 'images' }
   return (
@@ -5452,10 +5542,11 @@ function DraftHome({ data }) {
             <label className="ws-dh-search">
               <Icon name="search" size={14} />
               <input type="search" aria-label="搜索稿件标题" placeholder="搜索稿件" value={query}
-                onChange={event => setQuery(event.target.value)} onKeyDown={event => {
+                onChange={event => { setQuery(event.target.value); setSelectedArchivedIds(new Set()) }} onKeyDown={event => {
                   if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
                   event.preventDefault()
                   setQuery('')
+                  setSelectedArchivedIds(new Set())
                   event.currentTarget.blur()
                 }} />
             </label>
@@ -5494,7 +5585,7 @@ function DraftHome({ data }) {
           <SlidingTabs activeKey={tab} mode="underline" underlineOffset={-1} thumbClassName="ws-home-tab-ink" className="ws-home-tabs" role="tablist" aria-label="稿件分类">
             {HOME_TABS.map(([id, label]) => (
               <button key={id} type="button" role="tab" aria-selected={tab === id} className={`ws-home-tab${tab === id ? ' is-on' : ''}`}
-                onClick={() => setTab(id)}>
+                onClick={() => { setTab(id); setSelectedArchivedIds(new Set()) }}>
                 {label}<span>{home.counts[id]}</span>
               </button>
             ))}
@@ -5588,10 +5679,35 @@ function DraftHome({ data }) {
             )
           }) : null}
           {tab === 'archived' && home.archived.length ? (
-            <ul className="ws-home-list">
-              {home.archived.map(draft => row(draft, <span>归档于</span>,
-                formatShortDate(draft.archivedAt), { staticTitle: true }))}
-            </ul>
+            <>
+              <div className="ws-home-selectbar">
+                <label className="ws-home-select-all">
+                  <input type="checkbox" checked={allArchivedSelected} disabled={Boolean(pending)}
+                    onChange={toggleAllArchived} aria-label="全选已归档稿件" />
+                  全选
+                </label>
+                <span className="ws-home-select-count">
+                  {selectedArchivedIds.size ? `已选 ${selectedArchivedIds.size} 篇` : `共 ${home.archived.length} 篇`}
+                </span>
+                {selectedArchivedIds.size ? (
+                  <>
+                    <button type="button" className="ws-btn is-danger-solid ws-home-select-delete"
+                      disabled={Boolean(pending)} onClick={openBatchDelete}>删除所选（{selectedArchivedIds.size}）</button>
+                    <button type="button" className="ws-link" disabled={Boolean(pending)}
+                      onClick={() => setSelectedArchivedIds(new Set())}>取消选择</button>
+                  </>
+                ) : null}
+              </div>
+              <ul className="ws-home-list">
+                {home.archived.map(draft => row(draft, <span>归档于</span>,
+                  formatShortDate(draft.archivedAt), {
+                    staticTitle: true,
+                    selectable: true,
+                    selected: selectedArchivedIds.has(draft.id),
+                    onSelect: toggleArchived,
+                  }))}
+              </ul>
+            </>
           ) : null}
           {home.empty ? <p className="ws-home-empty">{emptyText}</p> : null}
           {home.empty && tab === 'active' && !home.hasQuery ? (
@@ -5629,6 +5745,37 @@ function DraftHome({ data }) {
               <button type="button" className="ws-btn" disabled={deleting} onClick={() => setDeleteTarget(null)}>取消</button>
               <button type="button" className="ws-btn is-danger-solid" disabled={deleting} onClick={() => void confirmDelete()}>
                 {deleting ? '正在删除…' : '永久删除'}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+      {batchDeleteMounted && activeBatchDeleteIds?.length ? (
+        <div
+          className={`ws-scrim${batchDeleteClosing ? ' is-closing' : ''}`}
+          role="presentation"
+          onClick={event => { if (event.target === event.currentTarget && !batchDeleting) setBatchDeleteIds(null) }}
+        >
+          <div className="ws-dialog ws-delete-article-dialog" role="dialog" aria-modal="true" aria-label="批量永久删除归档稿件">
+            <div className="ws-dialog-head">
+              <h2 className="ws-dialog-title">永久删除归档稿件</h2>
+              <button type="button" className="ws-icon-btn" aria-label="关闭" disabled={batchDeleting} onClick={() => setBatchDeleteIds(null)}><Icon name="close" /></button>
+            </div>
+            <p className="ws-delete-article-lead">
+              确定永久删除选中的<strong>{activeBatchDeleteIds.length} 篇</strong>归档稿件吗？
+            </p>
+            <ul className="ws-delete-article-list">
+              {batchDeleteTargets.map(article => (
+                <li key={article.id}>{cleanDisplayTitle(article.title) || '未命名文章'}</li>
+              ))}
+            </ul>
+            <p className="ws-muted ws-small">
+              删除后将移除这些稿件的正文、修订记录、封面、插图与派生内容，且无法恢复。如需继续保留，请取消或先恢复稿件。
+            </p>
+            <div className="ws-dialog-foot">
+              <button type="button" className="ws-btn" disabled={batchDeleting} onClick={() => setBatchDeleteIds(null)}>取消</button>
+              <button type="button" className="ws-btn is-danger-solid" disabled={batchDeleting} onClick={() => void confirmBatchDelete()}>
+                {batchDeleting ? '正在删除…' : `永久删除 ${activeBatchDeleteIds.length} 篇`}
               </button>
             </div>
           </div>

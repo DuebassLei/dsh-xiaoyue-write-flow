@@ -324,6 +324,37 @@ test('PDF 段落映射：分批仍无效时明确报模型错误且不写入检�
   assert.ok(article.blocks.every(block => block.check === null))
 })
 
+test('流水线：只在开启时保留待补标记，截图和代码不受影响', async () => {
+  const store = new Store(mkdtempSync(join(tmpdir(), 'ws-draft-placeholders-')))
+  const prompts = []
+  const llm = { prepareCall: async () => ({ config: {}, async *stream({ messages, system }) {
+    const isDraft = messages[0].source.task === 'draft'
+    if (isDraft) prompts.push(system)
+    yield { type: 'text-delta', text: isDraft
+      ? '# 草稿\n\n这里有现成的事实[可补：数据]。\n\n- 【待补：经历】\n\n[可选：例子]\n\n[截图：操作界面]\n\n代码示例 `[可补：语法]`。\n\n```txt\n[待补：字面示例]\n```'
+      : '{"titles":["标题甲"],"summary":"摘要"}' }
+    yield { type: 'finish', reason: { kind: 'stop' } }
+  } }) }
+  const services = { llm, agentDefaultModel: { currentSelection: () => ({ provider: 'p', model: 'm' }) } }
+  const pipeline = new Pipeline({ ctx: { get: name => services[name] }, store })
+  const article = createArticle({ topic: '选题' })
+  await store.update(state => { state.articles.push(article) })
+
+  await pipeline.draft(article.id)
+  const without = (await pipeline.article(article.id)).blocks.map(block => block.text)
+  assert.deepEqual(without, ['这里有现成的事实。', '代码示例 `[可补：语法]`。', '```txt\n[待补：字面示例]\n```'])
+
+  await pipeline.draft(article.id, { draftPlaceholders: true, screenshotPlaceholders: true })
+  const withMarkers = (await pipeline.article(article.id)).blocks.map(block => block.text)
+  assert.deepEqual(withMarkers, ['这里有现成的事实[可补：数据]。', '- 【待补：经历】', '[可选：例子]', '[截图：操作界面]', ...without.slice(1)])
+
+  await pipeline.draft(article.id, { screenshotPlaceholders: true })
+  const screenshotOnly = (await pipeline.article(article.id)).blocks.map(block => block.text)
+  assert.deepEqual(screenshotOnly, ['这里有现成的事实。', '[截图：操作界面]', '代码示例 `[可补：语法]`。', '```txt\n[待补：字面示例]\n```'])
+  assert.match(JSON.stringify(prompts[0]), /本次关闭待补标记/)
+  assert.match(JSON.stringify(prompts[1]), /本次启用待补标记/)
+})
+
 test('流水线：写正文 → 出标题 → 对话改稿 → 读报告 → 改标红段', async () => {
   const store = new Store(mkdtempSync(join(tmpdir(), 'ws-store-')))
   const answers = {
@@ -848,6 +879,81 @@ test('articles/delete：严禁未归档直接删除，归档后可永久删除�
   assert.equal(existsSync(join(root, 'articles', target.id)), false)
   assert.equal(existsSync(join(root, 'covers', `${targetCoverId}.png`)), false)
   assert.equal(existsSync(join(root, 'covers', `${keeperCoverId}.png`)), true)
+})
+
+test('articles/delete-batch：批量永久删除归档稿件，整批校验并清理专属封面资产', async () => {
+  const { route } = await import('../src/host.js')
+  const root = mkdtempSync(join(tmpdir(), 'ws-delete-archived-batch-'))
+  const store = new Store(root)
+  const first = createArticle({ markdown: '# 批量删除一\n\n第一篇归档稿。' })
+  const second = createArticle({ markdown: '# 批量删除二\n\n第二篇归档稿。' })
+  const active = createArticle({ markdown: '# 活跃稿\n\n不能删。' })
+  const keeper = createArticle({ markdown: '# 保留稿\n\n保留正文内容。' })
+  const firstCoverId = '33333333-3333-4333-8333-333333333333'
+  const secondCoverId = '44444444-4444-4444-8444-444444444444'
+  const keeperCoverId = '55555555-5555-4555-8555-555555555555'
+  first.archivedAt = new Date().toISOString()
+  second.archivedAt = new Date().toISOString()
+  first.cover = { id: firstCoverId, format: 'png' }
+  second.cover = { id: secondCoverId, format: 'png' }
+  keeper.cover = { id: keeperCoverId, format: 'png' }
+  mkdirSync(join(root, 'covers'), { recursive: true })
+  writeFileSync(join(root, 'covers', `${firstCoverId}.png`), Buffer.from('first-cover'))
+  writeFileSync(join(root, 'covers', `${secondCoverId}.png`), Buffer.from('second-cover'))
+  writeFileSync(join(root, 'covers', `${keeperCoverId}.png`), Buffer.from('keeper-cover'))
+
+  await store.update(state => {
+    state.articles.push(first, second, active, keeper)
+    state.currentId = first.id
+  })
+
+  let busyId = null
+  const deps = { ctx: { get: () => null }, store, pipeline: { job: id => (id === busyId ? { step: 'running' } : null) } }
+  async function request(path, payload = {}) {
+    const req = {
+      url: '/dsh-xiaoyue-write-flow/' + path,
+      method: 'POST',
+      async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(payload)) },
+    }
+    let status = 200
+    let result = null
+    await route(deps, req, {
+      setHeader() {},
+      get statusCode() { return status },
+      set statusCode(code) { status = code },
+      end(value) { result = JSON.parse(value) },
+    })
+    return { status, body: result }
+  }
+
+  // 1. 空选择直接拒绝
+  await assert.rejects(request('articles/delete-batch', { ids: [] }), err => err.status === 400)
+  // 2. 不存在的稿件返回 404
+  await assert.rejects(request('articles/delete-batch', { ids: [first.id, 'a_nonexistent'] }), { status: 404 })
+  // 3. 批次里混入未归档稿件时整批拒绝，不删除任何一篇
+  await assert.rejects(request('articles/delete-batch', { ids: [first.id, active.id] }), err => err.status === 409 && /归档/.test(err.message))
+  assert.equal((await store.read()).articles.length, 4)
+  assert.equal(existsSync(join(root, 'covers', `${firstCoverId}.png`)), true)
+
+  // 4. 任意一篇有进行中任务时整批拒绝
+  busyId = first.id
+  await assert.rejects(request('articles/delete-batch', { ids: [first.id, second.id] }), { status: 409 })
+  busyId = null
+  assert.equal((await store.read()).articles.length, 4)
+  assert.equal(existsSync(join(root, 'covers', `${firstCoverId}.png`)), true)
+
+  // 5. 全部校验通过后一次删除（重复 id 去重），清理专属封面并回退当前稿件
+  const deleted = await request('articles/delete-batch', { ids: [first.id, second.id, first.id] })
+  assert.equal(deleted.status, 200)
+  assert.deepEqual(deleted.body.deletedIds, [first.id, second.id])
+  assert.deepEqual(deleted.body.articles.map(a => a.id), [active.id, keeper.id])
+  assert.equal(deleted.body.assetCleanup?.ok, true)
+  assert.equal(deleted.body.assetCleanup?.failedCount, 0)
+  assert.equal(deleted.body.pendingAssetCleanupCount, 0)
+  assert.equal(existsSync(join(root, 'covers', `${firstCoverId}.png`)), false)
+  assert.equal(existsSync(join(root, 'covers', `${secondCoverId}.png`)), false)
+  assert.equal(existsSync(join(root, 'covers', `${keeperCoverId}.png`)), true)
+  assert.equal((await store.read()).currentId, keeper.id)
 })
 
 test('articles/delete：封面清理失败时保留待清理记录、区分提醒并支持重试与重启自愈', async t => {

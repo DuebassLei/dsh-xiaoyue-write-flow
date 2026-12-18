@@ -59,7 +59,7 @@ export function HotTopicsDrawer({ open, onClose }) {
   const [query, setQuery] = React.useState('')
   const [savingKey, setSavingKey] = React.useState('')
   const [writeTarget, setWriteTarget] = React.useState(null)
-  const [visuals, setVisuals] = React.useState({ cover: false, coverStyle: 'classic', coverCount: 1, inline: false, inlineStyle: '' })
+  const [visuals, setVisuals] = React.useState({ cover: false, coverStyle: 'classic', coverCount: 1, inline: false, inlineStyle: '', draftPlaceholders: false, screenshotPlaceholders: false })
   const aliveRef = React.useRef(true)
   const inflightRef = React.useRef(new Set())
   const catalogBusyRef = React.useRef(false)
@@ -225,7 +225,13 @@ export function HotTopicsDrawer({ open, onClose }) {
       const noted = await prepAct('prep/notes', { text: itemNoteText(item), bagId: bag.id })
       if (!noted) return
       const auto = promotionAutoPayload(visuals)
-      const promoted = await submitPromotion({ bagId: bag.id, mode: 'ai', ...(auto ? { auto } : {}) })
+      const promoted = await submitPromotion({
+        bagId: bag.id,
+        mode: 'ai',
+        ...(visuals.draftPlaceholders ? { draftPlaceholders: true } : {}),
+        ...(visuals.screenshotPlaceholders ? { screenshotPlaceholders: true } : {}),
+        ...(auto ? { auto } : {}),
+      })
       if (!promoted) return
       toast(`已开始写「${bag.title}」`)
       setWriteTarget(null)

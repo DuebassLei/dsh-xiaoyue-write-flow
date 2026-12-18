@@ -205,7 +205,7 @@ export async function openArticleInPaper(articleId, { restore = false } = {}) {
 }
 
 /**
- * 选题袋和热点选题成稿前的封面、配图选择，选项与「从选题写」一致。
+ * 选题袋和热点选题成稿前的写作与配图选项，与「从选题写」一致。
  * @param {{ disabled?: boolean, value: object, onChange: (patch: object) => void }} props
  */
 export function PromotionVisualOptions({ disabled = false, value, onChange }) {
@@ -259,6 +259,14 @@ export function PromotionVisualOptions({ disabled = false, value, onChange }) {
             </>
           ) : <option value="">{styleState?.error ? '风格读取失败' : '正在读取风格…'}</option>}
         </select>
+      </label>
+      <label className="ws-prep-write-check" title="开启后会用 [可补：…] 标出缺少的真实细节；不会编造数据或经历。">
+        <input type="checkbox" disabled={disabled} checked={Boolean(value.draftPlaceholders)} onChange={e => patch({ draftPlaceholders: e.target.checked })} />
+        <span>事实缺失处标记待补内容</span>
+      </label>
+      <label className="ws-prep-write-check" title="开启后会用 [截图：…] 标出适合展示操作界面或结果的位置；不会自动生成图片。">
+        <input type="checkbox" disabled={disabled} checked={Boolean(value.screenshotPlaceholders)} onChange={e => patch({ screenshotPlaceholders: e.target.checked })} />
+        <span>标记建议截图的位置</span>
       </label>
       <section className="ws-prep-write-group" aria-label="写完自动生成">
       <div className="ws-prep-write-group-head">

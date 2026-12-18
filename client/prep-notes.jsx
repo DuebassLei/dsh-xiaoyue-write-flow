@@ -632,6 +632,8 @@ export function BatchDock({
   onAssign,
   promote,
   onPromoteTitleChange,
+  onPromotePlaceholdersChange,
+  onPromoteScreenshotsChange,
   onClosePromote,
   onRunPromote,
   onTogglePromote,
@@ -663,6 +665,14 @@ export function BatchDock({
             </button>
           </div>
           <p className="ws-prep-dock-note">将自动合袋收拢已选 {selectedCount} 条纸条并挂接至稿面</p>
+          <label className="ws-prep-write-check">
+            <input type="checkbox" disabled={busy || !hasModel} checked={Boolean(promote.draftPlaceholders)} onChange={e => onPromotePlaceholdersChange(e.target.checked)} />
+            <span>事实缺失处标记待补内容（仅 AI 起草）</span>
+          </label>
+          <label className="ws-prep-write-check">
+            <input type="checkbox" disabled={busy || !hasModel} checked={Boolean(promote.screenshotPlaceholders)} onChange={e => onPromoteScreenshotsChange(e.target.checked)} />
+            <span>标记建议截图的位置（仅 AI 起草）</span>
+          </label>
           <div className="ws-prep-dock-pop-actions">
             <button type="button" className="ws-prep-btn" disabled={busy} onClick={() => onRunPromote('blank')}>
               {promote.busyMode === 'blank' ? '正在创建…' : '空白稿面（挂原纸条）'}

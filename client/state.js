@@ -306,6 +306,30 @@ export async function deleteArticle(id) {
   }
 }
 
+/** 批量永久删除已归档稿件，并区分稿件删除与附件清理结果。 */
+export async function deleteArchivedMany(ids) {
+  setState({ pending: 'articles/delete-batch' })
+  try {
+    const data = await request('articles/delete-batch', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ids }),
+    })
+    accept(data)
+    return {
+      ok: true,
+      deletedIds: Array.isArray(data.deletedIds) ? data.deletedIds : ids,
+      assetCleanup: data.assetCleanup ?? { ok: true, failedCount: 0, pendingCount: data.pendingAssetCleanupCount ?? 0 },
+      warnings: Array.isArray(data.warnings) ? data.warnings : [],
+    }
+  } catch (err) {
+    toast(err.message, true)
+    return { ok: false, deletedIds: [], assetCleanup: null, warnings: [] }
+  } finally {
+    setState({ pending: null })
+  }
+}
+
 /** 重试清理此前删除稿件时残留的附件文件。 */
 export async function retryAssetCleanup() {
   setState({ pending: 'assets/cleanup' })

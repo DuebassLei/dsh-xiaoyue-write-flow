@@ -21,7 +21,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # 使用独立的 macOS 15 镜像，保留 macOS ARM64 覆盖。
+        os: [ubuntu-latest, windows-latest, macos-15]
         node: ['22']
         include:
           - os: ubuntu-latest
