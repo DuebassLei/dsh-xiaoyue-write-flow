@@ -5491,6 +5491,7 @@ function DraftHome({ data }) {
               <button type="button" className="ws-home-title" title={title} disabled={Boolean(pending)} onClick={() => open(draft)}>{title}</button>
             )}
             {draft.id === featured?.id ? <span className="ws-home-seal">案头</span> : null}
+            {draft.wechatDraftPushedAt ? <span className="ws-wechat-draft-pushed">已推送至草稿箱</span> : null}
             {toggle}
           </div>
           {!compact ? <div className="ws-shelf-detail">

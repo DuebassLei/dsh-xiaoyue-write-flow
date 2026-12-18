@@ -160,6 +160,10 @@ export function loadHotSource(sourceId, { region, refresh = false, signal } = {}
   return request(`prep/hot?${params}`, signal ? { signal } : undefined)
 }
 
+export function loadTopicRadar(items) {
+  return postJson('prep/radar', { items })
+}
+
 function pruneDeriveDrafts(drafts, articles) {
   if (!drafts || !Object.keys(drafts).length) return drafts
   const alive = new Set((articles ?? []).map(a => a.id))
@@ -266,18 +270,22 @@ export async function refresh() {
 
 /** 发一个修改请求，返回是否成功。失败时弹提示，不抛出。 */
 export async function act(path, body = {}, { quiet = false } = {}) {
+  const data = await actResult(path, body, { quiet })
+  return Boolean(data)
+}
+
+export async function actResult(path, body = {}, { quiet = false } = {}) {
   const requestBody = { id: snap.data?.current?.id, ...body }
   setState({ pending: path })
   try {
     const data = await request(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(requestBody) })
-    // 推送草稿箱这类操作会带非致命提醒（比如封面没生成用了占位图），成功后也要让用户看到
     if (Array.isArray(data.warnings) && data.warnings.length) toast(data.warnings.join('\n'))
     accept(data)
-    return true
+    return data
   } catch (err) {
     if (!quiet) toast(err.message, true)
     if (err?.status === 409) void refresh()
-    return false
+    return null
   } finally {
     setState({ pending: null })
   }
@@ -586,6 +594,7 @@ export async function generateDerivative({
   referenceImages = [],
   confirmOverwrite = false,
   runId = '',
+  target = 'toutiao',
 }) {
   const targetId = id ?? snap.data?.current?.id
   let cleanDesignPrompt = ''
@@ -624,6 +633,7 @@ export async function generateDerivative({
           async: true,
         }
         : {}),
+      ...(platform === 'article' ? { target } : {}),
       confirmOverwrite,
     })
     clearDeriveDraft(targetId, platform, activeRunId)
@@ -1130,6 +1140,9 @@ export async function loadInsights(range) {
     if (sequence === insightsRequest) setState({ insightsLoading: null, insightsFailedRange: target, insightsError: err.message })
   }
 }
+
+/** 月排期的产出概览：把当月的排期/发布数和公众号报告里的阅读、涨粉拼在一起。 */
+export const fetchMonthStats = monthKey => request(`insights/month?${new URLSearchParams({ month: monthKey })}`)
 
 export async function importInsights(file) {
   if (!file) return false

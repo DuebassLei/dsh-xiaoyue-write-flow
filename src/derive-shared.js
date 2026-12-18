@@ -1,8 +1,9 @@
 import { contentFingerprint } from './content-fingerprint.js'
 import { normalizePersonalTemplateSnapshot } from './xhs-template-shared.js'
 import { normalizeVisualMatch } from './xhs-visual-match.js'
-export const DERIVE_PLATFORMS = ['thread', 'xhs']
+export const DERIVE_PLATFORMS = ['thread', 'xhs', 'article']
 export const THREAD_VARIANTS = ['jike', 'x']
+export const ARTICLE_TARGETS = ['toutiao', 'baijiahao']
 export const MARKDOWN_TARGETS = ['zhihu', 'juejin', 'blog']
 export const XHS_CARD_KINDS = ['cover', 'compare', 'steps', 'metrics', 'grid', 'list', 'quote', 'end']
 export const XHS_DECK_STYLES = ['tech', 'editorial', 'bold']
@@ -14,6 +15,14 @@ export const DERIVE_LIMITS = {
     maxPosts: 15,
     x: { maxWeighted: 270 }, // X 预留 "12/15 " 编号空间
     jike: { maxChars: 500 },
+  },
+  article: {
+    title: 30,
+    summary: [40, 120],
+    tags: [2, 5],
+    tagChars: 12,
+    body: [600, 6000],
+    designPrompt: 6000,
   },
   xhs: {
     title: 20,
@@ -1204,6 +1213,71 @@ export function normalizeThread(raw, { variant = 'jike', blockIds = [], sourceTe
   }
 
   return { variant, posts, warnings }
+}
+
+/** 资讯平台（头条号 / 百家号）派生稿：短标题 + 摘要 + 正文 + 话题标签，正文保留 Markdown 结构。 */
+export function normalizeArticleDerive(raw, { target = 'toutiao', blockIds = [], sourceText = '', status = 502 } = {}) {
+  if (!ARTICLE_TARGETS.includes(target)) {
+    throw fail(`不支持的资讯平台：${target}（可选：${ARTICLE_TARGETS.join('、')}）。`, 400)
+  }
+  if (!raw || typeof raw !== 'object') {
+    throw fail('派生稿格式无效，必须是 JSON 对象。', status)
+  }
+  const limits = DERIVE_LIMITS.article
+  const warnings = []
+  const errors = []
+
+  const cleanText = (value, label, { max, min = 0 }) => {
+    if (typeof value !== 'string' || CONTROL_CHARS.test(value)) {
+      errors.push(`${label}格式无效`)
+      return null
+    }
+    const text = value.replace(/\r\n/g, '\n').trim()
+    if (!text) {
+      errors.push(`${label}内容为空`)
+      return null
+    }
+    if (charCount(text) > max) {
+      errors.push(`${label}超出 ${max} 字上限（当前 ${charCount(text)}）`)
+      return null
+    }
+    if (min > 0 && charCount(text) < min) {
+      warnings.push(`${label}只有 ${charCount(text)} 字，偏短`)
+    }
+    return text
+  }
+
+  const title = cleanText(raw.title, '标题', { max: limits.title })
+  const summary = cleanText(raw.summary, '摘要', { max: limits.summary[1], min: limits.summary[0] })
+  const body = cleanText(raw.body, '正文', { max: limits.body[1], min: limits.body[0] })
+
+  const tags = []
+  if (Array.isArray(raw.tags)) {
+    raw.tags.forEach((item, index) => {
+      const no = index + 1
+      if (typeof item !== 'string' || CONTROL_CHARS.test(item)) return
+      const tag = item.replace(/^#+/, '').trim()
+      if (!tag) return
+      if (charCount(tag) > limits.tagChars) {
+        errors.push(`第 ${no} 个话题标签超出 ${limits.tagChars} 字上限`)
+        return
+      }
+      if (tags.length < limits.tags[1] && !tags.includes(tag)) tags.push(tag)
+    })
+    if (tags.length < limits.tags[0]) warnings.push(`话题标签只有 ${tags.length} 个，建议 ${limits.tags[0]}–${limits.tags[1]} 个`)
+  } else {
+    warnings.push('缺少话题标签')
+  }
+
+  if (errors.length) throw fail(`${errors.join('；')}。`, status, { issues: errors })
+  if (sourceText && body) {
+    const badFacts = unsupportedFacts(body, sourceText)
+    if (badFacts.length) warnings.push(`正文出现原文没有的数字：${badFacts.join('、')}`)
+  }
+
+  const validIds = new Set(blockIds)
+  const source = filterSourceIds(raw.source, validIds)
+  return { target, title, summary, body, tags, source, warnings }
 }
 
 export function enforceXhsDarkSurfaceContrast(html, css) {

@@ -438,6 +438,33 @@ test('image-compat 路由：测试连接与拉取模型', async () => {
   assert.ok(!broken.body.error.includes(COMPAT.compatKey))
 })
 
+test('llm-compat 路由：拉取自定义模型列表，文案面向聊天模型', async () => {
+  const seen = []
+  const fetchImpl = async (url, init = {}) => {
+    seen.push({ url: String(url), init })
+    return jsonRes({ data: [{ id: 'deepseek-chat' }, { id: 'qwen3-max' }, { id: 'glm-4.6' }] })
+  }
+  const lib = await setupLibrary({ fetchImpl })
+  await updateSettings(lib.store.root, { llmBaseUrl: 'https://api.agnes-ai.cn/v1', llmApiKey: 'sk-llm-secret', llmModel: 'deepseek-chat' })
+  const pub = publicSettings(await readSettings(lib.store.root))
+  assert.equal(pub.llmKeySet, true)
+  assert.ok(!JSON.stringify(pub).includes('sk-llm-secret'))
+
+  const res = await lib.request('llm-compat/models', {})
+  assert.equal(res.status, 200, res.body.error)
+  assert.equal(res.body.count, 3)
+  assert.deepEqual(res.body.models, ['deepseek-chat', 'qwen3-max', 'glm-4.6'])
+  assert.equal(seen.at(-1).url, 'https://api.agnes-ai.cn/v1/models')
+  assert.equal(seen.at(-1).init.headers.authorization, 'Bearer sk-llm-secret')
+
+  const denied = await setupLibrary({ fetchImpl: async () => jsonRes({ error: { message: 'bad key' } }, 401) })
+  await updateSettings(denied.store.root, { llmBaseUrl: 'https://api.agnes-ai.cn/v1', llmApiKey: 'sk-llm-secret' })
+  await assert.rejects(
+    denied.request('llm-compat/models', {}),
+    err => /自定义模型接口鉴权失败/.test(err.message) && !/生图/.test(err.message),
+  )
+})
+
 test('generateCompatCover: surfaces non-standard JSON error bodies on HTTP 500 with key redaction', async () => {
   const token = COMPAT.compatKey
   const cases = [

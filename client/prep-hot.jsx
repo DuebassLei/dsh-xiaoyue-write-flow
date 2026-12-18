@@ -1,7 +1,7 @@
 import React from 'react'
 import { SlidingTabs, usePresence } from './motion.jsx'
 import { PrepIcon, PromotionVisualOptions, promotionAutoPayload, submitPromotion } from './prep-shared.jsx'
-import { loadHotCatalog, loadHotSource, prepAct, setState, toast } from './state.js'
+import { loadHotCatalog, loadHotSource, loadTopicRadar, prepAct, setState, toast } from './state.js'
 
 const HOT_HOME_FALLBACK = 'https://yiktt.github.io/hotboard/'
 
@@ -58,6 +58,8 @@ export function HotTopicsDrawer({ open, onClose }) {
   const [entries, setEntries] = React.useState({})
   const [query, setQuery] = React.useState('')
   const [savingKey, setSavingKey] = React.useState('')
+  const [radar, setRadar] = React.useState({})
+  const radarRef = React.useRef('')
   const [writeTarget, setWriteTarget] = React.useState(null)
   const [visuals, setVisuals] = React.useState({ cover: false, coverStyle: 'classic', coverCount: 1, inline: false, inlineStyle: '', draftPlaceholders: false, screenshotPlaceholders: false })
   const aliveRef = React.useRef(true)
@@ -161,6 +163,21 @@ export function HotTopicsDrawer({ open, onClose }) {
     void fetchEntry(activeSource, requestRegion)
   }, [open, activeSource, requestRegion, entries, fetchEntry])
 
+  const items = activeEntry?.items ?? []
+
+  // 选题雷达：榜单条目加载完成后批量匹配历史相似稿。必须放在任何提前 return 之前，保证 Hook 调用顺序稳定。
+  React.useEffect(() => {
+    if (!activeSource || !items.length) return
+    const key = `${activeKey}:${items.length}:${items[0]?.url ?? ''}`
+    if (radarRef.current === key) return
+    radarRef.current = key
+    let cancelled = false
+    loadTopicRadar(items.map(item => ({ title: item.title, url: item.url })))
+      .then(data => { if (!cancelled) setRadar(data?.radar ?? {}) })
+      .catch(() => { if (!cancelled) setRadar({}) })
+    return () => { cancelled = true }
+  }, [activeKey, items, activeSource])
+
   React.useEffect(() => {
     if (!open) return undefined
     const onKey = event => {
@@ -262,7 +279,6 @@ export function HotTopicsDrawer({ open, onClose }) {
 
   const attribution = catalog?.attribution || { name: '今日热榜', url: HOT_HOME_FALLBACK }
   const attributionUrl = /^https?:\/\//i.test(attribution.url || '') ? attribution.url : HOT_HOME_FALLBACK
-  const items = activeEntry?.items ?? []
   const state = activeEntry?.status ?? ''
   const keyword = query.trim().toLowerCase()
   const visibleRows = items
@@ -304,6 +320,7 @@ export function HotTopicsDrawer({ open, onClose }) {
           const noteTag = rowTag('note', item, index)
           const bagTag = rowTag('bag', item, index)
           const writeTag = rowTag('write', item, index)
+          const hit = radar[item.url] ?? null
           return (
             <li key={`${index}\u0001${item.url}`} className="ws-prep-hot-item">
               <span className={`ws-prep-hot-rank${index < 3 ? ' is-top' : ''}`} aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
@@ -311,6 +328,12 @@ export function HotTopicsDrawer({ open, onClose }) {
                 <a className="ws-prep-hot-title" href={item.url} target="_blank" rel="noopener noreferrer" title={item.title}>{item.title}</a>
                 {item.score || item.hot ? (
                   <span className="ws-prep-hot-heat">{item.score ? `${item.score} 分` : item.hot}</span>
+                ) : null}
+                {hit ? (
+                  <span className="ws-prep-hot-radar" title={hit.matches.map(row => row.title).join('\n')}>
+                    <b>你写过相近的</b>
+                    {hit.verdict ? <span>{hit.verdict}</span> : <span>{`《${hit.matches[0].title}》· ${hit.matches[0].readsLabel}`}</span>}
+                  </span>
                 ) : null}
               </div>
               <div className="ws-prep-hot-acts">

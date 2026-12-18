@@ -10,6 +10,7 @@ import { listInlineStyles, readInlineStyleCatalog } from '../src/inline-skill.js
 import {
   analyzeInlineDiagrams,
   captureDiagramAnalysis,
+  createManualDiagram,
   insertDiagramBlock,
   mergeDiagramSuggestions,
   parseDiagramSuggestions,
@@ -80,6 +81,18 @@ test('建议刷新：保留忽略、手动、已生成和已插入记录，不�
   assert.equal(next[0].status, 'suggested')
   assert.ok(next[0].id)
   assert.equal(next[0].sourceHash, sourceHash(d.text))
+})
+
+test('手动添加插图记录保留锚点版本并拒绝重复段落', () => {
+  const article = createArticle({ markdown: '# 标题\n\n第一段\n\n第二段' })
+  const [first, second] = article.blocks
+  const diagram = createManualDiagram(article, second, { title: '模块关系', brief: '中心节点连接左右两个模块。' })
+  assert.equal(diagram.manual, true)
+  assert.equal(diagram.source, 'manual')
+  assert.equal(diagram.status, 'suggested')
+  assert.equal(diagram.sourceHash, sourceHash(second.text))
+  assert.throws(() => createManualDiagram(article, second, { title: '重复', brief: '重复段落' }), /一个段落只保留一条/)
+  assert.throws(() => createManualDiagram(article, first, { title: '', brief: '说明' }), /请填写标题/)
 })
 
 test('恶意正文只作为数据发送，模型不能通过额外字段指定执行动作', async () => {

@@ -292,6 +292,8 @@ test('host 接口 wechat/draft/start 异步追踪进度并支持 dismiss 清除�
     assert.equal(finalSnap.current.draftJob.status, 'succeeded')
     assert.equal(finalSnap.current.draftJob.mediaId, 'DRAFT-99')
     assert.equal(finalSnap.current.draftJob.images[0].status, 'done')
+    const persisted = (await store.read()).articles.find(item => item.id === article.id)
+    assert.match(persisted.wechatDraftPushedAt, /^\d{4}-\d{2}-\d{2}T/)
 
     const dismissRes = mockRes()
     await handler(

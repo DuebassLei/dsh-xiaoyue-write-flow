@@ -63,8 +63,8 @@ export function parseDiagramSuggestions(payload, blocks, { limit = MAX_DIAGRAM_S
 export function mergeDiagramSuggestions(article, suggestions, { blockId = null } = {}) {
   const current = Array.isArray(article.inlineDiagrams) ? article.inlineDiagrams : []
   const kept = blockId
-    ? current.filter(item => item.anchorId !== blockId || Boolean(item.assetId) || !['suggested', 'failed'].includes(item.status))
-    : current.filter(item => Boolean(item.assetId) || (item.status !== 'failed' && (item.status !== 'suggested' || item.manual)))
+    ? current.filter(item => item.anchorId !== blockId || Boolean(item.assetId) || (item.source === 'manual' && !item.pendingAnalysis) || !['suggested', 'failed'].includes(item.status))
+    : current.filter(item => Boolean(item.assetId) || item.source === 'manual' || (item.status !== 'failed' && (item.status !== 'suggested' || item.manual)))
   const occupied = new Set(kept.map(item => item.anchorId))
   const anchors = new Map(article.blocks.map(block => [block.id, block]))
   const added = []
@@ -154,5 +154,25 @@ export function insertDiagramBlock(article, diagramId, { expectedAnchorHash, acc
 }
 
 export function inlineAnchorOccupied(article, diagram, anchorId) {
-  return article.inlineDiagrams?.some(item => item.id !== diagram.id && item.anchorId === anchorId && item.status !== 'ignored')
+  return article.inlineDiagrams?.some(item => item.id !== diagram?.id && item.anchorId === anchorId && item.status !== 'ignored')
+}
+
+export function createManualDiagram(article, anchor, { title, brief }) {
+  const cleanTitle = requiredText(title, LIMITS.title)
+  const cleanBrief = requiredText(brief, LIMITS.brief)
+  if (!cleanTitle || !cleanBrief) {
+    throw Object.assign(new Error(`请填写标题（最多 ${LIMITS.title} 字符）和画面说明（最多 ${LIMITS.brief} 字符）。`), { status: 400 })
+  }
+  if (inlineAnchorOccupied(article, null, anchor.id)) {
+    throw Object.assign(new Error('这个段落已有插图候选，一个段落只保留一条。'), { status: 409 })
+  }
+  const diagram = {
+    id: randomUUID(), anchorId: anchor.id, sourceHash: sourceHash(anchor.text),
+    kind: 'concept', title: cleanTitle, reason: '手动添加', brief: cleanBrief,
+    status: 'suggested', manual: true, source: 'manual', createdAt: new Date().toISOString(),
+  }
+  article.inlineDiagrams = [...(article.inlineDiagrams ?? []), diagram]
+  article.inlineMessage = null
+  touch(article)
+  return diagram
 }

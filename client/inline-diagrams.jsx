@@ -8,7 +8,7 @@ import cozyPreview from './assets/inline-styles/cozy-handdrawn.webp'
 import doodlePreview from './assets/inline-styles/tech-doodle.webp'
 import cartoonPreview from './assets/inline-styles/cartoon-infographic.webp'
 import saasPreview from './assets/inline-styles/saas-flat.webp'
-import { act, loadSettings, openCustomInlineStyleWizard, setState, useStudio } from './state.js'
+import { act, actResult, getState, loadSettings, openCustomInlineStyleWizard, setState, useStudio } from './state.js'
 import { apiUrl } from './runtime.js'
 import { useDialogClose } from './motion.jsx'
 import { CustomInlineTestBanner } from './custom-inline-style.jsx'
@@ -363,12 +363,14 @@ export function InlineDiagramPane({ article, cloudinaryReady, onReviewJump, unsa
         ) : null}
       </div>
       <div className="ws-il-head-actions">
+        <button type="button" className="ws-link" disabled={!canAnalyze} onClick={() => setState({ dialog: { type: 'inline-diagram', mode: 'manual' } })}>手动添加</button>
+        <span className="ws-il-head-sep" aria-hidden="true" />
         <button type="button" className="ws-link" disabled={!canAnalyze} onClick={() => act('inline-diagrams/analyze', { id: article.id })}>分析正文</button>
         <span className="ws-il-head-sep" aria-hidden="true" />
         <button type="button" className="ws-link" disabled={!canAnalyze} onClick={() => setState({ dialog: { type: 'inline-diagram', mode: 'blocks' } })}>指定段落</button>
       </div>
     </div>
-    {unsavedCount ? <p className="ws-il-notice is-warn">有 {unsavedCount} 段未保存修改，分析前请先保存。</p> : null}
+    {unsavedCount ? <p className="ws-il-notice is-warn">有 {unsavedCount} 段未保存修改，请先保存再分析或添加插图。</p> : null}
     {article.inlineDiagramJob?.kind === 'analyze' ? <p className="ws-il-notice is-busy" role="status">正在通读正文并寻找配图节点…</p> : null}
     {article.inlineDiagramJob?.kind === 'insert' ? <p className="ws-il-notice is-busy" role="status">{article.inlineDiagramJob.stage === 'inserting' ? '正在核对锚点并插入正文…' : '正在上传图床并校验段落…'}</p> : null}
     {article.inlineDiagramMessage ? (
@@ -488,9 +490,10 @@ export function InlineDiagramPane({ article, cloudinaryReady, onReviewJump, unsa
         <p className="ws-il-empty-title">先建议，再决定生成与插入</p>
         <p className="ws-il-empty-desc">分析后按段落列出配图建议，插入时自动上传至已配置的图床；短稿无需配图时不会强行凑图。</p>
         {canAnalyze ? (
-          <button type="button" className="ws-il-empty-btn" onClick={() => act('inline-diagrams/analyze', { id: article.id })}>
-            分析正文插图
-          </button>
+          <div className="ws-il-empty-actions">
+            <button type="button" className="ws-il-empty-btn" onClick={() => act('inline-diagrams/analyze', { id: article.id })}>分析正文插图</button>
+            <button type="button" className="ws-link" onClick={() => setState({ dialog: { type: 'inline-diagram', mode: 'manual' } })}>手动添加</button>
+          </div>
         ) : null}
       </div>
     ) : null}
@@ -628,6 +631,42 @@ function GenerateDialog({ article, diagram, onClose }) {
           <button type="submit" className="ws-btn is-primary" disabled={!style || !keyReady || busy}>{busy ? '正在提交…' : isRedraw ? '重新生成' : '生成插图'}</button>
         </div>
       </div>
+    </form>}
+  </InlineModal>
+}
+
+function ManualDialog({ article, onClose }) {
+  const occupied = new Set((article.inlineDiagrams ?? []).filter(item => item.status !== 'ignored').map(item => item.anchorId))
+  const [selectedBlockId, setBlockId] = React.useState(null)
+  const blockId = article.blocks.some(block => block.id === selectedBlockId && !occupied.has(block.id))
+    ? selectedBlockId : article.blocks.find(block => !occupied.has(block.id))?.id
+  const [title, setTitle] = React.useState('')
+  const [brief, setBrief] = React.useState('')
+  const [busy, setBusy] = React.useState(false)
+  const submit = async event => {
+    event.preventDefault()
+    if (!blockId || !title.trim() || !brief.trim() || busy) return
+    const { dialog } = getState()
+    setBusy(true)
+    const data = await actResult('inline-diagrams/create', { id: article.id, blockId, title, brief })
+    setBusy(false)
+    if (data?.createdDiagramId && getState().dialog === dialog && data.current?.id === article.id) {
+      openDialog('generate', data.createdDiagramId)
+    }
+  }
+  return <InlineModal label="手动添加正文插图" onClose={onClose}>
+    {requestClose => <form onSubmit={submit}>
+      <div className="ws-dialog-head"><h2 className="ws-dialog-title">手动添加插图</h2><CloseButton onClose={requestClose} /></div>
+      <p className="ws-muted ws-small">选一个正文段落，写下插图标题和画面说明，下一步会进入现有风格选择与生成流程。</p>
+      <label className="ws-field"><span>目标段落</span>
+        <select value={blockId ?? ''} disabled={!blockId || busy} onChange={event => setBlockId(event.target.value)}>
+          {!blockId ? <option value="">没有可用段落</option> : null}
+          {article.blocks.map((block, index) => <option key={block.id} value={block.id} disabled={occupied.has(block.id)}>第 {index + 1} 段{occupied.has(block.id) ? '（已有插图候选）' : ''}：{block.text.replace(/\s+/g, ' ').slice(0, 80)}</option>)}
+        </select>
+      </label>
+      <label className="ws-field"><span>插图标题</span><input value={title} maxLength={60} onChange={event => setTitle(event.target.value)} placeholder="例如：三个模块如何协作" /></label>
+      <label className="ws-field"><span>画面说明</span><textarea value={brief} maxLength={1500} rows={5} onChange={event => setBrief(event.target.value)} placeholder="描述画面要表达的关系、结构、方向或重点元素" /></label>
+      <div className="ws-dialog-foot"><button type="button" className="ws-btn" disabled={busy} onClick={requestClose}>取消</button><button type="submit" className="ws-btn is-primary" disabled={!blockId || !title.trim() || !brief.trim() || busy}>{busy ? '正在创建…' : '继续选择风格'}</button></div>
     </form>}
   </InlineModal>
 }
@@ -891,6 +930,7 @@ export function InlineDiagramDialog({ article, cloudinaryReady }) {
   const onClose = () => setState({ dialog: null })
   const diagram = dialog.diagramId ? article.inlineDiagrams?.find(item => item.id === dialog.diagramId) : null
   if (dialog.mode === 'blocks') return <BlockDialog article={article} onClose={onClose} />
+  if (dialog.mode === 'manual') return <ManualDialog article={article} onClose={onClose} />
   if (!diagram) return null
   if (dialog.mode === 'reanchor') return <BlockDialog article={article} diagram={diagram} onClose={onClose} />
   if (dialog.mode === 'generate') return <GenerateDialog article={article} diagram={diagram} onClose={onClose} />

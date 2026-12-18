@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import {
+  ARTICLE_TARGETS,
   DERIVE_LIMITS,
   DERIVE_PLATFORMS,
   MARKDOWN_TARGETS,
@@ -39,7 +40,8 @@ const sampleSource = '这篇文章介绍了增长 1,200 人，转化率 12.5% �
 test('derive-shared.js 不含任何 node:* 导入以保持浏览器安全', async () => {
   const src = await readFile(new URL('../src/derive-shared.js', import.meta.url), 'utf8')
   assert.doesNotMatch(src, /from\s+['"]node:/)
-  assert.deepEqual(DERIVE_PLATFORMS, ['thread', 'xhs'])
+  assert.deepEqual(DERIVE_PLATFORMS, ['thread', 'xhs', 'article'])
+  assert.deepEqual(ARTICLE_TARGETS, ['toutiao', 'baijiahao'])
   assert.deepEqual(THREAD_VARIANTS, ['jike', 'x'])
   assert.deepEqual(MARKDOWN_TARGETS, ['zhihu', 'juejin', 'blog'])
   assert.equal(DERIVE_LIMITS.thread.x.maxWeighted, 270)

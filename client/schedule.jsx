@@ -1,12 +1,14 @@
 // 排期页：左边周清单，右边待排坞，拖拽即排期。公众号发布是手动的，这里只管排哪天、够不够格发、发完标记。
 import React from 'react'
-import { act, openColophonSlip, openPrepBag, prepAct, setState, toast, useAllTimeReads, useStudio } from './state.js'
+import { act, fetchMonthStats, openColophonSlip, openPrepBag, prepAct, setState, toast, useAllTimeReads, useStudio } from './state.js'
 import { primeCraftAudio } from './sound-craft.js'
 import { addDays, atOn, dayKey, mondayOf, parseDay } from '../src/schedule-time.js'
 import { cleanDisplayTitle } from '../src/article.js'
 import { AnimatedNumber, scrollBehavior, useDialogClose, useDirection, usePresence } from './motion.jsx'
 import { WeekList } from './schedule-week.jsx'
+import { MonthGrid, MonthSummary } from './schedule-month.jsx'
 import { buildWeek, firstOpenDay, overdueElsewhere, safeDayKey } from './schedule-week-model.js'
+import { addMonths, buildMonth, monthKeyFromDate } from './schedule-month-model.js'
 import { Dock } from './schedule-dock.jsx'
 import { dateLabel, Icon, inputTime, openDraft, pad, pubSlot, timeLabel, weekdayName } from './schedule-shared.jsx'
 import { EditorialColophon, EditorialMasthead, ProofBar } from './editorial-chrome.jsx'
@@ -264,7 +266,13 @@ function PublishDialog({ draft, now, onClose, onSave }) {
 
 export function ScheduleView({ data }) {
   const [now, setNow] = React.useState(() => Date.now())
+  const [view, setView] = React.useState('week')
   const [weekKey, setWeekKey] = React.useState(() => dayKey(mondayOf(new Date())))
+  const [monthKey, setMonthKey] = React.useState(() => monthKeyFromDate(new Date()))
+  React.useEffect(() => {
+    if (view === 'month') return
+    setMonthKey(monthKeyFromDate(parseDay(weekKey)))
+  }, [view, weekKey])
   const [picker, setPicker] = React.useState(null)
   const [placeholderPicker, setPlaceholderPicker] = React.useState(null)
   const [publishDraft, setPublishDraft] = React.useState(null)
@@ -279,9 +287,11 @@ export function ScheduleView({ data }) {
   const [locateId, setLocateId] = React.useState(null)
   const [pulseId, setPulseId] = React.useState(null)
   const [flipDir, setFlipDir] = React.useState(0)
+  const [monthStats, setMonthStats] = React.useState(null)
   const flipTimer = React.useRef(null)
-  const weekDir = useDirection(weekKey)
-  const weekSlideClass = weekDir > 0 ? 'ws-slide-next' : weekDir < 0 ? 'ws-slide-prev' : ''
+  const periodKey = view === 'week' ? weekKey : monthKey
+  const periodDir = useDirection(periodKey)
+  const periodSlideClass = periodDir > 0 ? 'ws-slide-next' : periodDir < 0 ? 'ws-slide-prev' : ''
   const cardLocks = React.useRef(new Set())
   const pending = useStudio(s => s.pending)
   const scheduleLocateId = useStudio(s => s.scheduleLocateId)
@@ -293,6 +303,12 @@ export function ScheduleView({ data }) {
     document.addEventListener('visibilitychange', visible)
     return () => { clearInterval(timer); document.removeEventListener('visibilitychange', visible) }
   }, [])
+  React.useEffect(() => {
+    if (view !== 'month') return
+    let live = true
+    fetchMonthStats(monthKey).then(next => { if (live) setMonthStats(next) }, () => { if (live) setMonthStats(null) })
+    return () => { live = false }
+  }, [view, monthKey, data.articles])
   React.useEffect(() => {
     if (!locateId) return
     const card = document.getElementById(`ws-sched-entry-${locateId}`)
@@ -317,6 +333,7 @@ export function ScheduleView({ data }) {
   const scheduled = active.filter(a => a.scheduledFor && !a.publishedAt)
   const placeholders = Array.isArray(data.prepPlaceholders) ? data.prepPlaceholders : []
   const week = buildWeek({ articles: data.articles, placeholders, weekKey, now })
+  const month = buildMonth({ articles: data.articles, placeholders, monthKey, now })
   // 提示文案说的是「之前的周」：看过去的周时别处的过点稿可能在之后，就不提示。
   const elsewhere = week.isPast ? null : overdueElsewhere({ articles: data.articles, placeholders, weekKey, now })
   const relation = week.isCurrent ? '本周' : weekKey === dayKey(addDays(parseDay(currentWeekKey), 7)) ? '下周' : weekKey === dayKey(addDays(parseDay(currentWeekKey), -7)) ? '上周' : null
@@ -462,8 +479,11 @@ export function ScheduleView({ data }) {
   const todayUpcomingCount = upcoming.filter(a => safeDayKey(a.scheduledFor) === todayKey).length
   const weekOverdue = week.days.flatMap(d => d.entries).filter(e => e.overdue).map(e => e.draft)
   const shownOverdue = overExpanded ? weekOverdue : weekOverdue.slice(0, 3)
-  const hasProof = counts.overdue > 0 || todayUpcomingCount > 0 || counts.emptyAhead > 0
-  const rangeMeta = `${monday.getMonth() + 1} 月 ${monday.getDate()} 日 – ${sunday.getMonth() + 1} 月 ${sunday.getDate()} 日${relation ? ` · ${relation}` : ''} · ${zoneLabel(today)}`
+  const hasProof = view === 'week' && (counts.overdue > 0 || todayUpcomingCount > 0 || counts.emptyAhead > 0)
+  const monthDate = parseDay(monthKey)
+  const rangeMeta = view === 'week'
+    ? `${monday.getMonth() + 1} 月 ${monday.getDate()} 日 – ${sunday.getMonth() + 1} 月 ${sunday.getDate()} 日${relation ? ` · ${relation}` : ''} · ${zoneLabel(today)}`
+    : `${monthDate.getFullYear()} 年 ${monthDate.getMonth() + 1} 月 · ${zoneLabel(today)}`
   return (
     <main className="ws-sched">
       <div className="ws-sched-shell">
@@ -472,12 +492,15 @@ export function ScheduleView({ data }) {
           meta={rangeMeta}
           drag
           actions={(
-            <nav className="ws-sched-weeknav" aria-label="切换周">
-              <button type="button" className={`ws-sched-navbtn${flipDir < 0 ? ' is-drag-hover' : ''}`} aria-label="上一周" onClick={() => setWeekKey(dayKey(addDays(monday, -7)))} {...flipZone(-1)}><Icon name="chevronLeft" /></button>
-              <button type="button" className="ws-sched-navbtn is-label" aria-current={week.isCurrent ? 'true' : undefined} onClick={() => setWeekKey(currentWeekKey)}>{week.isCurrent ? '本周' : '回到本周'}</button>
-              <button type="button" className={`ws-sched-navbtn${flipDir > 0 ? ' is-drag-hover' : ''}`} aria-label="下一周" onClick={() => setWeekKey(dayKey(addDays(monday, 7)))} {...flipZone(1)}><Icon name="chevronRight" /></button>
-              {flipDir ? <span className={`ws-sched-flip-hint${flipDir > 0 ? ' is-next' : ''}`} role="status">{flipDir > 0 ? '停一下翻到下周' : '停一下翻到上周'}</span> : null}
+            <>
+            <span className="ws-sched-view-switch" role="group" aria-label="排期视图"><button type="button" className={view === 'week' ? 'is-active' : ''} onClick={() => setView('week')}>周</button><button type="button" className={view === 'month' ? 'is-active' : ''} onClick={() => setView('month')}>月</button></span>
+            <nav className="ws-sched-weeknav" aria-label={view === 'week' ? '切换周' : '切换月'}>
+              <button type="button" className={`ws-sched-navbtn${flipDir < 0 ? ' is-drag-hover' : ''}`} aria-label={view === 'week' ? '上一周' : '上个月'} onClick={() => view === 'week' ? setWeekKey(dayKey(addDays(monday, -7))) : setMonthKey(addMonths(monthKey, -1))} {...flipZone(-1)}><Icon name="chevronLeft" /></button>
+              <button type="button" className="ws-sched-navbtn is-label" onClick={() => view === 'week' ? setWeekKey(currentWeekKey) : setMonthKey(monthKeyFromDate(new Date()))}>{view === 'week' ? (week.isCurrent ? '本周' : '回到本周') : (monthKey === monthKeyFromDate(new Date()) ? '本月' : '回到本月')}</button>
+              <button type="button" className={`ws-sched-navbtn${flipDir > 0 ? ' is-drag-hover' : ''}`} aria-label={view === 'week' ? '下一周' : '下个月'} onClick={() => view === 'week' ? setWeekKey(dayKey(addDays(monday, 7))) : setMonthKey(addMonths(monthKey, 1))} {...flipZone(1)}><Icon name="chevronRight" /></button>
+              {flipDir ? <span className={`ws-sched-flip-hint${flipDir > 0 ? ' is-next' : ''}`} role="status">{flipDir > 0 ? `停一下翻到下${view === 'week' ? '周' : '个月'}` : `停一下翻到上${view === 'week' ? '周' : '个月'}`}</span> : null}
             </nav>
+            </>
           )}
         />
         {hasProof ? (
@@ -515,11 +538,13 @@ export function ScheduleView({ data }) {
             </div>
           </section>
         ) : (
-          <section className="ws-sched-summary" aria-label="周概况">
-            <h1 className="ws-sched-headline">{week.isPast
-              ? <>{weekWord}发了 <AnimatedNumber value={counts.published} /> 篇{counts.overdue ? <>，还有 <AnimatedNumber value={counts.overdue} /> 篇没确认。</> : '。'}</>
-              : <>{weekWord}排了 <AnimatedNumber value={counts.scheduled} /> 篇，已发 <AnimatedNumber value={counts.published} /> 篇，<br />
-                <span>{counts.emptyAhead ? <>还有 <AnimatedNumber value={counts.emptyAhead} /> 天空着。</> : '每天都排上了。'}</span></>}
+          <section className="ws-sched-summary" aria-label={view === 'week' ? '周概况' : '月概况'}>
+            <h1 className="ws-sched-headline">{view === 'month'
+              ? <>{monthDate.getMonth() + 1} 月排了 <AnimatedNumber value={month.counts.scheduled} /> 篇，已发 <AnimatedNumber value={month.counts.published} /> 篇{month.counts.overdue ? <>，还有 <AnimatedNumber value={month.counts.overdue} /> 篇没确认。</> : '。'}</>
+              : week.isPast
+                ? <>{weekWord}发了 <AnimatedNumber value={counts.published} /> 篇{counts.overdue ? <>，还有 <AnimatedNumber value={counts.overdue} /> 篇没确认。</> : '。'}</>
+                : <>{weekWord}排了 <AnimatedNumber value={counts.scheduled} /> 篇，已发 <AnimatedNumber value={counts.published} /> 篇，<br />
+                  <span>{counts.emptyAhead ? <>还有 <AnimatedNumber value={counts.emptyAhead} /> 天空着。</> : '每天都排上了。'}</span></>}
             </h1>
             {elsewhere ? <p className="ws-sched-elsewhere">另有 {elsewhere.count} 篇过点稿在之前的周 · <button type="button" onClick={() => { setScheduleNotice(null); setWeekKey(elsewhere.targetWeekKey); setLocateId(elsewhere.firstId) }}>去看看</button></p> : null}
           </section>
@@ -527,14 +552,20 @@ export function ScheduleView({ data }) {
         <div className="ws-sched-body">
           <section className="ws-sched-main" aria-label="周日程">
             {scheduleNotice ? <div className="ws-sched-notice" role="status">{scheduleNotice.text}<button type="button" className="ws-link" onClick={() => { setWeekKey(scheduleNotice.targetWeek); setScheduleNotice(null) }}>查看当周</button></div> : null}
-            <div key={weekKey} className={weekSlideClass}>
-              <WeekList week={week} now={now} reads={reads} draggingId={draggingId} overDay={overDay} dropTime={dropTime}
+            <div key={periodKey} className={periodSlideClass}>
+              {view === 'week' ? <WeekList week={week} now={now} reads={reads} draggingId={draggingId} overDay={overDay} dropTime={dropTime}
                 onDayDragOver={key => setOverDay(key === dragOrigin ? null : key)} onDayDragLeave={key => setOverDay(current => current === key ? null : current)}
                 onDayDrop={(key, id) => dropOnDay(id, key)} onPickDay={key => setPicker({ id: null, day: key })}
                 onPublish={publish} onCorrect={publish} onUnpublish={unpublishDraft} onPick={pickFor} onUnschedule={unschedule}
                 onOpenPlaceholder={openPrepBag} onReschedulePlaceholder={setPlaceholderPicker} onClearPlaceholder={clearPlaceholderDate}
-                onDragStart={dragStart} onDragEnd={dragEnd} locateId={locateId} pulseId={pulseId} pending={pending} touch={touch} />
+                onDragStart={dragStart} onDragEnd={dragEnd} locateId={locateId} pulseId={pulseId} pending={pending} touch={touch} /> : <MonthGrid month={month} now={now} draggingId={draggingId} overDay={overDay} dropTime={dropTime}
+                onDayDragOver={key => setOverDay(key === dragOrigin ? null : key)} onDayDragLeave={key => setOverDay(current => current === key ? null : key)}
+                onDayDrop={(key, id) => dropOnDay(id, key)} onPickDay={key => setPicker({ id: null, day: key })}
+                onPublish={publish} onCorrect={publish} onUnpublish={unpublishDraft} onPick={pickFor} onUnschedule={unschedule}
+                onOpenPlaceholder={openPrepBag} onReschedulePlaceholder={setPlaceholderPicker} onClearPlaceholder={clearPlaceholderDate}
+                onDragStart={dragStart} onDragEnd={dragEnd} locateId={locateId} pulseId={pulseId} pending={pending} touch={touch} />}
             </div>
+            {view === 'month' ? <MonthSummary stats={monthStats} monthLabel={`${monthDate.getFullYear()} 年 ${monthDate.getMonth() + 1} 月`} /> : null}
             {weekOverdue.length > 0 || elsewhere ? (
               <section id="ws-sched-overdue-sec" className="ws-sched-over-sec" aria-label="过点待确认">
                 <div className="ws-sched-over-head">

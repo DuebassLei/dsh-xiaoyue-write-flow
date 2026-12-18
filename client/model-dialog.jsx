@@ -56,10 +56,11 @@ function CustomLlmPanel({ settings, onRefresh }) {
   const [probing, setProbing] = React.useState(false)
   const [saving, setSaving] = React.useState(false)
   const [probeNote, setProbeNote] = React.useState(null)
+  const [models, setModels] = React.useState([])
   const [showKey, setShowKey] = React.useState(false)
 
   const busy = probing || saving
-  const dirty = apiKey.trim() !== '' || model !== (settings?.llmModel ?? '')
+  const dirty = apiKey.trim() !== '' || model !== (settings?.llmModel ?? '') || baseUrl.trim() !== (settings?.llmBaseUrl ?? '')
 
   const apply = async patch => {
     if (busy) return
@@ -73,14 +74,22 @@ function CustomLlmPanel({ settings, onRefresh }) {
     setShowKey(false)
     setSaving(false)
     setProbeNote(null)
-    // 保存成功后留在面板里，Key 输入框清空表示「保持不变」
+    // 保存成功后让上层重新拉取模型列表（自定义接入提供方要能选）
     if (onRefresh) onRefresh()
+  }
+
+  const buildPatch = () => {
+    const patch = { llmBaseUrl: baseUrl.trim(), llmModel: model.trim() }
+    // Key 留空表示沿用已保存的，不能传空串把已存的 Key 清掉
+    if (apiKey.trim()) patch.llmApiKey = apiKey.trim()
+    return patch
   }
 
   const probe = async () => {
     if (busy) return
     setProbing(true)
     setProbeNote(null)
+    setModels([])
     const patch = {}
     if (baseUrl.trim()) patch.llmBaseUrl = baseUrl.trim()
     if (apiKey.trim()) patch.llmApiKey = apiKey.trim()
@@ -90,11 +99,17 @@ function CustomLlmPanel({ settings, onRefresh }) {
       setProbeNote({ kind: 'bad', text: result.error })
       return
     }
-    if (!result?.count) {
+    if (result?.unsupported) {
+      setProbeNote({ kind: 'ok', text: '接口连通，但这个接口不提供模型列表，请手动填写「模型名」。' })
+      return
+    }
+    const found = Array.isArray(result?.models) ? result.models : []
+    if (!found.length) {
       setProbeNote({ kind: 'bad', text: '接口连通，但没有返回任何模型。' })
       return
     }
-    setProbeNote({ kind: 'ok', text: `接口连通，拉到 ${result.count} 个模型。保存后在「自定义接入」提供方里选用。` })
+    setModels(found)
+    setProbeNote({ kind: 'ok', text: `接口连通，拉到 ${result.count ?? found.length} 个模型，点下方任一款即可填入模型名。` })
   }
 
   return (
@@ -165,6 +180,31 @@ function CustomLlmPanel({ settings, onRefresh }) {
               <span>{probeNote.text}</span>
             </p>
           ) : null}
+          {models.length ? (
+            <div className="ws-md-custom-models">
+              <div className="ws-md-custom-models-head">
+                <span>可选模型</span>
+                <span>{models.length} 款 · 点击选用</span>
+              </div>
+              <div className="ws-md-custom-model-list" role="listbox" aria-label="可选模型">
+                {models.map(id => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="option"
+                    aria-selected={model === id}
+                    className={`ws-md-custom-model${model === id ? ' is-on' : ''}`}
+                    disabled={busy}
+                    title={id}
+                    onClick={() => setModel(id)}
+                  >
+                    <span className="ws-md-custom-model-name">{id}</span>
+                    {model === id ? <DialogIcon name="check" size={12} /> : null}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
           <div className="ws-md-custom-acts">
             <button type="button" className="ws-md-empty-btn" disabled={busy} onClick={() => void probe()}>
               <DialogIcon name={probing ? 'sync' : 'scan'} size={13} />
@@ -173,8 +213,8 @@ function CustomLlmPanel({ settings, onRefresh }) {
             <button
               type="button"
               className="ws-md-custom-save"
-              disabled={busy || (!dirty && !baseUrl.trim())}
-              onClick={() => void apply({ llmBaseUrl: baseUrl.trim(), llmApiKey: apiKey.trim(), llmModel: model.trim() })}
+              disabled={busy || !dirty}
+              onClick={() => void apply(buildPatch())}
             >
               <DialogIcon name={saving ? 'sync' : 'check'} size={13} />
               <span>{saving ? '保存中…' : '保存并生效'}</span>
@@ -674,7 +714,13 @@ export function DshModelDialog({ initialSlot = 'default', headerExtra = null } =
                 <span className="ws-md-rail-name">自定义接入</span>
               </button>
             </nav>
-            <CustomLlmPanel settings={appSettings} onRefresh={() => setShowCustom(false)} />
+            <CustomLlmPanel
+              settings={appSettings}
+              onRefresh={() => {
+                setShowCustom(false)
+                fetchList()
+              }}
+            />
           </div>
         ) : !catalog.totalProviders ? (
           <div className="ws-md-empty">

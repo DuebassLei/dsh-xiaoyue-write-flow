@@ -507,6 +507,7 @@ export function listMeta(article) {
     scheduledFor: article.scheduledFor ?? null,
     publishedAt: article.publishedAt ?? null,
     publishMarkedAt: article.publishMarkedAt ?? null,
+    wechatDraftPushedAt: article.wechatDraftPushedAt ?? null,
     sourceBagId: article.sourceBagId ?? null,
     bannerStatus: style === 'none' ? 'off' : article.banners?.[style] ? 'ready' : 'empty',
     readiness: readiness(article),

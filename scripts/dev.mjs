@@ -256,6 +256,8 @@ const fetchImpl = async (url, init) => {
   if (url === 'https://api.cloudinary.com/v1_1/demo/image/upload') {
     return Response.json({ secure_url: 'https://res.cloudinary.com/demo/image/upload/v1/inline-demo.png' })
   }
+  // 热榜等公开上游走真实网络，方便联调选题雷达。
+  if (/^https:\/\/api\.codelife\.cc\//.test(url) || /^https:\/\/(top\.news\.sina\.com\.cn|m\.163\.com)\//.test(url)) return fetch(url, init)
   // 自定义生图接口指向本机时走真实网络，方便配合本地兼容服务联调。
   if (/^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(url)) return fetch(url, init)
   if (init.headers?.authorization === 'Bearer bad') return send(401, { error: { message: 'invalid api key' } })

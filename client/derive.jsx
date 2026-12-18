@@ -107,6 +107,12 @@ const SUB_TABS = [
   { id: 'markdown', label: 'Markdown' },
   { id: 'thread', label: '串推' },
   { id: 'xhs', label: '小红书' },
+  { id: 'article', label: '资讯平台' },
+]
+
+const ARTICLE_TARGET_OPTIONS = [
+  { id: 'toutiao', label: '头条号' },
+  { id: 'baijiahao', label: '百家号' },
 ]
 
 const MD_TARGETS = [
@@ -488,6 +494,156 @@ function ThreadPanel({ article, pending, onGenerate, onDelete }) {
               </div>
             )
           })}
+        </div>
+      )}
+    </section>
+  )
+}
+
+function ArticlePanel({ article, pending, onGenerate, onDelete }) {
+  const deriveDrafts = useStudio(s => s.deriveDrafts)
+  const record = article.derivatives?.find(item => item.platform === 'article') ?? null
+  const draftEntry = deriveDrafts[deriveDraftKey(article.id, 'article')] ?? null
+  const payload = record?.payload ?? draftEntry?.payload ?? null
+
+  const [target, setTarget] = React.useState(record?.target ?? 'toutiao')
+  const versionKey = `${article.id}:${recordVersion(record)}`
+  React.useEffect(() => {
+    setTarget(record?.target ?? 'toutiao')
+  }, [versionKey])
+
+  const [draft, setDraft] = React.useState(payload)
+  React.useEffect(() => { setDraft(payload) }, [versionKey])
+
+  const busy = pending === 'derive/article' || pending === 'derive/update' || pending === 'derive/delete'
+  const archived = Boolean(article.archivedAt)
+  const limits = DERIVE_LIMITS.article
+  const label = ARTICLE_TARGET_OPTIONS.find(item => item.id === target)?.label ?? '头条号'
+
+  const writeDraft = patch => {
+    setDraft(prev => {
+      const next = { ...(prev ?? { title: '', summary: '', body: '', tags: [] }), ...patch }
+      setDeriveDraft(article.id, 'article', { baseVersion: recordVersion(record), target, payload: next })
+      return next
+    })
+  }
+
+  const current = draft ?? { title: '', summary: '', body: '', tags: [] }
+  const dirty = Boolean(draft) && JSON.stringify(draft) !== JSON.stringify(payload)
+  const baseChanged = Boolean(draftEntry && draftEntry.baseVersion !== recordVersion(record))
+  const tags = Array.isArray(current.tags) ? current.tags : []
+
+  const updateTag = (index, value) => {
+    const next = tags.map((item, i) => (i === index ? value : item))
+    writeDraft({ tags: next })
+  }
+
+  const handleSave = async () => {
+    const ok = await saveDerivative({ id: article.id, platform: 'article', payload: current })
+    if (ok) toast('已保存资讯平台稿修改')
+  }
+
+  const copyAll = () => {
+    const text = [current.title, '', current.summary, '', current.body, '', tags.map(tag => `#${tag}`).join(' ')].filter(Boolean).join('\n')
+    copyText(text, `已复制${label}图文`)
+  }
+
+  return (
+    <section className="ws-derive-section" aria-label="资讯平台派生">
+      <div className="ws-derive-bar">
+        <span className="ws-derive-choice-row">
+          <div className="ws-derive-choice" role="radiogroup" aria-label="资讯平台">
+            {ARTICLE_TARGET_OPTIONS.map(item => (
+              <button
+                key={item.id}
+                type="button"
+                role="radio"
+                aria-checked={target === item.id}
+                disabled={busy}
+                onClick={() => setTarget(item.id)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+          <span className="ws-derive-note">{`标题不超过 ${limits.title} 字，摘要 ${limits.summary[0]}–${limits.summary[1]} 字，标签 ${limits.tags[0]}–${limits.tags[1]} 个`}</span>
+        </span>
+        {record ? (
+          <span className="ws-derive-actions">
+            <button type="button" className="ws-btn" disabled={busy || !current.title} onClick={copyAll}>复制全文</button>
+            {dirty ? (
+              <button type="button" className="ws-btn" disabled={busy} onClick={() => clearDeriveDraft(article.id, 'article')}>放弃修改</button>
+            ) : null}
+            <button type="button" className="ws-btn" disabled={busy || archived || !dirty} onClick={handleSave}>保存修改</button>
+            <button type="button" className="ws-btn is-primary" disabled={busy || archived} onClick={() => onGenerate('article', null, { dirty, record, target })}>
+              {pending === 'derive/article' ? '正在生成…' : target !== record.target ? `按 ${label} 生成` : '重新生成'}
+            </button>
+            <button type="button" className="ws-btn" disabled={busy || archived} onClick={() => onDelete('article', { dirty, record })}>删除</button>
+          </span>
+        ) : null}
+      </div>
+
+      {archived ? <div className="ws-banner is-error"><span>归档稿件不能生成或修改派生，请先恢复。</span></div> : null}
+
+      {dirty && baseChanged ? (
+        <div className="ws-banner ws-derive-stale" role="status">
+          <span>后台版本已更新，当前保留着你的未保存草稿。你可以保存覆盖，或放弃本地修改。</span>
+          <button type="button" className="ws-btn" disabled={busy} onClick={() => clearDeriveDraft(article.id, 'article')}>放弃本地修改</button>
+        </div>
+      ) : null}
+
+      {record?.stale ? (
+        <div className="ws-banner ws-derive-stale" role="status">
+          <span>母稿已修改，这份资讯平台稿可能已过期。</span>
+          <button type="button" className="ws-btn" disabled={busy || archived} onClick={() => onGenerate('article', null, { dirty, record, target })}>按最新母稿重新生成</button>
+        </div>
+      ) : null}
+
+      {record?.warnings?.length ? (
+        <div className="ws-derive-warnings" role="status">
+          <strong>✓ 已生成成功 · 质量与事实提醒（可选微调）</strong>
+          <ul>{record.warnings.map(w => <li key={w}>{w}</li>)}</ul>
+        </div>
+      ) : null}
+
+      {!record ? (
+        <div className="ws-derive-empty">
+          <h2>把这篇压成一条{label}图文</h2>
+          <p>{`生成短标题、摘要、正文和 ${limits.tags[0]}–${limits.tags[1]} 个话题标签，读者在信息流里划过时先看标题和摘要。`}</p>
+          <button type="button" className="ws-btn is-primary" disabled={busy || archived} onClick={() => onGenerate('article', null, { dirty: false, record: null, target })}>
+            {pending === 'derive/article' ? '正在生成…' : '生成资讯平台稿'}
+          </button>
+          <span className="ws-derive-note">大约 20 到 60 秒</span>
+        </div>
+      ) : (
+        <div className="ws-derive-article">
+          <label className="ws-derive-field">
+            <span>标题<span className={`ws-derive-count ${charCount(current.title) > limits.title ? 'is-over' : ''}`}>{charCount(current.title)} / {limits.title}</span></span>
+            <input value={current.title} aria-label="标题" onChange={event => writeDraft({ title: event.target.value })} />
+          </label>
+          <label className="ws-derive-field">
+            <span>摘要<span className={`ws-derive-count ${charCount(current.summary) > limits.summary[1] ? 'is-over' : ''}`}>{charCount(current.summary)} / {limits.summary[1]}</span></span>
+            <textarea rows={2} value={current.summary} aria-label="摘要" onChange={event => writeDraft({ summary: event.target.value })} />
+          </label>
+          <label className="ws-derive-field">
+            <span>正文<span className={`ws-derive-count ${charCount(current.body) > limits.body[1] ? 'is-over' : ''}`}>{charCount(current.body)} / {limits.body[1]}</span></span>
+            <textarea rows={16} value={current.body} aria-label="正文" onChange={event => writeDraft({ body: event.target.value })} />
+          </label>
+          <div className="ws-derive-field">
+            <span>话题标签</span>
+            <div className="ws-derive-tags">
+              {tags.map((tag, index) => (
+                <span className="ws-derive-tag" key={index}>
+                  <span className={`ws-derive-count ${charCount(tag) > limits.tagChars ? 'is-over' : ''}`}>{tag}</span>
+                  <button type="button" className="ws-link" onClick={() => updateTag(index, prompt('修改标签', tag) ?? tag)}>改</button>
+                  <button type="button" className="ws-link" onClick={() => writeDraft({ tags: tags.filter((_, i) => i !== index) })}>删</button>
+                </span>
+              ))}
+              {tags.length < limits.tags[1] ? (
+                <button type="button" className="ws-link" onClick={() => writeDraft({ tags: [...tags, ''] })}>+ 加一个</button>
+              ) : null}
+            </div>
+          </div>
         </div>
       )}
     </section>
@@ -5877,11 +6033,13 @@ export function DeriveView({ article, brand, newspic }) {
     mode = null,
     templateId = '',
     templateRevision = null,
+    target = 'toutiao',
   } = {}) => {
     const res = await generateDerivative({
       id: article.id,
       platform,
       variant,
+      target,
       mode,
       templateId,
       templateRevision,
@@ -5916,6 +6074,7 @@ export function DeriveView({ article, brand, newspic }) {
     templateRevision = null,
     designPrompt = '',
     referenceImages = [],
+    target = 'toutiao',
   } = {}) => {
     if (platform === 'xhs') {
       const promptLen = charCount(designPrompt)
@@ -5938,11 +6097,12 @@ export function DeriveView({ article, brand, newspic }) {
         draft,
         runId,
         styleLabel: record?.styleLabel || '',
+        target,
         reason: check.reason,
       })
       return
     }
-    await runGenerate(platform, variant, false, { designPrompt, referenceImages, runId, mode, templateId, templateRevision })
+    await runGenerate(platform, variant, false, { designPrompt, referenceImages, runId, mode, templateId, templateRevision, target })
   }
 
   const handleDelete = async (platform, { dirty = false, record = null } = {}) => {
@@ -5978,6 +6138,7 @@ export function DeriveView({ article, brand, newspic }) {
       mode: current.mode ?? null,
       templateId: current.templateId || '',
       templateRevision: current.templateRevision ?? null,
+      target: current.target ?? 'toutiao',
     })
   }
 
@@ -6009,6 +6170,7 @@ export function DeriveView({ article, brand, newspic }) {
         {tab === 'markdown' ? <MarkdownPanel article={article} /> : null}
         {tab === 'thread' ? <ThreadPanel article={article} pending={pending} onGenerate={handleGenerate} onDelete={handleDelete} /> : null}
         {tab === 'xhs' ? <XhsPanel newspic={newspic} article={article} brand={brand} pending={pending} onGenerate={handleGenerate} onDelete={handleDelete} /> : null}
+        {tab === 'article' ? <ArticlePanel article={article} pending={pending} onGenerate={handleGenerate} onDelete={handleDelete} /> : null}
       </div>
 
       {confirmMounted && activeConfirm ? (

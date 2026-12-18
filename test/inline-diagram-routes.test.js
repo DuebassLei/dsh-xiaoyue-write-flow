@@ -281,6 +281,23 @@ test('重画超过 5 版自动淘汰最旧 PNG，支持切换历史版本、权�
 })
 
 
+test('手动创建插图路由返回新记录并拒绝重复段落', async () => {
+  const { article, other, store, request } = await setup({ fetchImpl: arkSuccess })
+  const targetBlockId = other.blocks[0].id
+  const response = await request('inline-diagrams/create', { id: other.id, blockId: targetBlockId, title: '手动流程', brief: '从左到右展示处理链路。' })
+  assert.ok(!response.error, response.error)
+  assert.ok(response.createdDiagramId)
+  assert.equal(response.current.inlineDiagrams.length, 1)
+  const savedOther = (await store.read()).articles.find(item => item.id === other.id)
+  const diagram = savedOther.inlineDiagrams.find(item => item.id === response.createdDiagramId)
+  assert.equal(diagram.manual, true)
+  assert.equal(diagram.source, 'manual')
+  await assert.rejects(
+    request('inline-diagrams/create', { id: other.id, blockId: targetBlockId, title: '重复', brief: '重复说明' }),
+    /一个段落只保留一条/,
+  )
+})
+
 test('分析路由只保存建议，不调用生图接口', async () => {
   let article
   const llm = {

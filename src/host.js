@@ -33,7 +33,7 @@ import {
 } from './xhs-personal-templates.js'
 import { compilePersonalTemplateSnapshot } from './xhs-template-compile.js'
 import { coverRuns, duplicateArticle } from './duplicate-article.js'
-import { analyzeInlineDiagrams, DIAGRAM_KINDS, inlineAnchorOccupied, insertDiagramBlock, sourceHash } from './inline-diagrams.js'
+import { analyzeInlineDiagrams, createManualDiagram, DIAGRAM_KINDS, inlineAnchorOccupied, insertDiagramBlock, sourceHash } from './inline-diagrams.js'
 import { loadInlineStyle, readInlineStyleCatalog } from './inline-skill.js'
 import { coverDownloadName, coverPrompt, generateCoverImage, readCover, removeCoverFiles, saveCover } from './cover.js'
 import { findBlocked, loadCoverBlocklist } from './cover-prompt.js'
@@ -68,6 +68,7 @@ import { END_MARK_STYLE_IDS, IMAGE_FRAME_STYLE_IDS, normalizeEndMark, normalizeI
 import { isLibraryPath, routeLibrary } from './library-routes.js'
 import { isStudioPath, routeStudio } from './studio-routes.js'
 import { resolveHotRequest } from './hot-topics.js'
+import { buildRadar } from './topic-radar.js'
 import { recoverStudioJobs } from './studio-store.js'
 import { normalizeHex } from './custom-theme.js'
 import { ensureMigratedLessons, listGrowthCandidates, proposeEvidenceGroups, reviewArticle, reviewLessons, readPublicArticle, resetReviewCache, resolveReviewNoteExcerpt } from './article-review.js'
@@ -78,6 +79,7 @@ import { EVIDENCE_SIDES } from './review-growth/evidence.js'
 import { dismissalKey, normalizePrincipleInput, renderPrincipleBlock } from './review-growth/principles.js'
 import { normalizeReviewTopic, REFERENCE_STATES, referenceKey } from './review-growth/references.js'
 import { applyRule, buildInsights, enrichRows, EXPERIMENT_RESULTS, importData, INSIGHTS_EMPTY, previewRule } from './insights.js'
+import { safeMonthKey, buildMonthStats } from './month-stats.js'
 import { acquireJobLeaseSync, busyLeaseMessage, createJobOwner, disposeJobOwner, hasAnyActiveJobLeaseSync, readActiveJobLeaseSync } from './job-lease.js'
 import { Pipeline } from './pipeline.js'
 import { runPreflight } from './preflight.js'
@@ -1325,13 +1327,22 @@ async function startWechatDraftJob(deps, { article, html, settings, cover = null
   }).then(async result => {
     await flushCache()
     const finishedAt = Date.now()
+    const warnings = Array.isArray(result.warnings) ? [...result.warnings] : []
+    try {
+      await store.update(state => {
+        const current = state.articles.find(item => item.id === article.id)
+        if (current) current.wechatDraftPushedAt = new Date(finishedAt).toISOString()
+      })
+    } catch {
+      warnings.push('公众号草稿已成功推送，但本地未能记录推送状态。')
+    }
     job.status = 'succeeded'
     job.stage = 'done'
     job.finishedAt = finishedAt
     job.updatedAt = finishedAt
     job.mediaId = result.mediaId
     job.updated = Boolean(result.updated)
-    job.warnings = Array.isArray(result.warnings) ? [...result.warnings] : []
+    job.warnings = warnings
   }).catch(async err => {
     await flushCache()
     const finishedAt = Date.now()
@@ -2429,6 +2440,11 @@ export async function route(deps, req, res) {
     }
     if (path === 'insights/data') return json(res, 200, await insightsView(deps, url.searchParams.get('range')))
     if (path === 'insights/growth-candidates') return json(res, 200, await listGrowthCandidates(deps))
+    if (path === 'insights/month') {
+      const monthKey = safeMonthKey(url.searchParams.get('month'))
+      const [insights, state] = await Promise.all([deps.insightsStore.read(), store.read()])
+      return json(res, 200, buildMonthStats({ articles: state.articles, insights, monthKey }))
+    }
     if (path === 'cover-styles') {
       const [{ styles, warnings }, visionSupport] = await Promise.all([
         listCoverStyles(store.root),
@@ -2783,6 +2799,15 @@ export async function route(deps, req, res) {
       if (body.blockId) mustBlock(article, body.blockId)
       startInlineAnalysis(deps, article.id, body.blockId ?? null)
       return ok()
+    }
+    case 'inline-diagrams/create': {
+      const createdDiagramId = await store.update(state => {
+        const article = activeInlineArticle(state, body.id)
+        if (activeDiagramJob(store, article.id, ownerId)) throw Object.assign(new Error('请等当前插图任务结束后再操作。'), { status: 409 })
+        const anchor = mustBlock(article, body.blockId)
+        return createManualDiagram(article, anchor, body).id
+      })
+      return json(res, 200, { ...(await snap()), createdDiagramId })
     }
     case 'inline-diagrams/ignore':
     case 'inline-diagrams/restore': {
@@ -4660,7 +4685,7 @@ export async function route(deps, req, res) {
       const baseUrl = pick('llmBaseUrl')
       const apiKey = pick('llmApiKey')
       if (!baseUrl || !apiKey) throw Object.assign(new Error('请先填写自定义模型接口的地址和 API Key。'), { status: 400 })
-      const result = await listCompatModels({ baseUrl, apiKey, fetchImpl: deps.fetchImpl })
+      const result = await listCompatModels({ baseUrl, apiKey, fetchImpl: deps.fetchImpl, label: '自定义模型接口' })
       return json(res, 200, { ok: true, models: result.models, count: result.count, unsupported: Boolean(result.unsupported) })
     }
     case 'zhuque/test': {
@@ -4750,8 +4775,17 @@ export async function route(deps, req, res) {
         }
       }
       const result = await pushWechatDraft({ article, html: body.html, settings: accountPick.settings, cover: coverImage, fetchImpl: deps.fetchImpl })
+      const warnings = Array.isArray(result.warnings) ? [...result.warnings] : []
+      try {
+        await store.update(state => {
+          const current = state.articles.find(item => item.id === article.id)
+          if (current) current.wechatDraftPushedAt = new Date().toISOString()
+        })
+      } catch {
+        warnings.push('公众号草稿已成功推送，但本地未能记录推送状态。')
+      }
       // 返回完整快照和其它 act 一样，warnings 让页面在推送成功后也能看到占位封面这类提醒
-      return json(res, 200, { ...(await snap()), ok: true, mediaId: result.mediaId, warnings: result.warnings })
+      return json(res, 200, { ...(await snap()), ok: true, mediaId: result.mediaId, warnings })
     }
     case 'zhuque/detect': {
       const article = mustFind(await store.read(), body.id)
@@ -5026,6 +5060,12 @@ export async function route(deps, req, res) {
         throw err
       }
     }
+    case 'prep/radar': {
+      const items = Array.isArray(body.items) ? body.items.filter(item => item && typeof item.title === 'string').slice(0, 30) : []
+      const [insights, state] = await Promise.all([deps.insightsStore.read(), store.read()])
+      const reportArticles = (insights?.tendency?.articles ?? []).map(row => ({ title: row.title, publishedAt: row.publishedAt, reads: row.reads ?? null }))
+      return json(res, 200, { radar: buildRadar({ items, articles: state.articles, reportArticles }) })
+    }
     case 'derive/generate': {
       const state = await store.read()
       const article = mustFind(state, body.id)
@@ -5121,6 +5161,7 @@ export async function route(deps, req, res) {
               id: article.id,
               platform: 'xhs',
               variant: body.variant,
+              target: typeof body.target === 'string' ? body.target : 'toutiao',
               mode: requestedMode,
               templateSnapshot: frozenTemplateSnapshot,
               designPrompt,

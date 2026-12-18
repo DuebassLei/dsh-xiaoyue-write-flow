@@ -17,9 +17,9 @@ export function rankImageModels(ids) {
   return [...unique.filter(id => IMAGE_MODEL_HINT.test(id)), ...unique.filter(id => !IMAGE_MODEL_HINT.test(id))]
 }
 
-export async function listCompatModels({ baseUrl, apiKey, fetchImpl = fetch }) {
+export async function listCompatModels({ baseUrl, apiKey, fetchImpl = fetch, label = '自定义生图接口' }) {
   const base = normalizeCompatBaseUrl(baseUrl)
-  if (!apiKey) throw Object.assign(new Error('请先填写自定义生图接口的 API Key。'), { status: 400 })
+  if (!apiKey) throw Object.assign(new Error(`请先填写${label}的 API Key。`), { status: 400 })
   let res
   try {
     res = await fetchImpl(`${base}/models`, {
@@ -30,12 +30,12 @@ export async function listCompatModels({ baseUrl, apiKey, fetchImpl = fetch }) {
     })
   } catch (err) {
     const reason = err?.name === 'TimeoutError' ? '15 秒内没有响应' : redact(err?.message, apiKey)
-    throw Object.assign(new Error(`连不上自定义生图接口：${reason || '网络错误'}。请检查接口地址和网络。`), { status: 502 })
+    throw Object.assign(new Error(`连不上${label}：${reason || '网络错误'}。请检查接口地址和网络。`), { status: 502 })
   }
   const text = await res.text().catch(() => '')
   if (res.status === 404) return { ok: true, models: [], count: 0, unsupported: true }
   if (res.status === 401 || res.status === 403) {
-    throw Object.assign(new Error(`自定义生图接口鉴权失败（HTTP ${res.status}），请检查 API Key。`), { status: 400 })
+    throw Object.assign(new Error(`${label}鉴权失败（HTTP ${res.status}），请检查 API Key。`), { status: 400 })
   }
   if (!res.ok) {
     let detail = ''
@@ -46,15 +46,15 @@ export async function listCompatModels({ baseUrl, apiKey, fetchImpl = fetch }) {
       detail = /^\s*</.test(text) ? '返回了网页，接口地址可能填错了' : text
     }
     detail = redact(detail, apiKey)
-    throw Object.assign(new Error(`自定义生图接口返回 HTTP ${res.status}${detail ? `：${detail}` : ''}`), { status: 502 })
+    throw Object.assign(new Error(`${label}返回 HTTP ${res.status}${detail ? `：${detail}` : ''}`), { status: 502 })
   }
   let body
   try {
     body = JSON.parse(text)
   } catch {
     throw Object.assign(new Error(/^\s*</.test(text)
-      ? '自定义生图接口返回了网页而不是 JSON，接口地址可能填错了，通常应以 /v1 结尾。'
-      : '自定义生图接口的模型列表不是 JSON。'), { status: 502 })
+      ? `${label}返回了网页而不是 JSON，接口地址可能填错了，通常应以 /v1 结尾。`
+      : `${label}的模型列表不是 JSON。`), { status: 502 })
   }
   const list = Array.isArray(body?.data) ? body.data : Array.isArray(body?.models) ? body.models : Array.isArray(body) ? body : []
   const ids = list.map(item => (typeof item === 'string' ? item : item?.id ?? item?.name ?? ''))

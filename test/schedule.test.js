@@ -96,6 +96,7 @@ test('listMeta 透出排期、发布和体检结果', () => {
   assert.equal(meta.scheduledFor, null)
   assert.equal(meta.publishedAt, null)
   assert.equal(meta.publishMarkedAt, null)
+  assert.equal(meta.wechatDraftPushedAt, null)
   assert.equal(meta.readiness.done, 3)
 })
 
@@ -110,6 +111,8 @@ test('排期与发布标记：写入、清除都更新 updatedAt', () => {
   assert.equal(listMeta(article).scheduledFor, '2026-11-17T12:00:00.000Z')
   assert.equal(listMeta(article).publishedAt, '2026-11-17T12:30:00.000Z')
   assert.equal(listMeta(article).publishMarkedAt, '2026-11-17T13:00:00.000Z')
+  article.wechatDraftPushedAt = '2026-11-17T13:30:00.000Z'
+  assert.equal(listMeta(article).wechatDraftPushedAt, '2026-11-17T13:30:00.000Z')
   assert.equal(markPublished(article, '2026-11-18T12:30:00.000Z', '2026-11-18T13:00:00.000Z'), false)
   assert.equal(article.publishedAt, '2026-11-17T12:30:00.000Z')
   correctPublishedAt(article, '2026-11-17T12:45:00.000Z')

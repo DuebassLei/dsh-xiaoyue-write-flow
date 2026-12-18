@@ -4,6 +4,7 @@ import { callModel, configuredModelMaxTokens, extractJson, loadSkill, modelVisio
 import { newId, touch } from './article.js'
 import { portableBlocks } from './derive-markdown.js'
 import {
+  ARTICLE_TARGETS,
   DERIVE_LIMITS,
   DERIVE_PLATFORMS,
   THREAD_VARIANTS,
@@ -17,6 +18,7 @@ import {
   findHardcodedBrandColors,
   htmlMarkupLength,
   isIntentionalTemplateRepeat,
+  normalizeArticleDerive,
   normalizeThread,
   normalizeXhs,
   parseSingleXhsCardMarkup,
@@ -159,7 +161,7 @@ function keywordLayoutStyle(prompt, mode = null, templateSnapshot = null) {
   return resolveXhsLayoutStyle(prompt)
 }
 
-function platformContractSection(platform, variant, designPrompt, { mode = null, templateSnapshot = null } = {}) {
+function platformContractSection(platform, variant, designPrompt, { mode = null, templateSnapshot = null, target = 'toutiao' } = {}) {
   if (platform === 'thread') {
     const { minPosts, maxPosts, x, jike } = DERIVE_LIMITS.thread
     const limitRule = variant === 'x'
@@ -172,6 +174,21 @@ function platformContractSection(platform, variant, designPrompt, { mode = null,
       '不要在 text 开头加 1/n 编号前缀。',
       '严格只返回如下 JSON：',
       '{"posts":[{"text":"单条正文","source":["来源段落id"]}]}',
+    ].join('\n')
+  }
+
+  if (platform === 'article') {
+    const article = DERIVE_LIMITS.article
+    const label = target === 'baijiahao' ? '百家号' : '头条号'
+    return [
+      '# 输出格式与约束',
+      `目标平台：${label}（资讯类图文，读者多在信息流里快速划过，标题和摘要决定点开率）。`,
+      `标题（title）：${article.title} 字以内，一句话讲清价值，不要标题党，不用「震惊」「必看」。`,
+      `摘要（summary）：${article.summary[0]}–${article.summary[1]} 字，独立成段能读懂，不重复标题。`,
+      `正文（body）：${article.body[0]}–${article.body[1]} 字，保留 Markdown 结构（## 小标题、有序列表、表格），开头直接进内容，不要「大家好」。`,
+      `话题标签（tags）：${article.tags[0]}–${article.tags[1]} 个，不带 # 号，每个不超过 ${article.tagChars} 字。`,
+      '严格只返回如下 JSON：',
+      '{"title":"","summary":"","body":"","tags":[""],"source":["来源段落id"]}',
     ].join('\n')
   }
 
@@ -218,12 +235,16 @@ export function buildDerivePrompt({
   templateSnapshot = null,
   designPrompt = '',
   referenceImages = [],
+  target = 'toutiao',
 }) {
   if (!DERIVE_PLATFORMS.includes(platform)) {
     throw fail(`不支持的派生平台：${platform}（可选：${DERIVE_PLATFORMS.join('、')}）。`, 400)
   }
   if (platform === 'thread' && !THREAD_VARIANTS.includes(variant)) {
     throw fail(`不支持的串推平台：${variant}（可选：${THREAD_VARIANTS.join('、')}）。`, 400)
+  }
+  if (platform === 'article' && !ARTICLE_TARGETS.includes(target)) {
+    throw fail(`不支持的资讯平台：${target}（可选：${ARTICLE_TARGETS.join('、')}）。`, 400)
   }
 
   const trimmedBlocks = truncateBlocks(blocks, MAX_DERIVE_INPUT_CHARS)
@@ -267,7 +288,7 @@ export function buildDerivePrompt({
         ? '- 只返回严格合法的 JSON，不要包裹在多余的解释文字中。'
         : '- 严格按 <xhs-meta> 与可选 <xhs-style> 原生标签格式返回，不要输出多余说明文字。',
     ].join('\n'),
-    platformContractSection(platform, variant, cleanDesignPrompt, { mode, templateSnapshot }),
+    platformContractSection(platform, variant, cleanDesignPrompt, { mode, templateSnapshot, target }),
   ].filter(Boolean)
 
   const images = platform === 'xhs' ? extractArticleImages(article) : []
@@ -303,6 +324,7 @@ export async function prepareDerivePrompt(article, {
   templateSnapshot = null,
   designPrompt = '',
   referenceImages = [],
+  target = 'toutiao',
   root,
 } = {}) {
   if (!article) throw fail('文章不存在。', 404)
@@ -313,6 +335,9 @@ export async function prepareDerivePrompt(article, {
   const resolvedVariant = platform === 'thread' ? (variant ?? 'jike') : null
   if (platform === 'thread' && !THREAD_VARIANTS.includes(resolvedVariant)) {
     throw fail(`不支持的串推平台：${resolvedVariant}（可选：${THREAD_VARIANTS.join('、')}）。`, 400)
+  }
+  if (platform === 'article' && !ARTICLE_TARGETS.includes(target)) {
+    throw fail(`不支持的资讯平台：${target}（可选：${ARTICLE_TARGETS.join('、')}）。`, 400)
   }
 
   const settings = root ? await readSettings(root) : { fixedLines: [] }
@@ -336,6 +361,7 @@ export async function prepareDerivePrompt(article, {
     templateSnapshot,
     designPrompt,
     referenceImages,
+    target,
   })
   const sourceHash = articleSourceHash(article)
   return {
@@ -352,6 +378,7 @@ export async function prepareDerivePrompt(article, {
     blockIds: promptBlocks.map(block => block.id),
     sourceHash,
     variant: resolvedVariant,
+    target: platform === 'article' ? target : null,
   }
 }
 
@@ -1419,6 +1446,7 @@ export async function generateDerivative(ctx, store, {
   id,
   platform,
   variant,
+  target = 'toutiao',
   mode = null,
   templateSnapshot = null,
   designPrompt = '',
@@ -1447,6 +1475,7 @@ export async function generateDerivative(ctx, store, {
   const prepared = await prepareDerivePrompt(article, {
     platform,
     variant,
+    target,
     mode,
     templateSnapshot,
     designPrompt,
@@ -1483,7 +1512,14 @@ export async function generateDerivative(ctx, store, {
         sourceText: prepared.sourceText,
         status: 502,
       })
-      : normalizeXhs(parsed, {
+      : platform === 'article'
+        ? normalizeArticleDerive(parsed, {
+          target: prepared.target,
+          blockIds: prepared.blockIds,
+          sourceText: prepared.sourceText,
+          status: 502,
+        })
+        : normalizeXhs(parsed, {
         blockIds: prepared.blockIds,
         sourceText: prepared.sourceText,
         status: 502,
@@ -1851,6 +1887,7 @@ export async function generateDerivative(ctx, store, {
     const record = {
       platform,
       variant: prepared.variant,
+      target: prepared.target,
       sourceHash: prepared.sourceHash,
       createdAt: new Date().toISOString(),
       editedAt: null,
@@ -2430,7 +2467,9 @@ export async function updateDerivative(store, { id, platform, payload, runId = '
 
     const normalized = platform === 'thread'
       ? normalizeThread(payload, { variant: existing.variant ?? 'jike', blockIds, sourceText, status: 400 })
-      : normalizeXhs(payload, {
+      : platform === 'article'
+        ? normalizeArticleDerive(payload, { target: existing.target ?? 'toutiao', blockIds, sourceText, status: 400 })
+        : normalizeXhs(payload, {
         blockIds,
         sourceText,
         status: 400,
