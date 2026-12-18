@@ -265,7 +265,7 @@ const fetchImpl = async (url, init) => {
 }
 const handler = createHandler({ get: name => services[name] }, { fetchImpl })
 
-const PAGE = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>小钥写作工作流（本地预览）</title>
+const PAGE = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>小钥工作台（本地预览）</title>
 <style>html,body,#root{height:100%;margin:0}</style></head><body><div id="root"></div>
 <script src="/react.js"></script><script src="/react-dom.js"></script>
 <script>

@@ -55,7 +55,7 @@ function escapeHtml(value) {
 }
 
 const ERR_HTML = message => (
-  `<!doctype html><meta charset="utf-8"><title>小钥写作工作流 · Google Drive 授权</title>` +
+  `<!doctype html><meta charset="utf-8"><title>小钥工作台 · Google Drive 授权</title>` +
   `<p lang="zh-CN">Google Drive 授权失败：${escapeHtml(message)}。请返回工作台重试。</p>` +
   `<p lang="en">Google Drive authorization failed: ${escapeHtml(message)}. Return to Xiaoyue Write Flow and try again.</p>`
 )
@@ -64,8 +64,8 @@ const OK_HTML = email => {
   const zhPart = email ? `（${escapeHtml(email)}）` : ''
   const enPart = email ? ` (${escapeHtml(email)})` : ''
   return (
-    `<!doctype html><meta charset="utf-8"><title>小钥写作工作流 · Google Drive 授权</title>` +
-    `<p lang="zh-CN">Google Drive 授权成功${zhPart}，现在可以关闭此标签页并返回小钥写作工作流。</p>` +
+    `<!doctype html><meta charset="utf-8"><title>小钥工作台 · Google Drive 授权</title>` +
+    `<p lang="zh-CN">Google Drive 授权成功${zhPart}，现在可以关闭此标签页并返回小钥工作台。</p>` +
     `<p lang="en">Google Drive connected${enPart}. You can close this tab and return to Xiaoyue Write Flow.</p>`
   )
 }

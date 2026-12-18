@@ -19,7 +19,7 @@ export function SponsorCard() {
       <div className="ws-st-sponsor-copy">
         <h5 className="ws-st-sponsor-title">请作者喝杯咖啡</h5>
         <p className="ws-st-sponsor-desc">
-          小钥写作工作流基于 MIT 协议完全免费开源。如果它确实帮你省下了写稿、生图或排版的时间，欢迎微信扫码自愿赞赏，支持项目持续维护与打磨。
+          小钥工作台基于 MIT 协议完全免费开源。如果它确实帮你省下了写稿、生图或排版的时间，欢迎微信扫码自愿赞赏，支持项目持续维护与打磨。
         </p>
         <p className="ws-st-sponsor-note">{SPONSOR_NOTE}</p>
       </div>
@@ -99,7 +99,7 @@ export function SponsorDialog() {
           </div>
 
           <p className="ws-sp-desc">
-            小钥写作工作流基于 MIT 协议完全免费开源。如果这套工作台确实帮你省下了写稿、配图或排版的时间，欢迎自愿请作者喝杯咖啡，支持项目持续迭代。
+            小钥工作台基于 MIT 协议完全免费开源。如果这套工作台确实帮你省下了写稿、配图或排版的时间，欢迎自愿请作者喝杯咖啡，支持项目持续迭代。
           </p>
 
           <div className="ws-sp-official">

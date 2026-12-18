@@ -69,7 +69,7 @@ test('DSH client bundle externalizes both react and react-dom for React 18 (0.2.
   assert.deepEqual(v03.requested, new Set(['react', 'react-dom']))
 
   const sidebar = v03.slots.get('sidebar.panellist')
-  assert.equal(sidebar.desc.label(), '小钥写作工作流')
+  assert.equal(sidebar.desc.label(), '小钥工作台')
   assert.equal(sidebar.component({}).type, 'img')
 
   const main = v03.slots.get('main')

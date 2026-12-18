@@ -2408,7 +2408,7 @@ function LayoutView({ article, brand, mp }) {
       // The frame is replaced when a new preview arrives.
     }
   }
-  // iframe 里的点击和按键到不了小钥写作工作流的文档：转发过来，让「···」菜单点外面就关、Esc 也能关菜单和自查
+  // iframe 里的点击和按键到不了小钥工作台的文档：转发过来，让「···」菜单点外面就关、Esc 也能关菜单和自查
   const forwardEvents = () => {
     const doc = frame.current?.contentDocument
     if (!doc) return
@@ -4701,7 +4701,7 @@ export function WelcomeDialog({ model }) {
     <div className={`ws-scrim${closing ? ' is-closing' : ''}`} onMouseDown={e => { if (e.target === e.currentTarget) close() }}>
       <div className="ws-dialog ws-welcome-dialog" role="dialog" aria-modal="true" aria-label="开始使用">
         <div className="ws-dialog-head">
-          <h2 className="ws-dialog-title">欢迎来到小钥写作工作流</h2>
+          <h2 className="ws-dialog-title">欢迎来到小钥工作台</h2>
           <button type="button" className="ws-icon-btn" aria-label="关闭" onClick={close}><Icon name="close" /></button>
         </div>
         <p className="ws-welcome-lead">三步把一篇公众号文章写完，每一步都能回头改：</p>

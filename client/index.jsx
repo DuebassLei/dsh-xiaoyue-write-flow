@@ -1,12 +1,12 @@
 // dsh-xiaoyue-write-flow 浏览器半片：侧栏入口 + main 面板。
 import React from 'react'
-import iconUrl from '../icon.svg'
+import iconUrl from '../icon.png'
 import { Studio } from './app.jsx'
 import { refresh, useStudio } from './state.js'
 import css from './styles.css'
 
 const PANEL_ID = 'dsh-xiaoyue-write-flow'
-const LABEL = '小钥写作工作流'
+const LABEL = '小钥工作台'
 
 function Panel({ onOpenPlugin }) {
   const uiSkin = useStudio(s => s.uiSkinPreview ?? s.uiSkin)

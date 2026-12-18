@@ -1,7 +1,7 @@
 <div align="center">
   <br>
-  <img src="https://raw.githubusercontent.com/DuebassLei/dsh-xiaoyue-write-flow/main/icon.svg" width="76" height="76" alt="小钥写作工作流图标">
-  <h1>小钥写作工作流</h1>
+  <img src="https://raw.githubusercontent.com/DuebassLei/dsh-xiaoyue-write-flow/main/icon.png" width="76" height="76" alt="小钥工作台图标">
+  <h1>小钥工作台</h1>
   <p><sub>XIAOYUE WRITE FLOW · LOCAL-FIRST EDITORIAL WORKBENCH</sub></p>
   <p><strong>灵感、成稿、生图、排版、发文、复盘——写公众号和小红书需要走的路，这一套工作台全包了，而且全都跑在你自己的电脑上。</strong></p>
   <br>

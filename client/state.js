@@ -17,7 +17,7 @@ export function countCurrentParagraphDrafts(blocks, drafts) {
   return blocks.filter(block => drafts.has(block.id)).length
 }
 
-let snap = { data: null, error: null, view: 'paper', paperHome: true, dialog: null, confirmDialog: null, manualCopy: null, colophonModal: null, toast: null, editing: null, layout: null, deriveDrafts: {}, dismissedXhsErrors: {}, pending: null, chatOpen: true, chatDraftSeed: null, bannerTried: {}, module: 'paper', skills: null, style: null, styleWizardStep: 1, styleWizardReturnTo: null, newDialogDraft: null, settings: null, update: null, cloudBanner: null, cloudBannerDismissed: false, cloudBannerBusy: false, cloudStatus: null, cloudSyncResult: null, cloudPendingAction: null, insights: null, insightsRange: 'all', insightsError: null, insightsRulePreview: null, svgCardCandidate: null, coverStyles: null, customCoverWizard: { open: false, mode: 'create', styleId: null, returnTo: null, draftSession: null }, selectedCoverStyleId: null, inlineStyles: null, customInlineWizard: { open: false, mode: 'create', styleId: null, returnTo: null, diagramId: null, draftSession: null }, selectedInlineStyleId: null, xhsTemplates: null, xhsTemplateCaptures: {}, prep: null, activeBagId: null, prepLocateNoteId: null, quickCaptureOpen: false, scheduleLocateId: null, sideTabSeed: null, insightsOpen: null }
+let snap = { data: null, error: null, view: 'paper', paperHome: true, dialog: null, confirmDialog: null, manualCopy: null, colophonModal: null, toast: null, editing: null, layout: null, deriveDrafts: {}, dismissedXhsErrors: {}, pending: null, chatOpen: true, chatDraftSeed: null, bannerTried: {}, module: 'paper', skills: null, style: null, styleWizardStep: 1, styleWizardReturnTo: null, styleWizardManual: false, styleWizardEditId: null, newDialogDraft: null, settings: null, update: null, cloudBanner: null, cloudBannerDismissed: false, cloudBannerBusy: false, cloudStatus: null, cloudSyncResult: null, cloudPendingAction: null, insights: null, insightsRange: 'all', insightsError: null, insightsRulePreview: null, svgCardCandidate: null, coverStyles: null, customCoverWizard: { open: false, mode: 'create', styleId: null, returnTo: null, draftSession: null }, selectedCoverStyleId: null, inlineStyles: null, customInlineWizard: { open: false, mode: 'create', styleId: null, returnTo: null, diagramId: null, draftSession: null }, selectedInlineStyleId: null, xhsTemplates: null, xhsTemplateCaptures: {}, prep: null, activeBagId: null, prepLocateNoteId: null, quickCaptureOpen: false, scheduleLocateId: null, sideTabSeed: null, insightsOpen: null }
 const listeners = new Set()
 snap.uiSkin = readCachedUiSkin()
 snap.uiPalette = readCachedUiPalette()
@@ -830,9 +830,29 @@ export async function loadStyleProfile() {
   }
 }
 
-export function openStyleWizard(step = 1, { returnTo = null } = {}) {
-  setState({ dialog: 'style-wizard', styleWizardStep: step, styleWizardReturnTo: returnTo })
+export function openStyleWizard(step = 1, { returnTo = null, manual = false, editId = null } = {}) {
+  setState({ dialog: 'style-wizard', styleWizardStep: step, styleWizardReturnTo: returnTo, styleWizardManual: manual, styleWizardEditId: editId })
   void loadStyleProfile()
+}
+
+export async function saveStyleToLibrary({ id, name, profile, activate = false, scopes }) {
+  const result = await postJson('style/library/save', { id, name, profile, activate, scopes })
+  setState(s => ({
+    style: { ...result.state, library: result.library, previewMarkdown: result.previewMarkdown },
+    skills: s.skills ? { ...s.skills, skills: result.skills } : s.skills,
+  }))
+  await refresh()
+  return result
+}
+
+export async function deleteStyleFromLibrary(id) {
+  const result = await postJson('style/library/delete', { id })
+  setState(s => ({
+    style: { ...result.state, library: result.library, previewMarkdown: result.previewMarkdown },
+    skills: s.skills ? { ...s.skills, skills: result.skills } : s.skills,
+  }))
+  await refresh()
+  return result
 }
 
 export function analyzeStyle(payload, signal) {

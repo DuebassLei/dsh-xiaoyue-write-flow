@@ -501,7 +501,7 @@ export function SettingsDialog({ onOpenPlugin }) {
     { id: 'preflight', group: '质检与发布', title: '发布体检', icon: 'shield', description: '配置本地发布体检的自定义提醒词，仅做人工复核提示，不阻断发布。' },
     { id: 'mp', group: '质检与发布', title: '公众号凭证', icon: 'key', description: '配置一个或多个微信公众号 AppID 与 AppSecret，推送时可选择目标账号。', ready: readiness.byPage.mp, link: 'https://developers.weixin.qq.com/platform', linkLabel: '微信开发者平台' },
     { id: 'backup', group: '其他', title: '工作区备份与恢复', icon: 'upload', description: '把稿件、图库、风格与设置导出为 .zip，换机或重装时一键恢复。' },
-    { id: 'about', group: '其他', title: '关于', icon: 'info', description: '小钥写作工作流的版本信息、作者交流与开源赞赏。' },
+    { id: 'about', group: '其他', title: '关于', icon: 'info', description: '小钥工作台的版本信息、作者交流与开源赞赏。' },
   ]
 
   const previewSkin = uiSkin ?? settings.uiSkin ?? DEFAULT_UI_SKIN
@@ -1966,7 +1966,7 @@ export function SettingsDialog({ onOpenPlugin }) {
               <div className="ws-st-colophon">
                 <div className="ws-st-colophon-top">
                   <div>
-                    <h4 className="ws-st-colophon-title">小钥写作工作流</h4>
+                    <h4 className="ws-st-colophon-title">小钥工作台</h4>
                     <p className="ws-st-colophon-sub">DeepSeek Harness 写作、改稿、质检、排版与一稿多发工作台</p>
                   </div>
                   {settings.version ? <span className="ws-st-version-seal">v{settings.version}</span> : null}
@@ -1993,7 +1993,7 @@ export function SettingsDialog({ onOpenPlugin }) {
                   <span className="ws-st-author-seal" aria-hidden="true">D</span>
                   <div>
                     <div className="ws-st-author-name">小钥</div>
-                    <div className="ws-st-author-desc">作者 · 点击下方微信号或公众号名一键复制，加好友请备注「小钥写作工作流」</div>
+                    <div className="ws-st-author-desc">作者 · 点击下方微信号或公众号名一键复制，加好友请备注「小钥工作台」</div>
                   </div>
                 </div>
                 <div className="ws-st-contact-pills">

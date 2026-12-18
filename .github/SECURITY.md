@@ -11,7 +11,7 @@
 
 ## 报告安全漏洞
 
-「小钥写作工作流」是本地优先工具，会接触到用户本机的服务凭证（`settings.json` 中的模型 API Key、公众号 AppSecret、Cloudinary Secret、OAuth Token）及本地工作区文件。
+「小钥工作台」是本地优先工具，会接触到用户本机的服务凭证（`settings.json` 中的模型 API Key、公众号 AppSecret、Cloudinary Secret、OAuth Token）及本地工作区文件。
 
 如果你发现了以下类型或其它潜在安全隐患，**请勿在公开 Issue 中披露细节**：
 

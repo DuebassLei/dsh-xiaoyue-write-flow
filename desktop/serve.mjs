@@ -66,7 +66,7 @@ export function createDesktopBackend(options = {}) {
 
 /** 与 scripts/dev.mjs 同构的加载页：宿主负责注入 React 与插件注册槽。 */
 function pageHtml() {
-  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>小钥写作工作流（桌面原型）</title>
+  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>小钥工作台（桌面原型）</title>
 <style>html,body,#root{height:100%;margin:0}</style></head><body><div id="root"></div>
 <script src="/react.js"></script><script src="/react-dom.js"></script>
 <script>

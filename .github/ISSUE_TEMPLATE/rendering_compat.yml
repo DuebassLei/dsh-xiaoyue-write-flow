@@ -58,6 +58,6 @@ body:
     id: screenshots
     attributes:
       label: 对比截图与补充说明
-      description: 请直接拖入「小钥写作工作流预览效果」与「公众号后台 / 微信手机端实际效果」的对比截图，并简述差异点
+      description: 请直接拖入「小钥工作台预览效果」与「公众号后台 / 微信手机端实际效果」的对比截图，并简述差异点
     validations:
       required: true

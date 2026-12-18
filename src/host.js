@@ -130,6 +130,7 @@ import {
   analyzeWritingStyle,
   applyPrincipleSkill,
   applyWritingStyle,
+  deleteManualStyle,
   previewPrincipleSkill,
   previewWritingStyle,
   readAppliedPrinciplesMap,
@@ -138,6 +139,7 @@ import {
   renderHeadlineSkill,
   renderWriterSkill,
   restoreDefaultStyle,
+  saveManualStyle,
   switchWritingStyle,
   withdrawPrincipleSkill,
 } from './writing-style.js'
@@ -4985,6 +4987,42 @@ export async function route(deps, req, res) {
         })
       } catch (err) {
         if (err?.status === 404) return json(res, 404, { error: err.message })
+        throw err
+      }
+    }
+    case 'style/library/save': {
+      try {
+        const result = await saveManualStyle(store.root, {
+          id: typeof body.id === 'string' ? body.id : '',
+          name: body.name,
+          profile: body.profile,
+          activate: body.activate === true,
+          scopes: body.scopes,
+        })
+        return json(res, 200, {
+          ...result,
+          library: await readStyleLibrary(store.root),
+          previewMarkdown: result.state.profile
+            ? await renderStylePreviewMarkdown(store.root, result.state.profile)
+            : await renderStylePreviewMarkdown(store.root, result.profile),
+          skills: await skillSources(join(store.root, 'skills')),
+        })
+      } catch (err) {
+        if (err?.status === 400 || err?.status === 404) return json(res, err.status, { error: err.message })
+        throw err
+      }
+    }
+    case 'style/library/delete': {
+      try {
+        const result = await deleteManualStyle(store.root, body.id)
+        return json(res, 200, {
+          ...result,
+          library: await readStyleLibrary(store.root),
+          previewMarkdown: await renderStylePreviewMarkdown(store.root, result.state.profile),
+          skills: await skillSources(join(store.root, 'skills')),
+        })
+      } catch (err) {
+        if (err?.status === 400 || err?.status === 404) return json(res, err.status, { error: err.message })
         throw err
       }
     }

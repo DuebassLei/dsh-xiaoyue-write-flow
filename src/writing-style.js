@@ -600,6 +600,88 @@ export async function switchWritingStyle(root, profileId, { scopes, sampleTitles
   return { ...result, switchedTo: { id: cleanId, name: profile.name } }
 }
 
+// ---------- 手动建档：不用范文，界面直接填名称与口吻描述 ----------
+
+const CUSTOM_STYLE_ID = /^custom-[\w-]{1,64}$/
+
+function cleanCustomStyleId(raw) {
+  const id = String(raw ?? '').trim()
+  if (!CUSTOM_STYLE_ID.test(id)) {
+    throw Object.assign(new Error('自定义口吻 ID 必须以 custom- 开头，且只含字母、数字、下划线或连字符（最长 64 位）。'), { status: 400 })
+  }
+  return id
+}
+
+/**
+ * 手动新建或更新一条写作口吻档案：纯文字描述即可落库，不跑 AI 分析。
+ * activate=true 时顺带启用（复用 applyWritingStyle 的托管写入与档案落库）。
+ */
+export async function saveManualStyle(root, { id, name, profile: rawProfile, activate = false, scopes } = {}) {
+  const cleanId = id ? cleanCustomStyleId(id) : `custom-${randomBytes(6).toString('hex')}`
+  if (RESERVED_STYLE_IDS.includes(cleanId)) {
+    throw Object.assign(new Error(`该 ID 已被内置预设占用：${cleanId}`), { status: 400 })
+  }
+
+  const library = (await readLibrary(root)) ?? {}
+  const prevEntry = library[cleanId]
+  if (!prevEntry && RESERVED_STYLE_IDS.includes(cleanId)) {
+    throw Object.assign(new Error(`该 ID 已被内置预设占用：${cleanId}`), { status: 400 })
+  }
+
+  const profile = normalizeStyleProfile({
+    ...(rawProfile ?? {}),
+    name: String(name ?? '').trim() || prevEntry?.name || '我的写作风格',
+  })
+
+  if (activate) {
+    // applyWritingStyle 会同步把档案写进库，这里不再重复落库。
+    const result = await applyWritingStyle(root, profile, { scopes, profileId: cleanId })
+    return { ...result, savedId: cleanId, profile }
+  }
+
+  library[cleanId] = {
+    name: profile.name,
+    profile,
+    addedAt: prevEntry?.addedAt ?? new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  }
+  await writeLibrary(root, library)
+  return {
+    state: await readStyleState(root),
+    savedId: cleanId,
+    profile,
+  }
+}
+
+/**
+ * 删除一条手动建的口吻档案；若删的是当前生效档案，先恢复内置默认风格。
+ */
+export async function deleteManualStyle(root, profileId) {
+  const cleanId = typeof profileId === 'string' ? profileId.trim() : ''
+  if (!CUSTOM_STYLE_ID.test(cleanId)) {
+    throw Object.assign(new Error('只能删除 custom- 开头的手动档案，内置预设与历史档案不可删。'), { status: 400 })
+  }
+  const library = await readLibrary(root)
+  if (!library?.[cleanId]) {
+    throw Object.assign(new Error(`风格档案不存在：${cleanId}`), { status: 404 })
+  }
+
+  const saved = await readSavedRecord(root)
+  const wasActive = Boolean(saved?.active) && saved?.presetId === cleanId
+  if (wasActive) {
+    await restoreDefaultStyle(root)
+  }
+
+  const next = { ...library }
+  delete next[cleanId]
+  await writeLibrary(root, next)
+  return {
+    state: await readStyleState(root),
+    deletedId: cleanId,
+    deactivated: wasActive,
+  }
+}
+
 /**
  * 恢复默认风格（或恢复启用前的 .bak 备份），绝不触碰内置 skills/，且保留启用期间更新的 ## 数据复盘规则。
  */

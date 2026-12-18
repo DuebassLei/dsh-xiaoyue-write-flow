@@ -4,11 +4,13 @@ import { useDialogClose, useDirection } from './motion.jsx'
 import {
   analyzeStyle,
   applyStyle,
+  deleteStyleFromLibrary,
   loadStyleProfile,
   openStyleWizard,
   previewStyle,
   renderStyleMarkdown,
   restoreStyle,
+  saveStyleToLibrary,
   setState,
   switchStyle,
   toast,
@@ -98,6 +100,7 @@ function LinesEditor({ label, hint, items, resetKey, rows = 3, placeholder, onCh
 export function WritingStyleCard() {
   const style = useStudio(s => s.style)
   const [restoring, setRestoring] = React.useState(false)
+  const [deleting, setDeleting] = React.useState(null)
   const [confirmMode, setConfirmMode] = React.useState(null) // null | 'default' | 'backup' | { type: 'preset' | 'saved', id, name }
   const [switching, setSwitching] = React.useState(false)
   const moreRef = React.useRef(null)
@@ -144,6 +147,19 @@ export function WritingStyleCard() {
     }
   }
 
+  const onDeleteCustom = async id => {
+    if (deleting !== id) return
+    try {
+      const res = await deleteStyleFromLibrary(id)
+      setDeleting(null)
+      setConfirmMode(null)
+      toast(res.deactivated ? '已删除该口吻，并恢复内置默认风格' : '已删除该口吻')
+    } catch (err) {
+      setDeleting(null)
+      toast(err.message, true)
+    }
+  }
+
   const openSwitchPanel = () => {
     setConfirmMode('switch')
     if (!style?.library) void loadStyleProfile()
@@ -177,8 +193,10 @@ export function WritingStyleCard() {
   ].filter(Boolean)
 
   const menuItems = [
+    { label: '新建口吻（手动填写）', onSelect: () => openStyleWizard(2, { manual: true, editId: null }) },
     ...(active ? [{ label: '切换风格口吻', onSelect: openSwitchPanel }] : []),
     ...(active ? [
+      { label: '微调当前口吻', onSelect: () => openStyleWizard(2) },
       { label: '补充文章重学', onSelect: () => openStyleWizard(1) },
       { label: '恢复默认风格', disabled: restoring, onSelect: () => setConfirmMode('default') },
     ] : []),
@@ -199,7 +217,7 @@ export function WritingStyleCard() {
       label="写作口吻"
       ariaLabel="写作口吻"
       status={active ? (profile?.name || '写作口吻') : '还没建，现在用内置的默认口吻'}
-      note={active ? profile?.summary : '导入 1–5 篇你写过的文章，提炼成你的专属写法；也可以直接选一套内置预设口吻。'}
+      note={active ? profile?.summary : '导入你写过的文章提炼专属写法；手动填描述直接建口吻；也可以选内置预设。'}
       meta={meta}
       actions={(
         <>
@@ -211,6 +229,7 @@ export function WritingStyleCard() {
                 <button type="button" className="ws-sk-btn" onClick={() => openStyleWizard(2)}>继续编辑上次的</button>
               ) : null}
               <button type="button" className="ws-sk-btn" onClick={openSwitchPanel}>选一套预设口吻</button>
+              <button type="button" className="ws-sk-btn" onClick={() => openStyleWizard(2, { manual: true })}>手动新建</button>
               <button type="button" ref={importRef} className="ws-sk-btn is-primary" onClick={() => openStyleWizard(1)}>导入文章</button>
             </>
           )}
@@ -229,23 +248,54 @@ export function WritingStyleCard() {
             <div className="ws-preset-list" role="list">
               {switchItems.map(item => {
                 const isActive = item.active
+                const isCustom = String(item.id).startsWith('custom-')
                 return (
-                  <button
-                    key={`${item.source}-${item.id}`}
-                    type="button"
-                    role="listitem"
-                    className={`ws-preset-item${isActive ? ' is-active' : ''}`}
-                    aria-disabled={isActive || switching}
-                    onClick={() => { if (!isActive && !switching) void onSwitch(item.id) }}
-                  >
-                    <span className="ws-preset-name">
-                      {item.name}
-                      <em className={`ws-preset-tag is-${item.source}`}>{item.source === 'preset' ? '预设' : '本机'}</em>
-                    </span>
-                    <span className="ws-preset-note">
-                      {isActive ? '当前生效' : item.tagline}
-                    </span>
-                  </button>
+                  <div key={`${item.source}-${item.id}`} className="ws-preset-row">
+                    <button
+                      type="button"
+                      role="listitem"
+                      className={`ws-preset-item${isActive ? ' is-active' : ''}`}
+                      aria-disabled={isActive || switching || Boolean(deleting)}
+                      onClick={() => { if (!isActive && !switching && !deleting) void onSwitch(item.id) }}
+                    >
+                      <span className="ws-preset-name">
+                        {item.name}
+                        <em className={`ws-preset-tag is-${item.source}`}>{item.source === 'preset' ? '预设' : '本机'}</em>
+                      </span>
+                      <span className="ws-preset-note">
+                        {isActive ? '当前生效' : item.tagline}
+                      </span>
+                    </button>
+                    {isCustom ? (
+                      <span className="ws-preset-ops">
+                        <button
+                          type="button"
+                          className="ws-sk-btn"
+                          title="编辑这个口吻"
+                          disabled={switching || Boolean(deleting)}
+                          onClick={() => { setState({ dialog: 'style-wizard', styleWizardManual: true, styleWizardEditId: item.id, styleWizardStep: 2 }); setConfirmMode(null) }}
+                        >
+                          编辑
+                        </button>
+                        <button
+                          type="button"
+                          className={`ws-sk-btn${deleting === item.id ? ' is-danger' : ''}`}
+                          title="删除这个口吻"
+                          disabled={switching || Boolean(deleting)}
+                          onClick={() => {
+                            if (deleting === item.id) {
+                              void onDeleteCustom(item.id)
+                            } else {
+                              setDeleting(item.id)
+                              setTimeout(() => setDeleting(cur => (cur === item.id ? null : cur)), 3000)
+                            }
+                          }}
+                        >
+                          {deleting === item.id ? '确认删除？' : '删除'}
+                        </button>
+                      </span>
+                    ) : null}
+                  </div>
                 )
               })}
             </div>
@@ -290,8 +340,10 @@ export function WritingStyleWizard() {
   const style = useStudio(s => s.style)
   const initialStep = useStudio(s => s.styleWizardStep) || 1
   const returnTo = useStudio(s => s.styleWizardReturnTo)
+  const manualMode = Boolean(useStudio(s => s.styleWizardManual))
+  const editId = useStudio(s => s.styleWizardEditId) || null
 
-  const [step, setStep] = React.useState(initialStep)
+  const [step, setStep] = React.useState(manualMode ? 2 : initialStep)
   const [selectedIds, setSelectedIds] = React.useState([])
   const [uploadedFiles, setUploadedFiles] = React.useState([])
   const [pastedList, setPastedList] = React.useState([{ title: '', text: '' }])
@@ -299,6 +351,8 @@ export function WritingStyleWizard() {
   const [dragOver, setDragOver] = React.useState(false)
 
   const [draftProfile, setDraftProfile] = React.useState(() => style?.profile ?? null)
+  const [manualEditing, setManualEditing] = React.useState(() => Boolean(manualMode))
+  const [manualId, setManualId] = React.useState(() => editId ?? null)
   const [editorResetKey, setEditorResetKey] = React.useState(0)
   const [meta, setMeta] = React.useState(() => (style?.sampleTitles?.length ? { sampleCount: style.sampleCount, sampleTitles: style.sampleTitles, truncated: false, totalChars: 0 } : null))
   const [previewMarkdown, setPreviewMarkdown] = React.useState(() => style?.previewMarkdown ?? null)
@@ -324,12 +378,50 @@ export function WritingStyleWizard() {
   const abortRef = React.useRef(null)
 
   React.useEffect(() => {
-    if (style?.profile && !draftProfile) {
+    if (style?.profile && !draftProfile && !manualEditing) {
       setDraftProfile(style.profile)
       setPreviewMarkdown(style.previewMarkdown ?? null)
       setEditorResetKey(k => k + 1)
     }
   }, [style?.profile])
+
+  // 手动新建：准备一份空白档案草稿，跳过范文分析直接进第二步填写
+  React.useEffect(() => {
+    if (!manualMode || draftProfile || manualEditing) return
+    if (editId) {
+      setManualId(editId)
+      // 等 style.library 加载后由下方 effect 填充被编辑的档案
+      return
+    }
+    const blank = {
+      version: 1,
+      name: '',
+      summary: '',
+      voice: [],
+      rhythm: [],
+      phrases: [],
+      taboos: [],
+      headline: { lengthRange: '', hooks: [], punctuation: '', summaryStyle: '' },
+      excerpts: [],
+      userNote: '',
+    }
+    setDraftProfile(blank)
+    setManualEditing(true)
+    setEditorResetKey(k => k + 1)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [manualMode])
+
+  // 手动编辑已有档案：等档案库加载后填充草稿
+  React.useEffect(() => {
+    if (!manualMode || !editId || manualEditing || draftProfile) return
+    const target = style?.library?.saved?.find(item => item.id === editId)
+    if (target?.profile) {
+      setDraftProfile(target.profile)
+      setManualEditing(true)
+      setEditorResetKey(k => k + 1)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [manualMode, editId, style?.library])
 
   React.useEffect(() => () => {
     abortRef.current?.abort()
@@ -345,7 +437,7 @@ export function WritingStyleWizard() {
   const closeImmediate = React.useCallback(() => {
     if (busy === 'apply') return
     if (busy) cancelRunning()
-    setState({ dialog: returnTo === 'new' ? 'new' : null, styleWizardReturnTo: null })
+    setState({ dialog: returnTo === 'new' ? 'new' : null, styleWizardReturnTo: null, styleWizardManual: false, styleWizardEditId: null })
   }, [busy, cancelRunning, returnTo])
   const { closing, requestClose: close } = useDialogClose(closeImmediate)
   const stepDir = useDirection(step)
@@ -485,17 +577,34 @@ export function WritingStyleWizard() {
       setError('请至少勾选一个生效范围。')
       return
     }
+    if (!String(draftProfile.name ?? '').trim()) {
+      setError('请先填写口吻名称。')
+      return
+    }
     setBusy('apply')
     setError('')
     try {
-      const res = await applyStyle({
-        profile: draftProfile,
-        scopes,
-        sampleTitles: meta?.sampleTitles,
-      })
-      const backupNote = res.backedUp?.length ? `（原文件已自动备份：${res.backedUp.join('、')}）` : ''
-      toast(`已启用「${res.state.profile?.name || '我的写作风格'}」${backupNote}`)
-      setState({ dialog: returnTo === 'new' ? 'new' : null, styleWizardReturnTo: null })
+      if (manualEditing) {
+        // 手动模式：保存进档案库并启用（activate 走 style/library/save，服务端负责落库与托管写入）
+        const res = await saveStyleToLibrary({
+          id: manualId,
+          name: draftProfile.name,
+          profile: draftProfile,
+          activate: true,
+          scopes,
+        })
+        const backupNote = res.backedUp?.length ? `（原文件已自动备份：${res.backedUp.join('、')}）` : ''
+        toast(`已保存并启用「${res.profile?.name || draftProfile.name}」${backupNote}`)
+      } else {
+        const res = await applyStyle({
+          profile: draftProfile,
+          scopes,
+          sampleTitles: meta?.sampleTitles,
+        })
+        const backupNote = res.backedUp?.length ? `（原文件已自动备份：${res.backedUp.join('、')}）` : ''
+        toast(`已启用「${res.state.profile?.name || '我的写作风格'}」${backupNote}`)
+      }
+      setState({ dialog: returnTo === 'new' ? 'new' : null, styleWizardReturnTo: null, styleWizardManual: false, styleWizardEditId: null })
     } catch (err) {
       setError(err.message)
     } finally {
@@ -503,11 +612,16 @@ export function WritingStyleWizard() {
     }
   }
 
-  const steps = [
-    { n: 1, code: '01', label: '投喂文章' },
-    { n: 2, code: '02', label: '风格体检' },
-    { n: 3, code: '03', label: '一键启用' },
-  ]
+  const steps = manualEditing
+    ? [
+        { n: 2, code: '01', label: '填写口吻' },
+        { n: 3, code: '02', label: '确认启用' },
+      ]
+    : [
+        { n: 1, code: '01', label: '投喂文章' },
+        { n: 2, code: '02', label: '风格体检' },
+        { n: 3, code: '03', label: '一键启用' },
+      ]
   const activeModel = data?.model || '默认模型'
   const sourceCounts = [
     selectedIds.length ? `工作区 ${selectedIds.length}` : null,
@@ -529,7 +643,7 @@ export function WritingStyleWizard() {
                     <button
                       type="button"
                       aria-current={step === s.n ? 'step' : undefined}
-                      disabled={step === s.n || (s.n > 1 && !draftProfile) || Boolean(busy)}
+                      disabled={step === s.n || (manualEditing && step !== 2) || (s.n > 1 && !manualEditing && !draftProfile) || Boolean(busy)}
                       onClick={() => {
                         if (busy) cancelRunning()
                         setStep(s.n)
@@ -965,12 +1079,14 @@ export function WritingStyleWizard() {
 
             <footer className="ws-ccw-foot">
               <div className="ws-ccw-foot-left">
-                <button type="button" className="ws-ccw-back" disabled={busy === 'apply'} onClick={() => { if (busy) cancelRunning(); setStep(1) }}>
-                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M10 3.5L5.5 8l4.5 4.5" />
-                  </svg>
-                  上一步：重选文章
-                </button>
+                {manualEditing ? null : (
+                  <button type="button" className="ws-ccw-back" disabled={busy === 'apply'} onClick={() => { if (busy) cancelRunning(); setStep(1) }}>
+                    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M10 3.5L5.5 8l4.5 4.5" />
+                    </svg>
+                    上一步：重选文章
+                  </button>
+                )}
               </div>
               <div className="ws-ccw-foot-right">
                 <button type="button" className="ws-btn" disabled={busy === 'apply'} onClick={close}>取消</button>
@@ -1039,11 +1155,11 @@ export function WritingStyleWizard() {
 
             <footer className="ws-ccw-foot">
               <div className="ws-ccw-foot-left">
-                <button type="button" className="ws-ccw-back" disabled={Boolean(busy)} onClick={() => setStep(2)}>
+                <button type="button" className="ws-ccw-back" disabled={Boolean(busy)} onClick={() => setStep(manualEditing ? 2 : 2)}>
                   <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <path d="M10 3.5L5.5 8l4.5 4.5" />
                   </svg>
-                  上一步：返回微调
+                  上一步：{manualEditing ? '返回填写口吻' : '返回微调'}
                 </button>
               </div>
               <div className="ws-ccw-foot-right">
@@ -1054,7 +1170,7 @@ export function WritingStyleWizard() {
                   disabled={Boolean(busy) || (!scopes.writer && !scopes.headline)}
                   onClick={() => void runApply()}
                 >
-                  {busy === 'apply' ? '正在启用…' : returnTo === 'new' ? '启用并继续写稿' : '启用我的写作风格'}
+                  {busy === 'apply' ? '正在启用…' : manualEditing ? '保存并启用这个口吻' : returnTo === 'new' ? '启用并继续写稿' : '启用我的写作风格'}
                 </button>
               </div>
             </footer>

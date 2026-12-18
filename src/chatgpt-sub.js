@@ -27,8 +27,8 @@ const REFRESH_SKEW_MS = 60_000
 const DEFAULT_LOGIN_TIMEOUT_MS = 10 * 60 * 1000
 const LOOPBACK_ADDRESSES = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
 
-const OK_HTML = '<!doctype html><meta charset="utf-8"><title>小钥写作工作流</title><p lang="zh-CN">ChatGPT 订阅登录成功，可以关闭此页返回设置。</p><p lang="en">ChatGPT Subscription sign-in successful. You can close this page and return to settings.</p>'
-const ERR_HTML = '<!doctype html><meta charset="utf-8"><title>小钥写作工作流</title><p lang="zh-CN">ChatGPT 订阅登录失败，请返回设置重试。</p><p lang="en">ChatGPT Subscription sign-in failed. Return to settings and try again.</p><p lang="zh-CN">需要代理时，请在重新登录前开启代理软件的 TUN（虚拟网卡）模式。普通系统代理可能无法覆盖后端请求，导致网页授权后登录失败。</p><p lang="en">If you need a proxy, enable TUN (virtual network adapter) mode before trying again. A system proxy alone may not cover backend requests, causing sign-in to fail after browser authorization.</p>'
+const OK_HTML = '<!doctype html><meta charset="utf-8"><title>小钥工作台</title><p lang="zh-CN">ChatGPT 订阅登录成功，可以关闭此页返回设置。</p><p lang="en">ChatGPT Subscription sign-in successful. You can close this page and return to settings.</p>'
+const ERR_HTML = '<!doctype html><meta charset="utf-8"><title>小钥工作台</title><p lang="zh-CN">ChatGPT 订阅登录失败，请返回设置重试。</p><p lang="en">ChatGPT Subscription sign-in failed. Return to settings and try again.</p><p lang="zh-CN">需要代理时，请在重新登录前开启代理软件的 TUN（虚拟网卡）模式。普通系统代理可能无法覆盖后端请求，导致网页授权后登录失败。</p><p lang="en">If you need a proxy, enable TUN (virtual network adapter) mode before trying again. A system proxy alone may not cover backend requests, causing sign-in to fail after browser authorization.</p>'
 
 const refreshLocks = new Map()
 let activeLoopback = null
@@ -346,7 +346,7 @@ export async function beginChatGPTSubLogin(root, {
         await saveChatGPTSubBlob(root, blob)
         const emailPart = blob.email ? `（${escapeHtml(blob.email)}）` : ''
         const enEmailPart = blob.email ? ` (${escapeHtml(blob.email)})` : ''
-        return `<!doctype html><meta charset="utf-8"><title>小钥写作工作流</title><p lang="zh-CN">ChatGPT 订阅登录成功${emailPart}，可以关闭此页返回设置。</p><p lang="en">ChatGPT Subscription sign-in successful${enEmailPart}. You can close this page and return to settings.</p>`
+        return `<!doctype html><meta charset="utf-8"><title>小钥工作台</title><p lang="zh-CN">ChatGPT 订阅登录成功${emailPart}，可以关闭此页返回设置。</p><p lang="en">ChatGPT Subscription sign-in successful${enEmailPart}. You can close this page and return to settings.</p>`
       })()
         .then(html => {
           res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })

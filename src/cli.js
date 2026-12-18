@@ -1,4 +1,4 @@
-// 微信小钥写作工作流独立 CLI：复用 src/*.js 核心能力，供外部 Agent 与脚本调用。
+// 微信小钥工作台独立 CLI：复用 src/*.js 核心能力，供外部 Agent 与脚本调用。
 // 不修改 DSH 插件逻辑；默认共享 <DSH_HOME>/dsh-xiaoyue-write-flow 数据目录，也可通过 --data-dir 隔离。
 import { alpineReferenceFor } from './xhs-alpine-layouts.js'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
@@ -105,7 +105,7 @@ const VALUE_FLAGS = new Set([
   '--recipe', '--layout-mode', '--narration', '--bubble', '--character', '--id',
 ])
 
-const HELP_TEXT = `dsh-xiaoyue-write-flow v${VERSION} — 微信小钥写作工作流 CLI（兼容 DeepSeek Harness 插件工作区）
+const HELP_TEXT = `dsh-xiaoyue-write-flow v${VERSION} — 微信小钥工作台 CLI（兼容 DeepSeek Harness 插件工作区）
 
 用法:
   dsh-xiaoyue-write-flow <command> [options]

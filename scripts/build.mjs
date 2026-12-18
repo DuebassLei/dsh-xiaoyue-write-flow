@@ -19,7 +19,7 @@ const client = {
   jsxFactory: 'React.createElement',
   jsxFragment: 'React.Fragment',
   external: ['react', 'react-dom'],
-  loader: { '.css': 'text', '.webp': 'dataurl', '.svg': 'dataurl' },
+  loader: { '.css': 'text', '.webp': 'dataurl', '.svg': 'dataurl', '.png': 'dataurl' },
   minify: !watch,
   legalComments: 'none',
   banner: { js: `window.__ModuleLoader__.load({id:${JSON.stringify(pkg.name)},factory:(require)=>{const module={exports:{}};const exports=module.exports;` },

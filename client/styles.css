@@ -8872,6 +8872,11 @@ body[data-ds-dark-theme] .ws-root .ws-ex-taboo-text {
 .ws-sk-confirm > p { margin: 0; font-size: 13px; line-height: 1.6; color: var(--ink); }
 .ws-sk-confirm-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .ws-preset-list { display: flex; flex-direction: column; gap: 8px; }
+.ws-preset-row { display: flex; align-items: stretch; gap: 6px; }
+.ws-preset-row .ws-preset-item { flex: 1; min-width: 0; }
+.ws-preset-ops { display: flex; flex-direction: column; gap: 4px; justify-content: center; flex-shrink: 0; }
+.ws-preset-ops .ws-sk-btn { padding: 4px 10px; font-size: 12px; }
+.ws-preset-ops .ws-sk-btn.is-danger { color: var(--bad); border-color: var(--bad); }
 .ws-preset-item { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); text-align: left; transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out); }
 .ws-preset-item:hover:not([aria-disabled="true"]) { background: var(--hover); }
 .ws-preset-item[aria-disabled="true"] { opacity: .65; cursor: default; }

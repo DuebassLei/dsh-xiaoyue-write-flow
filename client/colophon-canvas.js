@@ -354,7 +354,7 @@ export function drawSlip(paper, stamp, slip, stock, layout, cover) {
   const stampSize = wide ? 64 : 82
   const signW = width - stampSize - 40
   ctx.font = `600 20px ${serif}`
-  const signature = wrapCanvasLines(ctx, slip.colophon || '小钥写作工作流', signW, 1)[0]
+  const signature = wrapCanvasLines(ctx, slip.colophon || '小钥工作台', signW, 1)[0]
   text(signature, left, mid - 5, ctx.font, p.ink, 'left', signW)
   text(slip.stampedAtLabel, left, mid + 23, `400 15px ${sans}`, p.ink2, 'left', signW)
   for (let x = left; x < right - 4; x += 9) rule(tearY, p.border, 1, x, 5)

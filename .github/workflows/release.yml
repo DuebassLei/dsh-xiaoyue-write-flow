@@ -100,7 +100,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p artifacts/desktop
-          # macOS 产物名含空格（"小钥写作工作流-0.4.17-arm64.dmg"），用 -print0 安全拷贝；
+          # macOS 产物名含空格（"小钥工作台-0.4.17-arm64.dmg"），用 -print0 安全拷贝；
           # blockmap 一并上传便于校验。
           find release -maxdepth 1 -type f \( -name '*.exe' -o -name '*.dmg' -o -name '*.AppImage' -o -name '*.zip' -o -name '*.blockmap' \) -print0 | xargs -0 -I{} cp {} artifacts/desktop/
           ls -la artifacts/desktop

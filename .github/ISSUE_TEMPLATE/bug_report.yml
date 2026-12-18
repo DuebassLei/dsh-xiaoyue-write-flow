@@ -13,7 +13,7 @@ body:
     id: entrypoint
     attributes:
       label: 运行入口
-      description: 你的「小钥写作工作流」是通过哪种方式运行的？
+      description: 你的「小钥工作台」是通过哪种方式运行的？
       options:
         - DeepSeek Harness 桌面版
         - DeepSeek Harness 网页版

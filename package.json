@@ -1,7 +1,7 @@
 {
   "name": "dsh-xiaoyue-write-flow",
-  "version": "0.1.3",
-  "description": "DeepSeek Harness 插件「小钥写作工作流」：写稿、按段改稿、朱雀报告质检、公众号排版预览和一键复制。",
+  "version": "0.1.4",
+  "description": "DeepSeek Harness 插件「小钥工作台」：写稿、按段改稿、朱雀报告质检、公众号排版预览和一键复制。",
   "type": "module",
   "main": "src/host.js",
   "bin": {
@@ -10,7 +10,7 @@
   "exports": {
     ".": "./src/host.js",
     "./client": "./dist/client.js",
-    "./icon": "./icon.svg",
+    "./icon": "./icon.png",
     "./cordis.patch.yml": "./cordis.patch.yml",
     "./package.json": "./package.json"
   },
@@ -44,7 +44,7 @@
   "homepage": "https://github.com/DuebassLei/dsh-xiaoyue-write-flow#readme",
   "license": "MIT",
   "author": "小钥",
-  "icon": "./icon.svg",
+  "icon": "./icon.png",
   "scripts": {
     "build": "node scripts/build.mjs",
     "watch": "node scripts/build.mjs --watch",
@@ -87,14 +87,14 @@
     "dist",
     "skills",
     "vendor",
-    "icon.svg",
+    "icon.png",
     "cordis.patch.yml",
     "README.md",
     "LICENSE"
   ],
   "build": {
     "appId": "com.xiaoyue.writeflow.desktop",
-    "productName": "小钥写作工作流",
+    "productName": "小钥工作台",
     "artifactName": "xiaoyue-write-flow-${version}-${arch}.${ext}",
     "directories": {
       "output": "release",
@@ -118,7 +118,7 @@
       "client/xhs-card-decor.js",
       "client/xhs-card-html.js",
       "client/assets/wechat-official.webp",
-      "icon.svg"
+      "icon.png"
     ],
     "files": [
       "desktop/main.cjs",
@@ -143,7 +143,7 @@
       "client/xhs-card-decor.js",
       "client/xhs-card-html.js",
       "client/assets/wechat-official.webp",
-      "icon.svg",
+      "icon.png",
       "package.json",
       "!{test,scripts,release,.dev,.stepcode}/**",
       "!client/**/*.{jsx,css,webp,svg}",
@@ -168,8 +168,8 @@
       "perMachine": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "小钥写作工作流",
-      "uninstallDisplayName": "小钥写作工作流 ${version}"
+      "shortcutName": "小钥工作台",
+      "uninstallDisplayName": "小钥工作台 ${version}"
     },
     "npmRebuild": false,
     "compression": "normal",

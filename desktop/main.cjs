@@ -18,6 +18,15 @@ const UNPACKED_DIR = __dirname.includes(ASAR_SEG)
   ? __dirname.replace(ASAR_SEG, `app.asar.unpacked${sep}`)
   : __dirname
 const RUNTIME_ROOT = resolve(UNPACKED_DIR, '..')
+// 激活种子在构建时由 electron-builder 写进 package.json 的 environment 字段，
+// 但打包后 Electron 不保证把它注入 process.env，这里显式读取并注入，避免
+// getSeed() 落到占位值导致真实激活码全部无效。
+try {
+  const pkg = JSON.parse(readFileSync(join(RUNTIME_ROOT, 'package.json'), 'utf8'))
+  for (const [key, value] of Object.entries(pkg.environment || {})) {
+    if (process.env[key] == null) process.env[key] = value
+  }
+} catch { /* 读不到就不注入，行为与之前一致 */ }
 // 打包后没人看得见控制台，任何一步都往数据目录写轨迹，否则故障只表现为「窗口一闪就没了」。
 const TRACE_FILE = join(process.env.TEMP || '.', 'xiaoyue-desktop-trace.log')
 const trace = step => {
@@ -114,7 +123,7 @@ async function startServer(backend, ctx) {
 }
 
 function pageHtml() {
-  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>小钥写作工作流</title>
+  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>小钥工作台</title>
 <style>html,body,#root{height:100%;margin:0}</style></head><body><div id="root"></div>
 <script src="/react.js"></script><script src="/react-dom.js"></script>
 <script>
@@ -135,7 +144,7 @@ window.__ModuleLoader__ = { load({ factory }) {
  * 二维码位置先用文字占位，后续拿到公众号二维码图后替换 img src 即可。
  */
 function activationPageHtml() {
-  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>激活小钥写作工作流</title>
+  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>激活小钥工作台</title>
 <style>
 html,body{height:100%;margin:0;font-family:"Microsoft YaHei","PingFang SC",sans-serif;background:#f5f2ec;color:#2b2620}
 .wrap{min-height:100%;display:flex;align-items:center;justify-content:center;padding:24px}
@@ -152,7 +161,7 @@ button:disabled{opacity:.5;cursor:default}
 .msg.err{color:#b3261e}
 .msg.ok{color:#2e7d32}
 </style></head><body><div class="wrap"><div class="card">
-<h1>激活小钥写作工作流</h1>
+<h1>激活小钥工作台</h1>
 <p>微信扫码关注公众号，回复「<b>激活码</b>」获取激活码，粘贴到下方输入框完成激活。激活码与本机绑定，换机需重新激活。</p>
 <div class="qr"><img src="/assets/wechat-official.webp" alt="公众号二维码：小钥AI" width="160" height="160"></div>
 <form id="f">
@@ -273,7 +282,7 @@ async function createWindow(server) {
     height: 860,
     minWidth: 960,
     minHeight: 640,
-    title: '小钥写作工作流',
+    title: '小钥工作台',
     backgroundColor: '#f5f2ec',
     webPreferences: {
       // 界面只是普通网页；所有能力都经 HTTP 走主进程里的 handler。
