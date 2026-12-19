@@ -1,27 +1,11 @@
 import React from 'react'
 import { COVER_PROVIDERS, modelsFor, providerMeta } from '../src/cover-options.js'
 import { CUSTOM_INLINE_STYLE_LIMITS } from '../src/custom-inline-style-shared.js'
-import notebookPreview from './assets/inline-styles/notebook.webp'
-import infographicPreview from './assets/inline-styles/infographic.webp'
-import whiteboardPreview from './assets/inline-styles/whiteboard-sketch.webp'
-import cozyPreview from './assets/inline-styles/cozy-handdrawn.webp'
-import doodlePreview from './assets/inline-styles/tech-doodle.webp'
-import cartoonPreview from './assets/inline-styles/cartoon-infographic.webp'
-import saasPreview from './assets/inline-styles/saas-flat.webp'
 import { act, actResult, getState, loadSettings, openCustomInlineStyleWizard, setState, useStudio } from './state.js'
 import { apiUrl } from './runtime.js'
 import { useDialogClose } from './motion.jsx'
 import { CustomInlineTestBanner } from './custom-inline-style.jsx'
-
-const INLINE_STYLE_PREVIEWS = {
-  notebook: notebookPreview,
-  infographic: infographicPreview,
-  'whiteboard-sketch': whiteboardPreview,
-  'cozy-handdrawn': cozyPreview,
-  'tech-doodle': doodlePreview,
-  'cartoon-infographic': cartoonPreview,
-  'saas-flat': saasPreview,
-}
+import { inlineStylePreviews } from './inline-style-previews.js'
 
 const KIND_NAMES = { concept: '概念图', flow: '流程图', comparison: '对比图', architecture: '架构图' }
 const STATUS_NAMES = { suggested: '待生成', generating: '生成中', generated: '待插入', failed: '生成失败', interrupted: '已中断', inserted: '已插入' }
@@ -590,7 +574,7 @@ function GenerateDialog({ article, diagram, onClose }) {
           <div className="ws-inline-style-grid">
             {visibleStyles.map(item => {
               const isCustom = item.source === 'custom'
-              const preview = INLINE_STYLE_PREVIEWS[item.id] || item.previewUrl
+              const preview = inlineStylePreviews[item.id] || item.previewUrl
               return <label key={item.id} className={`ws-inline-style-choice ${style === item.id ? 'is-on' : ''} ${isCustom ? 'is-custom' : ''}`}>
                 <input type="radio" name="inline-diagram-style" value={item.id} checked={style === item.id} onChange={() => setStyle(item.id)} />
                 <span className="ws-inline-style-body">

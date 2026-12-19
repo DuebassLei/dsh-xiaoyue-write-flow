@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
-import { chmod, mkdir, readdir, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -415,6 +415,25 @@ test('单个风格文件不可读时跳过并提示，修复和内容变化后�
   assert.equal(recovered.styles.find(style => style.id === 'good-style').name, '更新后的好风格')
   assert.ok(recovered.styles.some(style => style.id === 'broken-style'))
   assert.deepEqual(recovered.warnings, [])
+})
+
+test('内置插图风格与客户端预览图一一对应', async () => {
+  const [source, styles] = await Promise.all([
+    readFile(new URL('../client/inline-style-previews.js', import.meta.url), 'utf8'),
+    listInlineStyles(),
+  ])
+  const ids = styles.filter(style => style.source === 'builtin').map(style => style.id).sort()
+  assert.deepEqual(
+    ids,
+    ['cartoon-infographic', 'cozy-handdrawn', 'infographic', 'notebook', 'saas-flat', 'tech-doodle', 'whiteboard-sketch'],
+  )
+  const map = source.split('export const inlineStylePreviews = {')[1]
+  assert.ok(map, 'inline-style-previews.js 缺少 inlineStylePreviews 导出')
+  for (const id of ids) {
+    assert.match(map, new RegExp(`['"]?${id}['"]?:\\s*\\w+,`), `缺少 ${id} 的预览图`)
+  }
+  const imports = source.match(/from '\.\/assets\/inline-styles\/([a-z-]+)\.webp'/g) ?? []
+  assert.equal(imports.length, ids.length, '预览图 import 数量与内置风格数量不一致')
 })
 
 
