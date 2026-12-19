@@ -1,5 +1,5 @@
 // 服务端个人写作风格模块：中性 skill 渲染、内容哈希漂移检测、安全备份、应用与一键恢复。
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { access, mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -618,15 +618,12 @@ function cleanCustomStyleId(raw) {
  */
 export async function saveManualStyle(root, { id, name, profile: rawProfile, activate = false, scopes } = {}) {
   const cleanId = id ? cleanCustomStyleId(id) : `custom-${randomBytes(6).toString('hex')}`
-  if (RESERVED_STYLE_IDS.includes(cleanId)) {
+  if (isWritingStylePresetId(cleanId)) {
     throw Object.assign(new Error(`该 ID 已被内置预设占用：${cleanId}`), { status: 400 })
   }
 
   const library = (await readLibrary(root)) ?? {}
   const prevEntry = library[cleanId]
-  if (!prevEntry && RESERVED_STYLE_IDS.includes(cleanId)) {
-    throw Object.assign(new Error(`该 ID 已被内置预设占用：${cleanId}`), { status: 400 })
-  }
 
   const profile = normalizeStyleProfile({
     ...(rawProfile ?? {}),

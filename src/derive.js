@@ -598,7 +598,6 @@ function buildContinuityRule(templateSnapshot = null) {
 const regularPage = card => !['cover','quote','end'].includes(card.kind)
 
 function seedPage(cards, prompt, { mode = null, templateSnapshot = null } = {}) {
-  const isPersonal = mode === 'personal' || Boolean(templateSnapshot)
   if (keywordLayoutStyle(prompt, mode, templateSnapshot) || cards.some(c => regularPage(c) && c.html)) return -1
   // 优先选择首个完整普通内页作为种子页
   const idx = cards.findIndex(c => regularPage(c) && !c.html && !c.imageUrl)
@@ -2299,7 +2298,7 @@ export async function applyXhsCardDerivative(store, {
     const map = parseXhsBatchCardsMarkup(rawResult, [idx])
     parsed = map.get(idx) ?? parseSingleCardModelOutput(rawResult)
   } else if (rawResult && typeof rawResult === 'object') {
-    const html = typeof rawResult.html === 'string' ? sanitizeXhsHtml(rawResult.html) : ''
+    const html = typeof rawResult.html === 'string' ? sanitizeXhsCardHtml(rawResult.html) : ''
     const pageCss = typeof rawResult.pageCss === 'string'
       ? sanitizeXhsCss(rawResult.pageCss, { maxChars: DERIVE_LIMITS.xhs.pageCss })
       : ''
