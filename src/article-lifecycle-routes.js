@@ -15,7 +15,7 @@ import { hasDeriveJob } from './job-stores.js'
 import { normalizeEndMark, normalizeImageFrame } from './layout.js'
 import { feishuImageUrls } from './markdown-images.js'
 import { applyMarkdownReimport, planMarkdownReimport } from './markdown-reimport.js'
-import { resolveSponsoredBrief } from './prep.js'
+import { forgetDeletedBagLink, resolveSponsoredBrief } from './prep.js'
 import { normalizeReviewTopic } from './review-growth/references.js'
 import { isDraftJobRunning, isNewspicJobRunning } from './wechat-jobs.js'
 
@@ -300,6 +300,7 @@ export async function routeArticleLifecycle(deps, req, res, path, url, helpers, 
       }
       return ok()
     case 'articles/delete': {
+      let deletedArticleId = null
       const queued = await store.update(state => {
         const article = mustFind(state, body.id, selection)
         mustArchived(article, '未归档稿件不能直接删除，请先归档后再删除。')
@@ -315,6 +316,7 @@ export async function routeArticleLifecycle(deps, req, res, path, url, helpers, 
         ) {
           throw Object.assign(new Error('请等封面生成、图片转存、插图、推送草稿箱或派生任务完成后再删除这篇文章。'), { status: 409 })
         }
+        deletedArticleId = article.id
         const remaining = state.articles.filter(a => a.id !== article.id)
         state.articles = remaining
         selection?.clearIf(article.id)
@@ -340,6 +342,9 @@ export async function routeArticleLifecycle(deps, req, res, path, url, helpers, 
         }
         return additions
       })
+      if (!prepStore.problems.length) {
+        await prepStore.update(prepState => forgetDeletedBagLink(prepState, deletedArticleId))
+      }
       const flush = await flushPendingAssetCleanup(store, prepStore)
       const queuedKeys = new Set(queued.map(pendingAssetKey))
       const failedCount = flush.remaining.filter(item => queuedKeys.has(pendingAssetKey(item))).length
@@ -402,6 +407,11 @@ export async function routeArticleLifecycle(deps, req, res, path, url, helpers, 
         }
         return { additions, deletedIds: articles.map(a => a.id) }
       })
+      if (!prepStore.problems.length) {
+        await prepStore.update(prepState => {
+          for (const id of queued.deletedIds) forgetDeletedBagLink(prepState, id)
+        })
+      }
       const flush = await flushPendingAssetCleanup(store, prepStore)
       const queuedKeys = new Set(queued.additions.map(pendingAssetKey))
       const failedCount = flush.remaining.filter(item => queuedKeys.has(pendingAssetKey(item))).length

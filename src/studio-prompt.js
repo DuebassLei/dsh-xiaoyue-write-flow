@@ -19,6 +19,8 @@ export const FUSION_PRINCIPLE_ZH = '【双画风融合原则】角色／主体�
 export const FUSION_PRINCIPLE_EN = 'Keep the character/subject style and scene/environment style separate. The former governs subjects and linework, the latter backgrounds and spatial rendering; integrate at their boundary only.'
 export const SERIES_ANCHOR_PREFIX = '【同套系列图文一致性锚点（请保持整套版式留白、字重层级与配色肌理统一，仅聚焦绘制当前页自身主题与文字）】'
 export const SERIES_ANCHOR_PREFIX_EN = '[Series consistency anchor: keep layout whitespace, type hierarchy, palette and texture unified across the set; focus only on this item’s own theme and copy.]'
+export const SERIES_SINGLE_FRAME_RULE_ZH = '【单张独立要求】本图只表现当前这一张卡片的主题与文案；严禁把同套其他卡片的主题、标题或画面画进本图。如版式为多格，各格也只能表现当前卡片自己的主题，不得拼成整套内容的合集。'
+export const SERIES_SINGLE_FRAME_RULE_EN = '[Single-item rule] Render only this card’s own theme and copy. Never include other cards’ themes, titles or scenes from the same set. If the layout has multiple panels, every panel must still depict only this card’s theme — do not turn the image into a collage of the whole set.'
 export const STYLE_ISOLATION_ZH = '【风格参考隔离指令】标记为画风参考或首图锚点的图片只取笔触、配色、肌理与版式比例，禁止照抄其中的文字与主体。'
 export const STYLE_ISOLATION_EN = '[Style reference isolation] Images marked as style references or the first-image anchor may only contribute brushwork, palette, texture and layout proportions. Never copy their text or subjects.'
 export const STUDIO_THEME_MAX = 800
@@ -377,6 +379,7 @@ export async function composeStudioPrompt(recipe = {}, item = {}, ctx = {}) {
     if (outline) {
       push(`${SERIES_ANCHOR_PREFIX}${outline}`, `${SERIES_ANCHOR_PREFIX_EN} ${outline}`)
     }
+    if (ctx.mode === 'series') push(SERIES_SINGLE_FRAME_RULE_ZH, SERIES_SINGLE_FRAME_RULE_EN)
 
     if (showAnchor) push(anchorDirective(anchorNumber, false), anchorDirective(anchorNumber, true))
     return blocks.join('\n\n')

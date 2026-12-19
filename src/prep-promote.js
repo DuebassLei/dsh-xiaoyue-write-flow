@@ -175,6 +175,24 @@ export function resetDeletedBagLink(state, bagId) {
   bag.updatedAt = new Date().toISOString()
   return bag
 }
+
+// 删除稿面原稿后调用：清理仍指向该文章的袋关联，让袋子退回未关联可升格态。
+// 仅清 articleId 仍指向被删文章的袋；袋已指向其他文章时不受影响。
+export function forgetDeletedBagLink(state, articleId) {
+  ensureState(state)
+  let changed = 0
+  for (const bag of state.bags) {
+    if (bag.articleId !== articleId) continue
+    if (bag.pendingPromotion != null) continue
+    bag.articleId = null
+    bag.promotedAt = null
+    delete bag.lastPromotionOp
+    delete bag.expiredPromotion
+    bag.updatedAt = new Date().toISOString()
+    changed += 1
+  }
+  return { changed }
+}
 const PROMOTE_MODES = new Set(['ai', 'blank', 'import'])
 function promotionPayloadHash({ bagId, noteIds, title, mode, markdown, scheduleTime }) {
   const canonical = JSON.stringify({

@@ -187,13 +187,18 @@ test('seriesOutline：压缩与 420 字上限（按码点截断）', () => {
       { title: '', theme: '' },
     ],
   })
-  assert.ok(outline.includes('母题：城市一天'))
-  assert.ok(outline.includes('1. 早安：清晨的街道'))
-  assert.ok(outline.includes('2. 午后的公园'))
-  assert.ok(outline.includes('3. 第三张'))
-  assert.ok(!outline.includes('4. '))
+  assert.ok(outline.includes('本套共 3 张系列图'))
+  assert.ok(outline.includes('不要把其他张的主题、标题或画面画进当前图'))
+  // 总纲会注入每一张的提示词，不能携带母题列举或任何一张的内容。
+  assert.ok(!outline.includes('城市一天'))
+  assert.ok(!outline.includes('清晨的街道'))
+  assert.ok(!outline.includes('午后的公园'))
+  assert.ok(!outline.includes('第三张'))
   assert.ok(Array.from(outline).length <= STUDIO_SERIES_OUTLINE_MAX)
-  assert.equal(buildSeriesOutline({ topic: 'x'.repeat(1000), cards: [] }).length, STUDIO_SERIES_OUTLINE_MAX)
+  const empty = buildSeriesOutline({ topic: 'x'.repeat(1000), cards: [] })
+  assert.ok(empty.includes('本套系列图'))
+  assert.ok(!empty.includes('xxxxxxxx'))
+  assert.ok(Array.from(empty).length <= STUDIO_SERIES_OUTLINE_MAX)
 })
 
 test('planComic：页数 2–12 校验、缺源报错、占位回退与 SB 默认图型', async () => {

@@ -12,6 +12,7 @@ import {
   deleteBag,
   deriveLinkedArticleStatus,
   extractPrepAssetRefs,
+  forgetDeletedBagLink,
   promoteBag,
   reconcilePrep,
   resetDeletedBagLink,
@@ -557,6 +558,21 @@ test('deriveLinkedArticleStatus 识别 active / archived / deleted；resetDelete
     const rePromoted = await promoteBag({ prepStore, store, bagId: bag.id, mode: 'blank' })
     assert.equal(rePromoted.created, true)
     assert.notEqual(rePromoted.articleId, res.articleId)
+
+    // forgetDeletedBagLink：清理指向已删文章的袋，指向其他文章的袋不受影响
+    const other = createArticle({ topic: '在档文章', markdown: '# t\n\n正文段落。' })
+    await store.update(state => { state.articles.push(other) })
+    const linked = await prepStore.update(state => addBag(state, { title: '在档关联袋' }))
+    await prepStore.update(state => {
+      state.bags.find(b => b.id === linked.id).articleId = other.id
+    })
+    const result = await prepStore.update(state => forgetDeletedBagLink(state, rePromoted.articleId))
+    assert.equal(result.changed, 1)
+    const afterForget = await prepStore.read()
+    assert.equal(afterForget.bags.find(b => b.id === bag.id).articleId, null)
+    assert.equal(afterForget.bags.find(b => b.id === linked.id).articleId, other.id)
+    const result2 = await prepStore.update(state => forgetDeletedBagLink(state, 'a_missing_0001'))
+    assert.equal(result2.changed, 0)
   })
 })
 

@@ -40,20 +40,20 @@ export function compressSeriesOutline(input, max = STUDIO_OUTLINE_MAX) {
   return `${chars.slice(0, limit - 1).join('')}…`
 }
 
-/** 由母题与分镜卡片生成系列一致性总纲（≤420 字）。 */
-export function buildSeriesOutline({ topic = '', cards = [], max = STUDIO_OUTLINE_MAX } = {}) {
-  const head = compact(topic)
-  const parts = []
-  for (const [index, card] of (Array.isArray(cards) ? cards : []).entries()) {
-    const title = compact(card?.title, STUDIO_CARD_TITLE_MAX)
-    const theme = compact(card?.theme, STUDIO_CARD_THEME_MAX)
-    const label = title && title !== `第 ${index + 1} 张` ? title : ''
-    const body = theme || title
-    if (!body) continue
-    parts.push(`${index + 1}. ${label ? `${label}：` : ''}${body}`)
-  }
-  const source = [head ? `母题：${head}` : '', parts.join('；')].filter(Boolean).join('；')
-  return compressSeriesOutline(source, max)
+/**
+ * 生成系列一致性总纲（≤420 字）。
+ * 总纲会注入每一张的提示词，因此只写整套共用的风格/版式约束，
+ * 不能罗列母题或各张分镜内容，否则模型会把其他张的画面也画进当前图。
+ */
+export function buildSeriesOutline({ cards = [], max = STUDIO_OUTLINE_MAX } = {}) {
+  const count = (Array.isArray(cards) ? cards : [])
+    .filter(card => compact(card?.theme) || compact(card?.title)).length
+  const parts = [
+    count > 0 ? `本套共 ${count} 张系列图：每张只画当前这一张自己的主题与文案。` : '本套系列图：每张只画当前这一张自己的主题与文案。',
+    '整套保持同一画风、版式留白、字重层级、配色与肌理，各张画面内容彼此独立。',
+    '不要把其他张的主题、标题或画面画进当前图，也不要拼成多格合集。',
+  ]
+  return compressSeriesOutline(parts.join(''), max)
 }
 
 function parseCount(value, min, max, label) {

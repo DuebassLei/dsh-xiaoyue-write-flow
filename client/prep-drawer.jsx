@@ -1,7 +1,7 @@
 import React from 'react'
 import { formatSellingPoints, MAX_SELLING_POINTS } from '../src/prep-brief-text.js'
 import { SlidingTabs, usePresence } from './motion.jsx'
-import { copyText, prepAct, setState, toast, uploadPrepAsset, useStudio } from './state.js'
+import { confirmAction, copyText, prepAct, setState, toast, uploadPrepAsset, useStudio } from './state.js'
 import { PrepIcon, PromotionVisualOptions, prepAssetUrl, promotionAutoPayload, submitPromotion, formatRelativeTime, extractImageFromTransfer, validateImageFile, openArticleInPaper, useFilePreview } from './prep-shared.jsx'
 import { ExtractBriefDialog, BriefTokenField } from './prep-dialogs.jsx'
 import { bagDue, noteDisplayText } from './prep-model.js'
@@ -462,6 +462,14 @@ function BagDrawerContent({ bag, hasModel, extractOpen, onOpenExtract, onClose, 
             ) : (
               <>
                 <span><b className="is-bad">原稿已删除</b> · 袋内想法与商单要点仍完整保留。</span>
+                <button type="button" className="ws-prep-text-btn is-bad" disabled={Boolean(pending)} onClick={() => {
+                  void confirmAction(
+                    `原稿已删除，是否删除「${bag.title}」这个选题袋？袋内想法与商单要点仍完整保留，可在纸条区重新整理。`,
+                    { title: '删除选题袋', confirmText: '删除选题袋', cancelText: '保留', danger: true },
+                  ).then(ok => { if (ok) void handleDeleteBag() })
+                }}>
+                  删除
+                </button>
                 <button type="button" className="ws-prep-text-btn" disabled={Boolean(pending)} onClick={handleResetLink}>
                   重新关联
                 </button>

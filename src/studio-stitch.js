@@ -10,16 +10,24 @@ export async function stitchStudioImages(buffers) {
   const list = Array.isArray(buffers) ? buffers.filter(b => Buffer.isBuffer(b) && b.length) : []
   if (!list.length) throw httpError('还没有可拼接的图片。', 400)
   const ops = await import('../dist/image-ops.mjs')
-  const pages = []
+  let pages = []
   for (const buffer of list) {
     let decoded
     try { decoded = ops.decodeImage(buffer) } catch { throw httpError('有图片无法解析，不能拼长图。', 400) }
     pages.push(decoded)
   }
-  const width = Math.max(...pages.map(p => p.width))
-  const height = pages.reduce((sum, p) => sum + p.height, 0)
-  if (!(width > 0) || !(height > 0) || width * height > MAX_STITCH_PIXELS) {
-    throw httpError('拼出的长图尺寸超出处理上限。', 400)
+  let width = Math.max(...pages.map(p => p.width))
+  let height = pages.reduce((sum, p) => sum + p.height, 0)
+  if (!(width > 0) || !(height > 0)) throw httpError('拼出的长图尺寸超出处理上限。', 400)
+  // 页面较多导致拼接后超出上限时，按同一比例缩小所有页再拼，原图文件不受影响。
+  while (width * height > MAX_STITCH_PIXELS) {
+    const factor = Math.sqrt(MAX_STITCH_PIXELS / (width * height)) * 0.995
+    pages = pages.map(p => ops.resizeBilinear(p, Math.max(1, Math.floor(p.width * factor)), Math.max(1, Math.floor(p.height * factor))))
+    const nextWidth = Math.max(...pages.map(p => p.width))
+    const nextHeight = pages.reduce((sum, p) => sum + p.height, 0)
+    if (nextWidth >= width && nextHeight >= height) throw httpError('拼出的长图尺寸超出处理上限。', 400)
+    width = nextWidth
+    height = nextHeight
   }
   const data = Buffer.alloc(width * height * 4, 0xff)
   let y0 = 0

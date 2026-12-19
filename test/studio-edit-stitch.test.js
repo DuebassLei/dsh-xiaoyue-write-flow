@@ -9,6 +9,7 @@ import { routeStudio, exportStudioRecipe } from '../src/studio-routes.js'
 import { updateSettings } from '../src/settings.js'
 import { loadCatalog } from '../src/studio-catalog.js'
 import { composeStudioPrompt, photoLayout } from '../src/studio-prompt.js'
+import { stitchStudioImages } from '../src/studio-stitch.js'
 import {
   buildStudioItem, buildStudioJob, readStudioJob, readStudioItemImage, saveStudioJob, studioJobDir,
   writeStudioItemImage, writeStudioVersionImage,
@@ -516,6 +517,25 @@ test('竖条拼长图：只拼成功页、按序号自上而下、白底水平�
   const missing = await call(deps, 'GET', 'studio/stitch?id=missing-job-id')
   assert.equal(missing.status, 404)
   assert.equal(missing.json.error, '画室任务不存在。')
+})
+
+test('竖条拼长图：多页超出像素上限时自动等比缩小后拼接，不报错', async () => {
+  const colors = [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0], [0, 255, 255], [255, 0, 255]]
+  const pages = colors.map(color => makePng(1500, 1500, { color }))
+  // 6 × 1500 × 1500 = 13,500,000 像素，超过 4096 × 3072 上限。
+  const result = await stitchStudioImages(pages)
+  assert.equal(result.count, 6)
+  assert.ok(result.width * result.height <= 4096 * 3072)
+  // 各页按同一比例缩小，长图仍保持 1:6 的宽高关系。
+  assert.ok(result.width < 1500)
+  assert.ok(Math.abs(result.height - result.width * 6) <= 6)
+  assert.equal(result.pages.length, 6)
+  assert.ok(result.pages.every(p => p.width === result.width && p.height * 6 === result.height))
+  const out = decodePng(result.buffer)
+  assert.equal(out.width, result.width)
+  assert.equal(out.height, result.height)
+  assert.deepEqual(pixel(out, Math.floor(out.width / 2), Math.floor(out.height / 12)), [255, 0, 0, 255])
+  assert.deepEqual(pixel(out, Math.floor(out.width / 2), out.height - 1), [255, 0, 255, 255])
 })
 
 test('SC-021 构图变体：仅 SC-021 条目保留 layoutVariant，create/update/export/ZIP/replan-page 全链路一致', async () => {

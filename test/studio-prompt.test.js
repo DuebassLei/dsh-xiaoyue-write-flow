@@ -4,6 +4,7 @@ import { loadCatalog } from '../src/studio-catalog.js'
 import {
   FUSION_PRINCIPLE_ZH,
   SERIES_ANCHOR_PREFIX,
+  SERIES_SINGLE_FRAME_RULE_ZH,
   STYLE_ISOLATION_ZH,
   STUDIO_SERIES_OUTLINE_MAX,
   STUDIO_THEME_MAX,
@@ -149,6 +150,8 @@ test('提示词按设计文档固定顺序组装', async () => {
     anchorDirective(2, false),
   ])
   assert.ok(prompt.includes('参考图 2 为第 1 张样张'))
+  // 系列每张必须只画当前卡片，避免把同套其他卡片内容画进本图。
+  assert.ok(prompt.includes(SERIES_SINGLE_FRAME_RULE_ZH))
   assert.equal(res.refs.style, 'FA-001')
   assert.equal(res.refs.style2, 'FB-002')
   assert.equal(res.refs.layout, 'SC-001')

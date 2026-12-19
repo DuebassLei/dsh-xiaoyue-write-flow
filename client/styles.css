@@ -25528,6 +25528,24 @@ body[data-ds-dark-theme] dialog.ws-dialog.ws-dp-dialog {
 .ws-studio-guide-list { margin: 0; padding-left: 18px; font-size: 12.5px; color: var(--ink2); line-height: 1.7; }
 .ws-studio-guide-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .ws-studio-guide-actions .ws-studio-input { flex: 1 1 280px; min-width: 200px; }
+.ws-studio-howto-modal { width: min(1080px, 100%); }
+.ws-studio-howto-modal .ws-studio-modal-head { justify-content: space-between; }
+.ws-studio-howto-body { flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 10px; padding: 2px; }
+.ws-studio-howto-intro { margin: 0; font-size: 12.5px; line-height: 1.6; color: var(--ink2); }
+.ws-studio-howto-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: start; }
+.ws-studio-howto-card { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: transparent; min-width: 0; }
+.ws-studio-howto-card.is-active { border-color: color-mix(in srgb, var(--ink) 26%, var(--line)); background: color-mix(in srgb, var(--ink) 2%, transparent); }
+.ws-studio-howto-card-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.ws-studio-howto-card-head h3 { margin: 0; font-size: 14px; font-weight: 700; }
+.ws-studio-howto-fit { margin: 0; font-size: 12px; line-height: 1.55; color: var(--ink2); }
+.ws-studio-howto-steps { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; font-size: 12px; line-height: 1.55; color: var(--ink); }
+.ws-studio-howto-examples { display: flex; flex-direction: column; gap: 6px; margin-top: 2px; }
+.ws-studio-howto-example { display: flex; flex-direction: column; gap: 4px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.ws-studio-howto-example-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 600; color: var(--ink2); }
+.ws-studio-howto-example p { margin: 0; font-size: 12px; line-height: 1.55; color: var(--ink); word-break: break-word; }
+@media (max-width: 960px) {
+  .ws-studio-howto-grid { grid-template-columns: 1fr; }
+}
 .ws-studio-input { width: 100%; min-height: 32px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--ink); font-size: 12.5px; font-family: inherit; }
 .ws-studio-input:hover:not(:disabled) { background: var(--hover); }
 .ws-studio-input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -25542,7 +25560,7 @@ body[data-ds-dark-theme] dialog.ws-dialog.ws-dp-dialog {
 .ws-studio-left, .ws-studio-right { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .ws-studio-left { padding: 0; border: 0; border-radius: 0; background: transparent; }
 .ws-studio-mode-tabs { align-self: flex-start; width: min(100%, 270px); display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; padding: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; }
-.ws-studio-mode-tab { height: 32px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; color: var(--ink2); font-size: 13px; font-weight: 600; cursor: pointer; }
+.ws-studio-mode-tab { height: 32px; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; color: var(--ink2); font-size: 13px; font-weight: 600; cursor: pointer; }
 .ws-studio-mode-tab.is-active { background: transparent; color: var(--ink); border-bottom-color: var(--accent); box-shadow: none; }
 .ws-studio-mode-note { margin: 0; padding: 8px 0; border-radius: 0; background: transparent; color: var(--warn, #92400e); font-size: 12px; line-height: 1.55; }
 .ws-studio-form { display: flex; flex-direction: column; gap: 10px; }

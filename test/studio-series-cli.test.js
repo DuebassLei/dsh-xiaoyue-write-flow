@@ -98,7 +98,8 @@ test('studio plan CLI：张数 1–12 与页数 2–12 校验、非法模式/图
   assert.equal(fb.code, 0)
   assert.equal(fb.parsed.source, 'fallback')
   assert.equal(fb.parsed.cards.length, 2)
-  assert.ok(fb.parsed.seriesOutline.includes('母题：山间咖啡馆'))
+  assert.ok(fb.parsed.seriesOutline.includes('本套共 2 张系列图'))
+  assert.ok(!fb.parsed.seriesOutline.includes('山间咖啡馆'))
   assert.ok(fb.parsed.cards.every(c => c.layout === 'none'))
 
   const ai = await callJson(['studio', 'plan', '--mode', 'series', '--topic', '城市', '--count', '2', '--layout-mode', 'fixed', '--layout', 'SC-001', '--data-dir', root], {
@@ -127,7 +128,7 @@ test('studio series CLI：占位规划 + 生成 + --out 导出；--sample-only �
   assert.equal(parsed.files.length, 2)
   assert.equal(parsed.job.status, 'succeeded')
   assert.equal(parsed.job.mode, 'series')
-  assert.ok(parsed.job.seriesOutline.includes('母题：城市一天'))
+  assert.ok(parsed.job.seriesOutline.includes('本套共 2 张系列图'))
   assert.deepEqual((await readdir(outDir)).sort(), parsed.files.map(f => f.split(/[\\/]/).pop()).sort())
   assert.ok(fetchImpl.calls[1].body.prompt.includes('参考图 1 为第 1 张样张'))
   assert.ok(String(fetchImpl.calls[1].body.image).startsWith('data:image/png;base64,'))

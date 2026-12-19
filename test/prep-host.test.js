@@ -196,11 +196,12 @@ test('prep note & bag CRUD, PATCH updates, brief-markdown, and enriched linkedAr
   enriched = prep.body.bags.find(b => b.id === bagId)
   assert.equal(enriched.linkedArticleStatus, 'archived')
 
+  // 删除原稿后袋关联被服务端自动清理，袋子退回未关联可升格态
   await request('articles/delete', { body: { id: articleId } })
   prep = await request('prep')
   enriched = prep.body.bags.find(b => b.id === bagId)
-  assert.equal(enriched.linkedArticleStatus, 'deleted')
-  assert.equal(enriched.articleId, articleId)
+  assert.equal(enriched.linkedArticleStatus, null)
+  assert.equal(enriched.articleId, null)
 
   const reset = await request('prep/bags/reset-link', { body: { id: bagId } })
   assert.equal(reset.status, 200)

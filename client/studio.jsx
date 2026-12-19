@@ -4,7 +4,7 @@ import { confirmAction, copyText, postJson, saveSettings, toast } from './state.
 import { brushRadius, maskDataUrl, renderMaskOverlay } from './canvas-mask.js'
 import {
   COMIC_CHARACTER_LIMIT, COMIC_LAYOUT_MODE_OPTIONS, COMIC_LAYOUT_RECOMMENDATIONS, COMIC_TOGGLE_OPTIONS,
-  SERIES_LAYOUT_MODE_OPTIONS, STUDIO_MODES_VIEW, applyPayload, catalogListFor, clampComicCount, clampSeriesCount,
+  SERIES_LAYOUT_MODE_OPTIONS, STUDIO_MODE_GUIDES, STUDIO_MODES_VIEW, applyPayload, catalogListFor, clampComicCount, clampSeriesCount,
   comicCharacterPayloads, comicPagePayload, createComicCharacter, createComicPage, createDraftCard,
   attributionText, describePack, draftCardPayload, editPayload, filterCatalogItems, firstModelFor, groupOptions, jobModeLabel,
   layoutVariantLabel, layoutVariantOptions, moveDraftCard, normalizeLayoutVariant, providerModelList, studioScreenState, studioStateError,
@@ -793,6 +793,13 @@ export function StudioView({ data }) {
   const [editTarget, setEditTarget] = React.useState(null)
   const [zipStitch, setZipStitch] = React.useState(false)
   const [packGuideOpen, setPackGuideOpen] = React.useState(false)
+  const [howtoOpen, setHowtoOpen] = React.useState(false)
+  React.useEffect(() => {
+    if (!howtoOpen) return
+    const onKey = (event) => { if (event.key === 'Escape') { event.preventDefault(); setHowtoOpen(false) } }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [howtoOpen])
   const liveArticles = React.useMemo(
     () => (Array.isArray(data?.articles) ? data.articles : []).filter(a => a && a.id && !a.archivedAt),
     [data?.articles],
@@ -1454,6 +1461,13 @@ export function StudioView({ data }) {
     if (storyboardOpen) setStoryboardOpen(false)
     else revealStoryboard()
   }
+  const applyGuideExample = (modeId, exampleTopic) => {
+    setModeView(modeId)
+    setStoryboardOpen(false)
+    setTopic(exampleTopic)
+    setHowtoOpen(false)
+    toast('已填入示例主题，可按需修改后生成')
+  }
 
   const workspaceHeader = (
     <>
@@ -1467,6 +1481,7 @@ export function StudioView({ data }) {
         </div>
         <div className="ws-studio-top-actions">
           {catalog?.attribution ? <span className="ws-muted ws-small" title={attributionText(catalog.attribution)}>画风来源：{attributionText(catalog.attribution)}</span> : null}
+          <button type="button" className="ws-btn ws-btn-line" aria-haspopup="dialog" onClick={() => setHowtoOpen(true)}>使用说明</button>
           <button type="button" className="ws-btn ws-btn-line" onClick={() => setPackGuideOpen(v => !v)}>{packGuideOpen ? '收起资源包' : '资源包'}</button>
           <button type="button" className="ws-btn ws-btn-line" onClick={() => void refresh()}>刷新</button>
         </div>
@@ -1499,9 +1514,9 @@ export function StudioView({ data }) {
         </label>
         <label className="ws-studio-compose-field is-grow">
           <span>{modeView === 'series' ? '系列母题' : modeView === 'comic' ? '故事梗概 / 原文' : '画面主题'}</span>
-          <input
-            className="ws-studio-input"
-            type="text"
+          <textarea
+            className="ws-studio-input ws-studio-textarea"
+            rows={3}
             value={topic}
             maxLength={modeView === 'comic' ? 8000 : 4000}
             placeholder={
@@ -1722,7 +1737,7 @@ export function StudioView({ data }) {
               value={seriesOutline}
               maxLength={420}
               rows={2}
-              placeholder="留空时由规划结果或母题自动生成"
+              placeholder="留空时自动生成整套风格与版式一致性约束（不含各张内容）"
               aria-label="系列总纲"
               onChange={(event) => setSeriesOutline(event.target.value)}
             />
@@ -2298,6 +2313,44 @@ export function StudioView({ data }) {
             setPicker(null)
           }}
         />
+      ) : null}
+      {howtoOpen ? (
+        <div className="ws-studio-modal-mask" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) setHowtoOpen(false) }}>
+          <div className="ws-studio-modal ws-studio-howto-modal" role="dialog" aria-modal="true" aria-labelledby="ws-studio-howto-title">
+            <header className="ws-studio-modal-head">
+              <h3 id="ws-studio-howto-title">使用说明</h3>
+              <button type="button" className="ws-btn ws-btn-line" onClick={() => setHowtoOpen(false)}>关闭</button>
+            </header>
+            <div className="ws-studio-howto-body">
+              <p className="ws-studio-howto-intro">单张画一张图；系列做一套统一风格的套图；漫图把故事拆成多格分镜。点「填入示例」可直接把示例主题写进输入框。</p>
+              <div className="ws-studio-howto-grid">
+                {STUDIO_MODE_GUIDES.map(guide => (
+                  <article key={guide.id} className={`ws-studio-howto-card${modeView === guide.id ? ' is-active' : ''}`}>
+                    <div className="ws-studio-howto-card-head">
+                      <h3>{guide.label}</h3>
+                      <span className="ws-muted ws-small">{guide.summary}</span>
+                    </div>
+                    <p className="ws-studio-howto-fit">适合：{guide.fit}</p>
+                    <ol className="ws-studio-howto-steps">
+                      {guide.steps.map((step, index) => <li key={index}>{step}</li>)}
+                    </ol>
+                    <div className="ws-studio-howto-examples">
+                      {guide.examples.map(example => (
+                        <div key={example.label} className="ws-studio-howto-example">
+                          <div className="ws-studio-howto-example-head">
+                            <span>{example.label}</span>
+                            <button type="button" className="ws-btn ws-btn-line" onClick={() => applyGuideExample(guide.id, example.topic)}>填入示例</button>
+                          </div>
+                          <p>{example.topic}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
       ) : null}
     </main>
   )

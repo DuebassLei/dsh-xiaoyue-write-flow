@@ -4,7 +4,7 @@ import { routeStudio } from '../src/studio-routes.js'
 import { updateSettings } from '../src/settings.js'
 import { readStudioJob } from '../src/studio-store.js'
 import { waitForStudioIdle } from '../src/studio-runner.js'
-import { SERIES_ANCHOR_PREFIX, anchorDirective } from '../src/studio-prompt.js'
+import { SERIES_ANCHOR_PREFIX, SERIES_SINGLE_FRAME_RULE_ZH, anchorDirective } from '../src/studio-prompt.js'
 import { makeTempDir, makeTempRoot, TINY_PNG, writeFixturePack } from './studio-fixtures.mjs'
 
 function makeRes() {
@@ -129,7 +129,8 @@ test('studio/plan：模式校验、无模型占位回退、AI 输出与推荐、
   assert.equal(fb.status, 200)
   assert.equal(fb.json.source, 'fallback')
   assert.equal(fb.json.cards.length, 3)
-  assert.ok(fb.json.seriesOutline.includes('母题：城市一天'))
+  assert.ok(fb.json.seriesOutline.includes('本套共 3 张系列图'))
+  assert.ok(!fb.json.seriesOutline.includes('城市一天'))
   assert.deepEqual(await readStudioJob(root, fb.json.cards?.[0]?.id ?? 'x').catch(() => null), null)
 
   assert.equal((await call(deps, 'POST', 'studio/plan', { mode: 'series', topic: '城市一天', count: 0 })).status, 400)
@@ -177,7 +178,8 @@ test('studio/create 系列：空分镜/13 项 400、12 项 200、自动生成总
   const twelve = await call(deps, 'POST', 'studio/create', { mode: 'series', recipe: BASE_RECIPE, topic: '十二张', items: Array.from({ length: 12 }, (_, i) => ({ title: `第${i + 1}杯`, theme: `咖啡${i + 1}` })) })
   assert.equal(twelve.status, 200)
   assert.equal(twelve.json.job.items.length, 12)
-  assert.ok(twelve.json.job.seriesOutline.includes('母题：十二张'))
+  assert.ok(twelve.json.job.seriesOutline.includes('本套共 12 张系列图'))
+  assert.ok(!twelve.json.job.seriesOutline.includes('十二张'))
   assert.ok(twelve.json.job.seriesOutline.length <= 420)
 
   const sample = await call(deps, 'POST', 'studio/create', { mode: 'series', topic: '样张', recipe: BASE_RECIPE, items: CARDS, page: { sampleOnly: true, anchorIndex: 1 } })
@@ -209,7 +211,12 @@ test('系列样张流程：先出锚点张 1 次、anchorItemId 写回、继续�
   assert.equal(current.items[2].status, 'pending')
   const firstPrompt = fetchImpl.calls[0].body.prompt
   assert.ok(firstPrompt.includes(SERIES_ANCHOR_PREFIX))
-  assert.ok(firstPrompt.includes('母题：城市一天'))
+  assert.ok(firstPrompt.includes('本套共 3 张系列图'))
+  assert.ok(firstPrompt.includes(SERIES_SINGLE_FRAME_RULE_ZH))
+  // 系列锚点只保留整套一致性与单张独立规则，不泄露其他张的主题；当前张自己的主题正常保留。
+  assert.ok(firstPrompt.includes('午后公园'))
+  assert.ok(!firstPrompt.includes('清晨街道'))
+  assert.ok(!firstPrompt.includes('夜晚阳台'))
   assert.ok(!firstPrompt.includes(anchorDirective(1)))
   assert.ok(!fetchImpl.calls[0].body.image)
 
@@ -222,7 +229,8 @@ test('系列样张流程：先出锚点张 1 次、anchorItemId 写回、继续�
   assert.equal(current.status, 'succeeded')
   assert.ok(current.items.every(it => it.status === 'succeeded'))
   assert.ok(current.items.every(it => it.prompt.includes(SERIES_ANCHOR_PREFIX)))
-  assert.ok(current.items.every(it => it.prompt.includes('母题：城市一天')))
+  assert.ok(current.items.every(it => it.prompt.includes(SERIES_SINGLE_FRAME_RULE_ZH)))
+  assert.ok(current.items.every(it => !it.prompt.includes('母题：')))
   assert.ok(current.items[0].prompt.includes(anchorDirective(1)))
   assert.ok(current.items[2].prompt.includes(anchorDirective(1)))
   for (const c of fetchImpl.calls.slice(1)) {
@@ -340,7 +348,7 @@ test('导出：ZIP 含 job.json 与图片、不含 Key/绝对路径；导出配�
   assert.equal(doc.seriesOutline, finished.seriesOutline)
   assert.equal(doc.recipe.extra, '温柔')
   assert.equal(doc.recipe.apiKey, undefined)
-  assert.ok(doc.items.every(it => it.prompt.includes(SERIES_ANCHOR_PREFIX) || it.prompt.includes('母题：')))
+  assert.ok(doc.items.every(it => it.prompt.includes(SERIES_ANCHOR_PREFIX) && it.prompt.includes(SERIES_SINGLE_FRAME_RULE_ZH)))
   const img = files.find(f => f.name.startsWith('images/01-'))
   assert.ok(img)
   assert.deepEqual(Buffer.from(img.data), TINY_PNG)

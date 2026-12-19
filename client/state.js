@@ -99,10 +99,8 @@ export function toast(text, error = false) {
 }
 
 export function confirmAction(message, { title = '请确认', confirmText = '确定', cancelText = '取消', danger = false } = {}) {
+  // 统一走自绘弹窗：原生 window.confirm 在 dsh 桌面壳里样式原始且长文案会被截断
   const text = String(message || '')
-  if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
-    return Promise.resolve(window.confirm(text))
-  }
   return new Promise(resolve => {
     const prev = snap.confirmDialog
     if (prev?.resolve) prev.resolve(false)
