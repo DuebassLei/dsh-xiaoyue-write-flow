@@ -232,7 +232,7 @@ export async function reimportMarkdown(body) {
 }
 
 export async function replaceArticleText(body) {
-  setState({ pending: 'block/replace-all' })
+  const owner = beginPending('block/replace-all')
   try {
     const data = await postJson('block/replace-all', { id: snap.data?.current?.id, ...body })
     accept(data)
@@ -241,7 +241,7 @@ export async function replaceArticleText(body) {
     toast(err.message, true)
     return null
   } finally {
-    setState({ pending: null })
+    endPending(owner)
   }
 }
 
@@ -274,9 +274,29 @@ export async function act(path, body = {}, { quiet = false } = {}) {
   return Boolean(data)
 }
 
+/**
+ * 进行中的写操作登记表。pending 是单一展示值，但多个操作可能并发：
+ * 用 owner 标记归属，操作结束时只摘掉自己那一条，并回落到最后一个仍在进行中的操作，
+ * 避免先发起的慢操作被后发起的快操作提前清掉 loading 态。
+ */
+const pendingOwners = new Map()
+
+function beginPending(path) {
+  const owner = Symbol('pending-owner')
+  pendingOwners.set(owner, path)
+  setState({ pending: path })
+  return owner
+}
+
+function endPending(owner) {
+  if (!pendingOwners.delete(owner)) return
+  const latest = Array.from(pendingOwners.values()).pop()
+  setState({ pending: latest ?? null })
+}
+
 export async function actResult(path, body = {}, { quiet = false } = {}) {
   const requestBody = { id: snap.data?.current?.id, ...body }
-  setState({ pending: path })
+  const owner = beginPending(path)
   try {
     const data = await request(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(requestBody) })
     if (Array.isArray(data.warnings) && data.warnings.length) toast(data.warnings.join('\n'))
@@ -287,13 +307,13 @@ export async function actResult(path, body = {}, { quiet = false } = {}) {
     if (err?.status === 409) void refresh()
     return null
   } finally {
-    setState({ pending: null })
+    endPending(owner)
   }
 }
 
 /** 永久删除已归档稿件，并区分稿件删除与附件清理结果。 */
 export async function deleteArticle(id) {
-  setState({ pending: 'articles/delete' })
+  const owner = beginPending('articles/delete')
   try {
     const data = await request('articles/delete', {
       method: 'POST',
@@ -310,13 +330,13 @@ export async function deleteArticle(id) {
     toast(err.message, true)
     return { ok: false, assetCleanup: null, warnings: [] }
   } finally {
-    setState({ pending: null })
+    endPending(owner)
   }
 }
 
 /** 批量永久删除已归档稿件，并区分稿件删除与附件清理结果。 */
 export async function deleteArchivedMany(ids) {
-  setState({ pending: 'articles/delete-batch' })
+  const owner = beginPending('articles/delete-batch')
   try {
     const data = await request('articles/delete-batch', {
       method: 'POST',
@@ -334,13 +354,13 @@ export async function deleteArchivedMany(ids) {
     toast(err.message, true)
     return { ok: false, deletedIds: [], assetCleanup: null, warnings: [] }
   } finally {
-    setState({ pending: null })
+    endPending(owner)
   }
 }
 
 /** 重试清理此前删除稿件时残留的附件文件。 */
 export async function retryAssetCleanup() {
-  setState({ pending: 'assets/cleanup' })
+  const owner = beginPending('assets/cleanup')
   try {
     const data = await request('assets/cleanup', {
       method: 'POST',
@@ -357,7 +377,7 @@ export async function retryAssetCleanup() {
     toast(err.message, true)
     return { ok: false, assetCleanup: null, warnings: [] }
   } finally {
-    setState({ pending: null })
+    endPending(owner)
   }
 }
 
@@ -383,13 +403,13 @@ async function saveArticleView(id, view) {
 
 export async function uploadReport(file) {
   if (!file) return
-  setState({ pending: 'zhuque/report' })
+  const owner = beginPending('zhuque/report')
   try {
     accept(await request(`zhuque/report?id=${encodeURIComponent(snap.data.current.id)}`, { method: 'POST', headers: { 'content-type': 'application/pdf' }, body: file }))
   } catch (err) {
     toast(err.message, true)
   } finally {
-    setState({ pending: null })
+    endPending(owner)
   }
 }
 
@@ -614,7 +634,7 @@ export async function generateDerivative({
     ? (snap.data?.current?.derivatives?.find(item => item.platform === 'xhs')?.id ?? '')
     : '')
   if (platform === 'xhs') resetXhsErrorDismissal(targetId)
-  setState({ pending: `derive/${platform}` })
+  const owner = beginPending(`derive/${platform}`)
   try {
     const cleanRefs = Array.isArray(referenceImages)
       ? referenceImages.filter(Boolean).slice(0, DERIVE_LIMITS.xhs.referenceImages)
@@ -649,7 +669,7 @@ export async function generateDerivative({
     toast(err.message, true)
     return { ok: false, code: err.code || null, currentRevision: err.currentRevision ?? null }
   } finally {
-    setState({ pending: null })
+    endPending(owner)
   }
 }
 
@@ -681,7 +701,7 @@ export async function redesignXhsCard({
   const startDraftCard = snap.deriveDrafts?.[key]?.payload?.cards?.[cardIndex] ?? null
   const capturedDraftHash = expectedDraftCardHash || xhsCardDraftSignature(startDraftCard)
   const cleanRefs = Array.isArray(referenceImages) ? referenceImages.filter(Boolean).slice(0, 2) : []
-  setState({ pending: `derive/xhs/card/${cardIndex}` })
+  const owner = beginPending(`derive/xhs/card/${cardIndex}`)
   try {
     const data = await postJson('derive/redesign-card', {
       ...(repairOnly ? { repairOnly, runId: activeRunId } : {}),
@@ -717,7 +737,7 @@ export async function redesignXhsCard({
     toast(err.message, true)
     return { ok: false }
   } finally {
-    setState({ pending: null })
+    endPending(owner)
   }
 }
 
@@ -742,7 +762,7 @@ export async function startWechatNewspicDraft(zipBlob, { id, accountId = '' } = 
   if (targetId) params.set('id', targetId)
   if (accountId) params.set('accountId', accountId)
   const query = params.toString() ? `?${params}` : ''
-  setState({ pending: 'wechat/newspic/start' })
+  const owner = beginPending('wechat/newspic/start')
   try {
     const data = await request(`wechat/newspic/start${query}`, {
       method: 'POST',
@@ -755,7 +775,7 @@ export async function startWechatNewspicDraft(zipBlob, { id, accountId = '' } = 
     toast(err.message || '推送公众号贴图草稿失败', true)
     return { ok: false, error: err.message || '推送公众号贴图草稿失败' }
   } finally {
-    setState({ pending: null })
+    endPending(owner)
   }
 }
 
@@ -1146,7 +1166,7 @@ export const fetchMonthStats = monthKey => request(`insights/month?${new URLSear
 
 export async function importInsights(file) {
   if (!file) return false
-  setState({ pending: 'insights/import' })
+  const owner = beginPending('insights/import')
   try {
     acceptInsights(await request(`insights/import?${new URLSearchParams({ name: file.name, range: snap.insightsRange })}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: file }))
     toast(`已导入「${file.name}」`)
@@ -1155,12 +1175,12 @@ export async function importInsights(file) {
     toast(err.message, true)
     return false
   } finally {
-    setState({ pending: null })
+    endPending(owner)
   }
 }
 
 async function insightsMutate(path, body) {
-  setState({ pending: path })
+  const owner = beginPending(path)
   try {
     acceptInsights(await request(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, range: snap.insightsRange }) }))
     return true
@@ -1169,7 +1189,7 @@ async function insightsMutate(path, body) {
     if (err?.status === 409) void loadInsights()
     return false
   } finally {
-    setState({ pending: null })
+    endPending(owner)
   }
 }
 
@@ -1200,7 +1220,7 @@ export async function fetchGrowthCandidates(preferredVersions = null) {
 
 export async function previewInsightRule(ruleId) {
   const range = snap.insightsRange
-  setState({ pending: 'insights/rule-preview' })
+  const owner = beginPending('insights/rule-preview')
   try {
     const preview = await request('insights/rule-preview', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ruleId, range }) })
     setState({ insightsRulePreview: { ...preview, range } })
@@ -1209,12 +1229,12 @@ export async function previewInsightRule(ruleId) {
     toast(err.message, true)
     return null
   } finally {
-    setState({ pending: null })
+    endPending(owner)
   }
 }
 
 export async function applyInsightRule(ruleId) {
-  setState({ pending: 'insights/rule-apply' })
+  const owner = beginPending('insights/rule-apply')
   try {
     const result = await request('insights/rule-apply', {
       method: 'POST',
@@ -1236,7 +1256,7 @@ export async function applyInsightRule(ruleId) {
     toast(err.message, true)
     return null
   } finally {
-    setState({ pending: null })
+    endPending(owner)
   }
 }
 
@@ -1245,7 +1265,7 @@ export async function previewPrincipleSkillWrite({ principleId, target = 'writer
 }
 
 export async function applyPrincipleSkillWrite({ principleId, target = 'writer', expectedHash, expectedRevision }) {
-  setState({ pending: 'insights/principle-skill-apply' })
+  const owner = beginPending('insights/principle-skill-apply')
   try {
     const result = await postJson('insights/principle-skill-apply', {
       principleId,
@@ -1263,12 +1283,12 @@ export async function applyPrincipleSkillWrite({ principleId, target = 'writer',
     toast(err.message, true)
     return { ok: false, status: err?.status ?? 0, error: err?.message || '写入失败', preview: err?.preview ?? null }
   } finally {
-    setState({ pending: null })
+    endPending(owner)
   }
 }
 
 export async function withdrawPrincipleSkillWrite({ principleId, target = 'writer', expectedHash }) {
-  setState({ pending: 'insights/principle-skill-withdraw' })
+  const owner = beginPending('insights/principle-skill-withdraw')
   try {
     const result = await postJson('insights/principle-skill-withdraw', {
       principleId,
@@ -1285,7 +1305,7 @@ export async function withdrawPrincipleSkillWrite({ principleId, target = 'write
     toast(err.message, true)
     return { ok: false, status: err?.status ?? 0, error: err?.message || '撤回失败', preview: err?.preview ?? null }
   } finally {
-    setState({ pending: null })
+    endPending(owner)
   }
 }
 
@@ -1995,7 +2015,7 @@ export async function prepAct(path, body = {}, { method, refreshState, quiet = f
   const sequence = refreshState === false ? null : ++prepRequest
   const stateAtStart = stateRequest
   const resolvedMethod = method ?? (PREP_PATCH_PATHS.has(path) ? 'PATCH' : 'POST')
-  setState({ pending: path })
+  const owner = beginPending(path)
   try {
     const result = await request(path, {
       method: resolvedMethod,
@@ -2025,7 +2045,7 @@ export async function prepAct(path, body = {}, { method, refreshState, quiet = f
     if (!quiet) toast(err.message, true)
     return null
   } finally {
-    setState({ pending: null })
+    endPending(owner)
   }
 }
 

@@ -263,6 +263,15 @@ export function parseDataImageUri(dataUrl) {
   return { mediaType, data: match[2] }
 }
 
+export function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
 export function sanitizeCardImageUrl(url) {
   if (typeof url !== 'string') return ''
   const s = url.trim()

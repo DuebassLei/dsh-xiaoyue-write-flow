@@ -4,7 +4,7 @@
 // 2. 选中元素的计算样式读取（Text / Size / Layout / Appearance）与 1080×1440 坐标框
 // 3. 实时样式/文本/配图修改并反序列化回干净的 card.html
 
-import { sanitizeCardImageUrl, sanitizeXhsCardHtml } from '../src/derive-shared.js'
+import { escapeHtml, sanitizeCardImageUrl, sanitizeXhsCardHtml } from '../src/derive-shared.js'
 import { normalizeApiUrl, normalizeHtmlAssetUrls } from './runtime.js'
 
 const SKIP_TAGS = new Set(['STYLE', 'SCRIPT', 'DEFS', 'LINEARGRADIENT', 'RADIALGRADIENT', 'STOP', 'CLIPPATH', 'PATH', 'CIRCLE', 'RECT', 'LINE', 'POLYLINE', 'POLYGON', 'G'])
@@ -326,7 +326,7 @@ export function applyElementMutation(rootEl, targetId, mutation) {
       }
     } else if (el.tagName === 'IMG') {
       el.setAttribute('src', cleanUrl)
-      if (mutation.caption) el.setAttribute('alt', mutation.caption)
+      if (mutation.caption) el.setAttribute('alt', String(mutation.caption))
       if (mutation.framing) applyDomImageFraming(el, mutation.framing)
     } else {
       const targetSlot = (el.getAttribute('data-xhs-slot') === 'image' || el.classList?.contains('cd-slot') || el.classList?.contains('cd-shot-window'))
@@ -335,15 +335,17 @@ export function applyElementMutation(rootEl, targetId, mutation) {
       if (targetSlot) {
         targetSlot.className = 'cd-shot-window'
         targetSlot.setAttribute('data-xhs-slot', 'image')
+        const label = mutation.caption ? escapeHtml(mutation.caption.slice(0, 12)) : '实拍截图'
+        const alt = escapeHtml(mutation.caption || '实拍配图')
         targetSlot.innerHTML = `
           <div class="cd-shot-bar">
             <span class="cd-shot-dot" style="background:#FF5F56"></span>
             <span class="cd-shot-dot" style="background:#FFBD2E"></span>
             <span class="cd-shot-dot" style="background:#27C93F"></span>
-            <span class="cd-shot-label">${mutation.caption ? mutation.caption.slice(0, 12) : '实拍截图'}</span>
+            <span class="cd-shot-label">${label}</span>
           </div>
           <div class="cd-shot-frame">
-            <img class="cd-shot-img" src="${cleanUrl}" alt="${mutation.caption || '实拍配图'}" />
+            <img class="cd-shot-img" src="${cleanUrl}" alt="${alt}" />
           </div>
         `
         if (mutation.framing) {
@@ -353,6 +355,7 @@ export function applyElementMutation(rootEl, targetId, mutation) {
         const wrapper = document.createElement('div')
         wrapper.className = 'cd-shot-window'
         wrapper.setAttribute('data-xhs-slot', 'image')
+        const alt = escapeHtml(mutation.caption || '实拍配图')
         wrapper.innerHTML = `
           <div class="cd-shot-bar">
             <span class="cd-shot-dot" style="background:#FF5F56"></span>
@@ -361,7 +364,7 @@ export function applyElementMutation(rootEl, targetId, mutation) {
             <span class="cd-shot-label">实拍截图</span>
           </div>
           <div class="cd-shot-frame">
-            <img class="cd-shot-img" src="${cleanUrl}" alt="${mutation.caption || '实拍配图'}" />
+            <img class="cd-shot-img" src="${cleanUrl}" alt="${alt}" />
           </div>
         `
         if (mutation.framing) {
