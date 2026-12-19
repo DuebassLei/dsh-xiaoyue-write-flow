@@ -2409,14 +2409,28 @@ function LayoutView({ article, brand, mp }) {
     }
   }
   // iframe 里的点击和按键到不了小钥工作台的文档：转发过来，让「···」菜单点外面就关、Esc 也能关菜单和自查
+  // onLoad 每次触发都可能进来，同一个 document 只挂一组，避免监听器叠加。
+  const forwardedFrame = React.useRef(null)
+  const unbindForwarded = React.useRef(null)
   const forwardEvents = () => {
     const doc = frame.current?.contentDocument
-    if (!doc) return
-    doc.addEventListener('pointerdown', () => document.dispatchEvent(new Event('pointerdown', { bubbles: true })))
-    doc.addEventListener('keydown', event => {
+    if (!doc || forwardedFrame.current === doc) return
+    unbindForwarded.current?.()
+    const onPointerDown = () => document.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    const onKeyDown = event => {
       if (event.key === 'Escape') document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-    })
+    }
+    doc.addEventListener('pointerdown', onPointerDown)
+    doc.addEventListener('keydown', onKeyDown)
+    forwardedFrame.current = doc
+    unbindForwarded.current = () => {
+      doc.removeEventListener('pointerdown', onPointerDown)
+      doc.removeEventListener('keydown', onKeyDown)
+      forwardedFrame.current = null
+      unbindForwarded.current = null
+    }
   }
+  React.useEffect(() => () => unbindForwarded.current?.(), [])
   const connect = () => { forwardEvents(); syncOptions(); readInfo() }
   const lookAt = React.useRef(null)
   const onLook = index => {

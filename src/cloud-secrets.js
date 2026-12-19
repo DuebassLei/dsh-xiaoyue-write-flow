@@ -3,7 +3,7 @@
 // Zero node: imports: uses standard Web Crypto API and pure-JS base64.
 
 import { ENDPOINT_OF, SECRET_FILES, secretPaths } from './backup.js'
-import { CLOUD_ERROR_CODES } from './cloud-backend.js'
+import { CLOUD_ERROR_CODES, isConflictCloudError, isMissingCloudError } from './cloud-backend.js'
 import { readSyncState, resetSyncBase, writeSyncState } from './cloud-config.js'
 import { canonicalStringify, sha256Hex } from './cloud-manifest.js'
 
@@ -53,14 +53,6 @@ function refuseIfBusy(isBusy) {
   if (typeof isBusy === 'function' && isBusy()) {
     throw conflict('有任务正在生成，请等待完成后再同步密钥。')
   }
-}
-
-function isConflictCloudError(err) {
-  return err?.code === CLOUD_ERROR_CODES.CLOUD_CONFLICT_ERROR || err?.status === 412
-}
-
-function isMissingCloudError(err) {
-  return err?.code === CLOUD_ERROR_CODES.MISSING_REMOTE_BLOB || err?.status === 404
 }
 
 /**

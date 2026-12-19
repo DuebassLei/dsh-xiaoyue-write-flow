@@ -11,7 +11,7 @@ import {
   keepLocalSecrets,
   stripSecrets,
 } from './backup.js'
-import { CLOUD_ERROR_CODES, CloudError } from './cloud-backend.js'
+import { CLOUD_ERROR_CODES, CloudError, isConflictCloudError, isMissingCloudError } from './cloud-backend.js'
 import {
   SYNC_BASE_DIR,
   SYNC_JOURNAL_PATH,
@@ -225,14 +225,6 @@ async function cleanupStaleJsonBackups(targetVfs, { targetFiles, tombstones = {}
     await targetVfs.rm(absPath, { force: true }).catch(() => {})
     await cleanupEmptyParents(targetVfs, absPath)
   }
-}
-
-function isMissingCloudError(err) {
-  return err?.code === CLOUD_ERROR_CODES.MISSING_REMOTE_BLOB || err?.status === 404
-}
-
-function isConflictCloudError(err) {
-  return err?.code === CLOUD_ERROR_CODES.CLOUD_CONFLICT_ERROR || err?.status === 412
 }
 
 async function runWithConcurrency(items, limit, worker) {

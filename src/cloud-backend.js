@@ -30,6 +30,16 @@ export class CloudError extends Error {
 
 const toBytes = bytes => (bytes instanceof Uint8Array ? Uint8Array.from(bytes) : new Uint8Array(bytes))
 
+/** 远端对象已不存在（缺失或已被删除）。 */
+export function isMissingCloudError(err) {
+  return err?.code === CLOUD_ERROR_CODES.MISSING_REMOTE_BLOB || err?.status === 404
+}
+
+/** 条件写失败：etag 不匹配，说明期间有人改过。 */
+export function isConflictCloudError(err) {
+  return err?.code === CLOUD_ERROR_CODES.CLOUD_CONFLICT_ERROR || err?.status === 412
+}
+
 const toIsoTimestamp = value => {
   if (value instanceof Date) return value.toISOString()
   if (typeof value === 'number') return new Date(value).toISOString()

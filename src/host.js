@@ -1484,10 +1484,10 @@ function startCover(deps, article, apiKey, options) {
           job.stage = 'saving'
           id = await saveCover(store.root, image, persisted.format)
         } catch (err) {
-          const isMinimaxTimeout = persisted.provider === 'minimax' && (err.code === 'MINIMAX_TIMEOUT' || err.name === 'TimeoutError')
-          const message = isMinimaxTimeout
-            ? (err.code === 'MINIMAX_TIMEOUT' ? err.message : 'MiniMax 封面生成已等待 600 秒并断开，服务端仍可能完成并计费；请避免立即重复提交。')
-            : (err.name === 'TimeoutError' ? '封面生成超时，请重试。' : err.message)
+          const timeout = minimaxTimeoutHint(err, persisted.provider, '封面生成')
+          const isMinimaxTimeout = Boolean(timeout)
+          const message = timeout?.message
+            ?? (err.name === 'TimeoutError' ? '封面生成超时，请重试。' : err.message)
           await store.update(() => { record.errors.push(`第 ${index} 张：${message}`) })
           if (err.nonRetryable || isMinimaxTimeout) break
           continue
@@ -1515,6 +1515,23 @@ function startCover(deps, article, apiKey, options) {
 function diagramJobMap(store) {
   if (!diagramJobs.has(store)) diagramJobs.set(store, new Map())
   return diagramJobs.get(store)
+}
+
+/**
+ * 工作区被整体替换（备份恢复、云恢复）后，各 store 的内存缓存和以 store 为键的任务表都失效：
+ * 残留的 running job 会指向已不存在的稿件，必须一并清掉。
+ */
+function resetWorkspaceStores(deps) {
+  const prepStore = getPrepStore(deps)
+  for (const target of [deps.store, prepStore, deps.insightsStore].filter(Boolean)) {
+    if (typeof target.reset === 'function') target.reset()
+    else target.cache = null
+  }
+  for (const table of [imageJobs, coverJobs, diagramJobs, deriveJobs, xhsJobs, draftJobs, newspicJobs]) {
+    table.delete(deps.store)
+  }
+  resetReviewCache(deps.store)
+  deps.legacyLessons?.reset()
 }
 
 function activeInlineArticle(state, id) {
@@ -1551,12 +1568,21 @@ function inlineDiagramView(article, store, ownerId = null) {
   })
 }
 
+/**
+ * MiniMax 出图慢，客户端 AbortSignal 超时不代表服务端没完成，仍可能计费。
+ * 统一给出可判定的超时提示，避免各处硬编码文案和等待秒数。
+ */
+export function minimaxTimeoutHint(err, provider, action, stage = null) {
+  if (provider !== 'minimax') return null
+  const inGeneration = stage === null || stage === 'generating'
+  if (err.code === 'MINIMAX_TIMEOUT') return { message: err.message, terminal: true }
+  if (inGeneration && err.name === 'TimeoutError') return { message: `MiniMax ${action}已等待 600 秒并断开，服务端仍可能完成并计费；请避免立即重复提交。`, terminal: true }
+  return null
+}
+
 function inlineError(err, action, provider = null) {
-  if (provider === 'minimax' && (err.code === 'MINIMAX_TIMEOUT' || err.name === 'TimeoutError')) {
-    return err.code === 'MINIMAX_TIMEOUT'
-      ? err.message
-      : `MiniMax ${action}已等待 600 秒并断开，服务端仍可能完成并计费；请避免立即重复提交。`
-  }
+  const timeout = minimaxTimeoutHint(err, provider, action)
+  if (timeout) return timeout.message
   if (err.name === 'TimeoutError' || err.name === 'AbortError') return `${action}超时，请重试。`
   return err.message || `${action}失败，请重试。`
 }
@@ -2186,16 +2212,7 @@ export async function route(deps, req, res) {
         const out = await restoreWorkspaceBackup(zip, {
           vfs, allowSecrets: url.searchParams.get('secrets') === '1', isBusy: () => hasAnyActiveJobLeaseSync(store.root),
         })
-        if (typeof store.reset === 'function') store.reset()
-        else store.cache = null
-        if (typeof prepStore.reset === 'function') prepStore.reset()
-        else prepStore.cache = null
-        resetReviewCache(store)
-        deps.legacyLessons?.reset()
-        if (deps.insightsStore) {
-          if (typeof deps.insightsStore.reset === 'function') deps.insightsStore.reset()
-          else deps.insightsStore.cache = null
-        }
+        resetWorkspaceStores(deps)
         return json(res, 200, out)
       }
     } catch (err) {
@@ -2249,16 +2266,7 @@ export async function route(deps, req, res) {
           await disposeDesktopGDriveOAuth().catch(() => {})
         },
         onRestored: () => {
-          if (typeof store.reset === 'function') store.reset()
-          else store.cache = null
-          if (typeof prepStore.reset === 'function') prepStore.reset()
-          else prepStore.cache = null
-          resetReviewCache(store)
-          deps.legacyLessons?.reset()
-          if (deps.insightsStore) {
-            if (typeof deps.insightsStore.reset === 'function') deps.insightsStore.reset()
-            else deps.insightsStore.cache = null
-          }
+          resetWorkspaceStores(deps)
         },
       })
       if (get && cloudPath === 'config') {
@@ -3926,10 +3934,9 @@ export async function route(deps, req, res) {
           }
           job.status = 'succeeded'
         } catch (err) {
-          const isMinimaxTimeout = provider === 'minimax' && (err.code === 'MINIMAX_TIMEOUT' || (job.stage === 'generating' && err.name === 'TimeoutError'))
-          job.error = isMinimaxTimeout
-            ? (err.code === 'MINIMAX_TIMEOUT' ? err.message : 'MiniMax 样例封面生成已等待 600 秒并断开，服务端仍可能完成并计费；请避免立即重复提交。')
-            : (err.name === 'TimeoutError' ? '试生成样图超时，请重试。' : (err.message || '试生成样图失败。'))
+          const timeout = minimaxTimeoutHint(err, provider, '样例封面生成', job.stage)
+          job.error = timeout?.message
+            ?? (err.name === 'TimeoutError' ? '试生成样图超时，请重试。' : (err.message || '试生成样图失败。'))
           job.status = 'failed'
         } finally {
           job.finishedAt = Date.now()
@@ -4011,10 +4018,9 @@ export async function route(deps, req, res) {
           }
           job.status = 'succeeded'
         } catch (err) {
-          const isMinimaxTimeout = provider === 'minimax' && (err.code === 'MINIMAX_TIMEOUT' || (job.stage === 'generating' && err.name === 'TimeoutError'))
-          job.error = isMinimaxTimeout
-            ? (err.code === 'MINIMAX_TIMEOUT' ? err.message : 'MiniMax 插图样图已等待 600 秒并断开，服务端仍可能完成并计费；请避免立即重复提交。')
-            : (err.name === 'TimeoutError' ? '试生成插图样图超时，请重试。' : (err.message || '试生成插图样图失败。'))
+          const timeout = minimaxTimeoutHint(err, provider, '插图样图', job.stage)
+          job.error = timeout?.message
+            ?? (err.name === 'TimeoutError' ? '试生成插图样图超时，请重试。' : (err.message || '试生成插图样图失败。'))
           job.status = 'failed'
         } finally {
           job.finishedAt = Date.now()

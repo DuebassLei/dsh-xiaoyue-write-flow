@@ -7,7 +7,7 @@ import {
   isSidecar,
   stripSecrets,
 } from './backup.js'
-import { CLOUD_ERROR_CODES } from './cloud-backend.js'
+import { isConflictCloudError, isMissingCloudError } from './cloud-backend.js'
 import {
   canonicalStringify,
   sha256Hex,
@@ -57,14 +57,6 @@ function resolveNowMs(now) {
     return Number.isFinite(ms) ? ms : Date.now()
   }
   return Date.now()
-}
-
-function isMissingCloudError(err) {
-  return err?.code === CLOUD_ERROR_CODES.MISSING_REMOTE_BLOB || err?.status === 404
-}
-
-function isConflictCloudError(err) {
-  return err?.code === CLOUD_ERROR_CODES.CLOUD_CONFLICT_ERROR || err?.status === 412
 }
 
 async function runWithConcurrency(items, limit, worker) {
