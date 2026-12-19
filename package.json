@@ -54,6 +54,7 @@
     "desktop:dir": "npm run build && electron-builder --dir",
     "desktop:pack": "npm run build && electron-builder",
     "test": "node scripts/test.mjs",
+    "lint": "eslint src test scripts",
     "prepack": "node scripts/prepare-pack.mjs",
     "postpack": "node scripts/prepare-pack.mjs --restore",
     "check:package": "node scripts/check-package.mjs",
@@ -61,9 +62,11 @@
     "build:studio-pack": "node scripts/build-studio-pack.mjs"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "electron": "^33.4.11",
     "electron-builder": "^25.1.8",
     "esbuild": "^0.28.2",
+    "eslint": "^10.17.0",
     "gifenc": "^1.0.3",
     "jpeg-js": "^0.4.4",
     "pngjs": "^7.0.0",

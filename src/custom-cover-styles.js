@@ -279,7 +279,7 @@ export async function pruneExpiredDrafts(root, nowMs = Date.now(), ttlMs = DRAFT
   return removed
 }
 
-export async function saveDraftPreview(root, imageBuffer, format = 'png') {
+export async function saveDraftPreview(root, imageBuffer) {
   const detected = detectImageContentType(imageBuffer)
   if (!detected) throw httpError(400, '试生成样图不是有效的 PNG 或 JPEG 图片。')
   const actualFormat = detected === 'image/jpeg' ? 'jpeg' : 'png'

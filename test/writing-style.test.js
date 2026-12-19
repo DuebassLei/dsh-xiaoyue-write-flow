@@ -1,7 +1,7 @@
 import test from 'node:test'
+import { createTestRoot } from './helpers/workspace.js'
 import assert from 'node:assert/strict'
-import { chmod, mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { chmod, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   STYLE_PROFILE_VERSION,
@@ -227,7 +227,7 @@ test('renderWriterSkill and renderHeadlineSkill preserve pipeline contracts and 
 })
 
 test('applyWritingStyle protects hand-edited files with .bak and timestamped backups across drift scenarios', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'ws-style-bak-'))
+  const root = createTestRoot()
   try {
     const skillsDir = join(root, 'skills')
     await mkdir(skillsDir, { recursive: true })
@@ -257,7 +257,7 @@ test('applyWritingStyle protects hand-edited files with .bak and timestamped bac
 })
 
 test('applyWritingStyle deactivates unchecked managed scope (both -> writer only)', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'ws-style-scope-'))
+  const root = createTestRoot()
   try {
     await applyWritingStyle(root, SAMPLE_PROFILE, { scopes: { writer: true, headline: true } })
     const state = await readStyleState(root)
@@ -275,7 +275,7 @@ test('applyWritingStyle deactivates unchecked managed scope (both -> writer only
 })
 
 test('restoreDefaultStyle preserves newer insights rules in both default restore and backup restore', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'ws-style-restore-'))
+  const root = createTestRoot()
   try {
     const skillsDir = join(root, 'skills')
     await mkdir(skillsDir, { recursive: true })
@@ -378,7 +378,7 @@ test('host routes: empty workspace GET style/profile, analyze, render, preview, 
   const { Store } = await import('../src/store.js')
   const { createArticle } = await import('../src/article.js')
 
-  const root = await mkdtemp(join(tmpdir(), 'ws-style-host-'))
+  const root = createTestRoot()
   try {
     const store = new Store(root)
     let replyQueue = []
@@ -489,7 +489,7 @@ test('host routes: empty workspace GET style/profile, analyze, render, preview, 
 })
 
 test('restoreDefaultStyle backs up hand-edited managed writer.md and headline.md and supports backup restore from default state', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'ws-style-restore-drift-'))
+  const root = createTestRoot()
   try {
     const skillsDir = join(root, 'skills')
     await mkdir(skillsDir, { recursive: true })
@@ -516,7 +516,7 @@ test('restoreDefaultStyle backs up hand-edited managed writer.md and headline.md
 })
 
 test('applyWritingStyle backs up and deactivates a hand-edited managed scope when unchecked', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'ws-style-uncheck-drift-'))
+  const root = createTestRoot()
   try {
     const skillsDir = join(root, 'skills')
     await applyWritingStyle(root, SAMPLE_PROFILE, { scopes: { writer: true, headline: true } })
@@ -581,7 +581,7 @@ test('analyzeWritingStyle and previewWritingStyle forward AbortSignal to callMod
 })
 
 test('Task 18 统一技能写入通道：二次应用、撤回、并发冲突 409、写入中断、无权限、个人文风重建与手写/数据复盘规则共存', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'ws-unified-skill-'))
+  const root = createTestRoot()
   const skillsDir = join(root, 'skills')
   await mkdir(skillsDir, { recursive: true })
   try {
@@ -698,7 +698,7 @@ test('Task 18 统一技能写入通道：二次应用、撤回、并发冲突 40
 
     // 8) 无写入权限目录报错且不损坏原文件（非 root 环境）
     if (typeof process.getuid === 'function' && process.getuid() !== 0) {
-      const roRoot = await mkdtemp(join(tmpdir(), 'ws-ro-skill-'))
+      const roRoot = createTestRoot()
       const roSkills = join(roRoot, 'skills')
       await mkdir(roSkills, { recursive: true })
       await writeFile(join(roSkills, 'writer.md'), '# 只读技能\n', 'utf8')
@@ -741,7 +741,7 @@ test('内置预设风格档案：6 套结构完整可规范化，可切换并自
   assert.ok(humanVoice.taboos.includes('赋能'))
   assert.match(humanVoice.userNote, /除此之外/)
 
-  const root = await mkdtemp(join(tmpdir(), 'ws-preset-'))
+  const root = createTestRoot()
   try {
     // 未启用时：library 列出 6 套预设且 activeId 为 null
     let library = await readStyleLibrary(root)

@@ -296,7 +296,6 @@ function renderTitaniumCard(card, T, previewSlotHtml) {
   const chipBorder = isDark ? '#3B3C44' : '#DCD8CF'
   const chipInk = isDark ? '#D1D1D6' : '#4A4741'
   const wellBorder = isDark ? '#34353C' : '#DDD9D0'
-  const wellBg = isDark ? '#121215' : '#FFFFFF'
   const slotBg = isDark
     ? 'linear-gradient(180deg,#151518 0%,#101013 100%)'
     : 'linear-gradient(180deg,#FFFFFF 0%,#F9F8F5 100%)'

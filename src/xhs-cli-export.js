@@ -10,7 +10,6 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import {
-  DEFAULT_XHS_TWEAKS,
   buildCardStyleText,
   buildXhsRenderOptions,
   ensureCardHtml,

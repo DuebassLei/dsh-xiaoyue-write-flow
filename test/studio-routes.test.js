@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFile, stat } from 'node:fs/promises'
+import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { routeStudio } from '../src/studio-routes.js'
@@ -186,7 +186,7 @@ test('POST sync-pack：来源校验、GitHub 失败自动回退 Gitee、全部�
 })
 
 test('POST create：各模式条目数量与文案校验、非法比例 400、单张默认条目写入并可读取', async () => {
-  const { deps, root } = await setup()
+  const { deps } = await setup()
   const single = await call(deps, 'POST', 'studio/create', {
     mode: 'single', title: '单张画', topic: '秋日街角', text: '画面里有一家咖啡店', recipe: BASE_RECIPE,
   })

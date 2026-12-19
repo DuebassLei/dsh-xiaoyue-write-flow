@@ -14,10 +14,8 @@ export function isSettingsPath(path) {
 }
 
 export async function routeSettings(deps, req, res, path, url, helpers) {
-  const { ctx, store, pipeline, selection = null, ownerId = null, hostLabel = 'dsh' } = deps
-  const { ok, readBody } = helpers
-  const get = req.method === 'GET'
-  const patch = req.method === 'PATCH'
+  const { store } = deps
+  const { readBody } = helpers
 
   if (path === 'settings/portrait') {
     const image = await readBuffer(req, MAX_LOCAL_IMAGE)

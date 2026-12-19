@@ -151,7 +151,7 @@ test('标题优先于标签，边框计入断句宽度，实际标点断行优�
   globalThis.getComputedStyle = () => ({ textAlign:'left', display:'block', writingMode:'horizontal-tb',
     boxSizing:'border-box', paddingLeft:'8px', paddingRight:'4px', borderLeftWidth:'10px', borderRightWidth:'2px' })
   let wrapped = true
-  document.createRange = () => ({ setStart(){}, setEnd(n,i){ this.end=i },
+  globalThis.document.createRange = () => ({ setStart(){}, setEnd(n,i){ this.end=i },
     getClientRects(){ return wrapped && this.end > 8 ? [{},{}] : [{width:200}] } })
   assert.equal(phraseWidth(head),426)
   const rows = [{node,top:0,bottom:50,left:0,right:400},{node,top:60,bottom:110,left:0,right:250}]

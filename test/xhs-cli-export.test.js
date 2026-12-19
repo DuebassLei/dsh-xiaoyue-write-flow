@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { createTestRoot } from './helpers/workspace.js'
 import * as gifenc from 'gifenc'
 import { createArticle } from '../src/article.js'
 import { runCli } from '../src/cli.js'
@@ -43,7 +43,7 @@ test('CLI derive xhs --options returns full style, theme, and ambient decor cata
 })
 
 test('CLI derive xhs without style/design-prompt/ref-image triggers NEEDS_STYLE_CONFIRMATION gate before calling LLM', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'ws-xhs-gate-'))
+  const dir = createTestRoot()
   try {
     const mdPath = join(dir, 'sample.md')
     await writeFile(mdPath, '# 标题\n\n第一段。\n', 'utf8')
@@ -79,7 +79,7 @@ test('CLI derive xhs without style/design-prompt/ref-image triggers NEEDS_STYLE_
 })
 
 test('CLI derive xhs without API key automatically returns agent_generate bundle and completes via apply', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'ws-xhs-agent-'))
+  const dir = createTestRoot()
   const outDir = join(dir, 'out')
   try {
     const mdPath = join(dir, 'article.md')
@@ -231,7 +231,7 @@ test('CLI derive xhs without API key automatically returns agent_generate bundle
 })
 
 test('CLI derive xhs accepts local markdown file with --style, --design-prompt, --theme, --decor in --prompt-only mode', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'ws-xhs-cli-'))
+  const dir = createTestRoot()
   try {
     const mdPath = join(dir, 'sample.md')
     await writeFile(mdPath, '# 把剪辑交给 AI\n\n第一段讲为什么传统剪辑耗时。\n\n第二段讲 Skill 工作流怎么省事。\n', 'utf8')
@@ -267,7 +267,7 @@ test('CLI derive xhs accepts local markdown file with --style, --design-prompt, 
 })
 
 test('CLI derive xhs render re-renders existing deck with updated theme and decor at zero LLM cost', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'ws-xhs-render-'))
+  const dir = createTestRoot()
   const outDir = join(dir, 'exported')
   try {
     const store = new Store(dir)
@@ -336,7 +336,7 @@ test('exportXhsDeckToDir renders real 2x PNG via headless browser when available
     t.skip('No local headless Chrome/Chromium available')
     return
   }
-  const outDir = await mkdtemp(join(tmpdir(), 'ws-xhs-png-'))
+  const outDir = createTestRoot()
   try {
     const res = await exportXhsDeckToDir({
       payload: {
@@ -393,7 +393,7 @@ test('exportXhsDeckToDir automatically exports animated GIF for cards containing
   enc.finish()
   const gifDataUrl = `data:image/gif;base64,${Buffer.from(enc.bytes()).toString('base64')}`
 
-  const outDir = await mkdtemp(join(tmpdir(), 'ws-xhs-gif-'))
+  const outDir = createTestRoot()
   try {
     const res = await exportXhsDeckToDir({
       payload: {
@@ -445,7 +445,7 @@ test('exportXhsDeckToDir automatically exports animated GIF for cards containing
 })
 
 test('Task 17: 个人模板导出保持 is-free、不泄露快照或模板路径，删源删模板后仍可重做并离线导出 2x PNG', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'ws-xhs-task17-'))
+  const dir = createTestRoot()
   const outDir = join(dir, 'export-out')
   try {
     const store = new Store(dir)
@@ -602,7 +602,7 @@ test('Task 17: 个人模板导出保持 is-free、不泄露快照或模板路径
 })
 
 test('CLI derive xhs push 支持 --dry-run、一键直推公众号小绿书 newspic 草稿、SHA-256 缓存复用与原地更新及 --new', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'ws-xhs-cli-push-'))
+  const dir = createTestRoot()
   try {
     const store = new Store(dir)
     const article = createArticle({ markdown: '# 母稿标题\n\n第一段充足正文。\n\n第二段充足正文。\n' })

@@ -50,6 +50,7 @@ jobs:
           fi
           npm run check:package
       - run: npm ci
+      - run: npm run lint
       - run: npm run build
       - run: npm test
       - name: Pack and test the installed package without devDependencies

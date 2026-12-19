@@ -119,7 +119,7 @@ export function createStandaloneCtx({ apiKey = '', baseUrl = DEFAULT_BASE_URL, m
       return [{ id: 'openai-compatible', name: 'OpenAI Compatible' }]
     },
     /** 配了 Key 和地址就拉真实模型列表；失败或没配则回落到当前配置的模型名。 */
-    async listModels(provider) {
+    async listModels(_provider) {
       const fallback = [{ id: cfg.model, name: cfg.model }]
       if (!cfg.apiKey || !cfg.baseUrl) return fallback
       try {

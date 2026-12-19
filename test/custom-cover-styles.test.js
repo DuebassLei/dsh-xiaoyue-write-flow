@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync } from 'node:fs'
 import { mkdir, readdir, readFile, symlink, utimes, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { createTestRoot } from './helpers/workspace.js'
 import { deflateSync } from 'node:zlib'
 import { linkDir, supportsFileSymlink } from './helpers/symlink.js'
 import {
@@ -73,7 +72,7 @@ const VALID_TEMPLATE = [
 ].join('\n')
 
 test('CRUD 与排序：空目录返回 8 套内置，新建/读取/更新/删除完整落盘且反引号围栏无损', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ws-custom-style-crud-'))
+  const root = createTestRoot()
   const initial = await listCoverStyles(root)
   assert.equal(initial.styles.length, 8)
   assert.deepEqual(initial.warnings, [])
@@ -144,7 +143,7 @@ test('CRUD 与排序：空目录返回 8 套内置，新建/读取/更新/删除
 })
 
 test('校验边界：字段长度、少于 2 个占位符、禁用词、30 套上限与禁止改删内置风格', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ws-custom-style-limits-'))
+  const root = createTestRoot()
   assert.throws(() => validateCustomStyleInput({ name: '', description: 'x', template: VALID_TEMPLATE }, []), err => err.status === 400)
   assert.throws(() => validateCustomStyleInput({ name: '字'.repeat(17), description: 'x', template: VALID_TEMPLATE }, []), err => err.status === 400)
   assert.throws(() => validateCustomStyleInput({ name: '合法', description: '', template: VALID_TEMPLATE }, []), err => err.status === 400)
@@ -167,7 +166,7 @@ test('校验边界：字段长度、少于 2 个占位符、禁用词、30 套�
 })
 
 test('两阶段原子落盘与失败恢复：新建不留脏目录、更新失败旧版无损、预览换扩展名清旧图、并发写安全', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ws-custom-style-atomic-'))
+  const root = createTestRoot()
 
   // 1. 新建中途失败不留 .staging-* 或目标目录
   await assert.rejects(
@@ -239,7 +238,7 @@ test('两阶段原子落盘与失败恢复：新建不留脏目录、更新失�
 })
 
 test('损坏目录隔离与隐藏/暂存目录忽略', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ws-custom-style-corrupt-'))
+  const root = createTestRoot()
   const ok = await saveCustomCoverStyle(root, { name: '正常风格', description: '描', template: VALID_TEMPLATE })
   const stylesDir = join(root, 'cover-styles')
   await mkdir(join(stylesDir, 'custom-broken1'), { recursive: true })
@@ -256,7 +255,7 @@ test('损坏目录隔离与隐藏/暂存目录忽略', async () => {
 })
 
 test('路径安全、符号链接逃逸拦截、文件魔数校验与草稿图 24h TTL 清理', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ws-custom-style-sec-'))
+  const root = createTestRoot()
   const outsidePng = join(root, 'outside-secret.png')
   await writeFile(outsidePng, makePng(94, 40))
 
@@ -335,7 +334,7 @@ test('路径安全、符号链接逃逸拦截、文件魔数校验与草稿图 2
 })
 
 test('兜底预览策略：新建带参考图裁切为 47:20，极端尺寸降级无图不阻断保存', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ws-custom-style-fallback-'))
+  const root = createTestRoot()
   const refDataUrl = `data:image/png;base64,${makePng(100, 50).toString('base64')}`
   const withFallback = await saveCustomCoverStyle(root, {
     name: '参考图兜底',
@@ -359,7 +358,7 @@ test('兜底预览策略：新建带参考图裁切为 47:20，极端尺寸降�
 })
 
 test('修复回归：缺失 meta.json 返 404、更新前软链拒绝、超长上限与非字符串模板校验', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ws-custom-style-fix1-'))
+  const root = createTestRoot()
   // 超长与非字符串校验
   assert.throws(() => validateCustomStyleInput({ name: '合法', description: '描', userRequirement: '诉'.repeat(1001), template: VALID_TEMPLATE }, []), err => err.status === 400)
   assert.throws(() => validateCustomStyleInput({ name: '合法', description: '描', template: '{{a}} {{b}} ' + '模'.repeat(8000) }, []), err => err.status === 400)
@@ -588,7 +587,7 @@ test('analyzeCustomCoverStyle：输入校验、严格视觉门禁、质量重试
 })
 
 test('previewCustomCoverStyle：分阶段回调、usePortrait 透传肖像照、裁切存草稿与 MiniMax 超时不重试', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ws-custom-style-preview-'))
+  const root = createTestRoot()
   const png = makePng(100, 40)
   const stages = []
   const fetchCalls = []
@@ -739,7 +738,7 @@ test('coverPrompt：自定义风格中的 {{人物段}} 不受内置 felt 枚举
 })
 
 test('风格参考图：原子存储、resolveCoverReferenceImage 分流与试生成透传 STYLE REFERENCE DIRECTIVE', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ws-custom-style-ref-'))
+  const root = createTestRoot()
   const png = makePng(120, 60)
   const refDataUrl = `data:image/png;base64,${png.toString('base64')}`
 

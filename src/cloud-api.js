@@ -62,7 +62,7 @@ function computeConfigIdentity(config) {
   return null
 }
 
-function toPublicCloudConfig(config, settings, { host }) {
+function toPublicCloudConfig(config, settings) {
   const imgR2 = settings?.r2 ?? {}
   const r2 = config?.r2 ?? {}
   const secret = typeof r2.secretAccessKey === 'string' ? r2.secretAccessKey : ''

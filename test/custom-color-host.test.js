@@ -59,7 +59,7 @@ test('自定义颜色：非法输入返回 400', async () => {
 })
 
 test('自定义颜色：脏数据（custom 无 color）回落到橙色且页面可渲染', async () => {
-  const { store, request, id } = await setup()
+  const { store, request } = await setup()
   await store.update(state => { state.articles[0].layoutPreferences = { style: 'std', theme: 'custom' } })
   const r = await request('state')
   assert.equal(r.body.current.xhsPalette.main, '#C9643E')

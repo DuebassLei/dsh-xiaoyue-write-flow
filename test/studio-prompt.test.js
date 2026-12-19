@@ -31,7 +31,6 @@ async function fixtureCatalog() {
   return { root, catalog }
 }
 
-const has = text => ({ includes: (label) => assert.ok(text.includes(label), `缺少：${label}`) })
 const ordered = (text, labels) => {
   let last = -1
   for (const label of labels) {
@@ -277,7 +276,7 @@ test('漫画：角色设定（字符串/对象，最多 3 个）、上一页摘�
 })
 
 test('画风参考策略：model_capabilities 强激活时省略参考图，未知画风报错', async () => {
-  const { root, catalog } = await fixtureCatalog()
+  const { catalog } = await fixtureCatalog()
   assert.equal(shouldAttachStyleReference('FA-001', 'ark:default', catalog), true)
   assert.equal(shouldAttachStyleReference('FA-001', 'unknown-model', catalog), true)
   assert.equal(shouldAttachStyleReference('FA-001', 'm', catalog, 'never'), false)

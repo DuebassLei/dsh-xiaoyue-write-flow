@@ -15,9 +15,8 @@ export function isWechatPath(path) {
 }
 
 export async function routeWechat(deps, req, res, path, url, helpers) {
-  const { ctx, store, pipeline, selection = null, ownerId = null, hostLabel = 'dsh' } = deps
-  const { snap, ok, readBody } = helpers
-  const get = req.method === 'GET'
+  const { store, selection = null } = deps
+  const { snap, readBody } = helpers
 
   if (path === 'wechat/newspic/start') {
     let zipBuffer

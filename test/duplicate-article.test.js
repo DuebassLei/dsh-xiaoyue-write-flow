@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { mkdtempSync } from 'node:fs'
 import { mkdir, readdir, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { createTestRoot } from './helpers/workspace.js'
 import { createArticle } from '../src/article.js'
 import { readCover } from '../src/cover.js'
 import { copyTitle, stripCopySuffix } from '../src/duplicate-article.js'
@@ -14,7 +13,7 @@ import { Store } from '../src/store.js'
 
 const PNG = Buffer.from('89504e470d0a1a0a00000000', 'hex')
 
-async function setup(source, root = mkdtempSync(join(tmpdir(), 'ws-duplicate-'))) {
+async function setup(source, root = createTestRoot()) {
   const store = new Store(root)
   await store.update(state => { state.articles.push(source); state.currentId = source.archivedAt ? null : source.id })
   const handler = createHandler({ get: name => ({ connection: { requestRejection: () => undefined } })[name] }, { store })
@@ -35,7 +34,7 @@ async function setup(source, root = mkdtempSync(join(tmpdir(), 'ws-duplicate-'))
 }
 
 test('创建完整副本：内容、配置和资源独立，工作及发布状态重置', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ws-duplicate-full-'))
+  const root = createTestRoot()
   const source = createArticle({ topic: '原选题', markdown: '# 原稿\n\n第一段。\n\n![插图](https://cdn.example.com/inline.png)' })
   const coverId = randomUUID(), legacyCoverId = randomUUID(), runId = randomUUID(), legacyRunId = randomUUID()
   await mkdir(join(root, 'covers'), { recursive: true })
@@ -124,7 +123,7 @@ test('创建完整副本：内容、配置和资源独立，工作及发布状�
 })
 
 test('资源复制失败：不创建稿件并清理已经复制的文件', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ws-duplicate-failure-'))
+  const root = createTestRoot()
   const source = createArticle({ markdown: '# 原稿\n\n正文' })
   const existingId = randomUUID(), missingId = randomUUID()
   await mkdir(join(root, 'covers'), { recursive: true })
@@ -145,7 +144,7 @@ test('资源复制失败：不创建稿件并清理已经复制的文件', async
 })
 
 test('保留未转存飞书图片提醒、无标题保持为空、未登记封面置空', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ws-duplicate-edge-'))
+  const root = createTestRoot()
   const feishuUrl = 'https://internal-api-drive-stream.feishu.cn/space/api/box/stream/download/authcode/?code=demo'
   const source = createArticle({ topic: '原选题', markdown: '第一段。\n\n!' + '[飞书图](' + feishuUrl + ')' })
   const { id: sourceId } = source
@@ -167,7 +166,7 @@ test('保留未转存飞书图片提醒、无标题保持为空、未登记封�
 })
 
 test('含 emoji 超长标题按 UTF-16 长度截断且不拆分代理对', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ws-duplicate-title-'))
+  const root = createTestRoot()
   const source = createArticle({ markdown: `# ${'🚀'.repeat(45)}\n\n正文` })
   const { id: sourceId } = source
   const { store, request } = await setup(source, root)
@@ -182,7 +181,7 @@ test('含 emoji 超长标题按 UTF-16 长度截断且不拆分代理对', async
 })
 
 test('资源记录无效或插图格式非法时返回 409', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ws-duplicate-invalid-'))
+  const root = createTestRoot()
   const source = createArticle({ markdown: '# 原稿\n\n正文' })
   const { id: sourceId } = source
   source.inlineDiagrams = [{ id: randomUUID(), anchorId: source.blocks[0]['id'], assetId: randomUUID(), format: 'jpeg', status: 'generated' }]
@@ -193,7 +192,7 @@ test('资源记录无效或插图格式非法时返回 409', async () => {
 })
 
 test('落盘失败时回滚内存状态并清理已复制的封面和插图文件', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ws-duplicate-persist-fail-'))
+  const root = createTestRoot()
   const source = createArticle({ markdown: '# 原稿\n\n正文' })
   const { id: sourceId } = source
   const coverId = randomUUID()

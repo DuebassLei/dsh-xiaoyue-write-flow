@@ -24,7 +24,6 @@ const FILE_FIELDS = 'id,name,size,createdTime,modifiedTime,headRevisionId,versio
 const FOLDER_FIELDS = 'id,name,createdTime,parents,trashed'
 
 const enc = new TextEncoder()
-const dec = new TextDecoder()
 
 const CONTROL_CHAR_RE = /[\x00-\x1f\x7f]/
 

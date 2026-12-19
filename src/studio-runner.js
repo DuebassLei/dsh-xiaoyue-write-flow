@@ -39,7 +39,7 @@ export function detectStudioImageFormat(buffer) {
   return null
 }
 
-export function formatStudioError(err, apiKey = '', provider = '') {
+export function formatStudioError(err, apiKey = '') {
   if (err?.code === 'MINIMAX_TIMEOUT') {
     return redactSecret(err?.message || 'MiniMax 生成已等待 600 秒并断开，服务端仍可能完成并计费；请避免立即重复提交。', apiKey)
   }
@@ -263,7 +263,7 @@ function collectTargets(job) {
   return job.items.filter((it) => pendingish(it.status)).map((it) => it.id)
 }
 
-export async function resolveRunConfig({ root, settings, env, recipe }) {
+export async function resolveRunConfig({ settings, env, recipe }) {
   const provider = recipe.provider || settings.coverProvider || 'ark'
   const config = imageProviderConfig(settings, provider, env)
   let configured = ''

@@ -14,7 +14,7 @@ export function isStylePath(path) {
 }
 
 export async function routeStyle(deps, req, res, path, url, helpers) {
-  const { ctx, store, pipeline, selection = null, ownerId = null, hostLabel = 'dsh' } = deps
+  const { ctx, store } = deps
   const { readBody } = helpers
 
   const body = await readBody()

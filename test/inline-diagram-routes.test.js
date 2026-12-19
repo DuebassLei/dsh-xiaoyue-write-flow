@@ -282,7 +282,7 @@ test('重画超过 5 版自动淘汰最旧 PNG，支持切换历史版本、权�
 
 
 test('手动创建插图路由返回新记录并拒绝重复段落', async () => {
-  const { article, other, store, request } = await setup({ fetchImpl: arkSuccess })
+  const { other, store, request } = await setup({ fetchImpl: arkSuccess })
   const targetBlockId = other.blocks[0].id
   const response = await request('inline-diagrams/create', { id: other.id, blockId: targetBlockId, title: '手动流程', brief: '从左到右展示处理链路。' })
   assert.ok(!response.error, response.error)
@@ -779,13 +779,18 @@ test('articles/new 未勾选自动配图时不写 autoGenerate 意图', async ()
 test('从选题写时自动配图等写作结束再触发，写作失败不留错误提示', async () => {
   const store = new Store(mkdtempSync(join(tmpdir(), 'ws-auto-timing-')))
   let writing = true
+  let idleSeen = false
   let writeDone
   const done = new Promise(resolve => { writeDone = resolve })
   const pipeline = {
-    job: () => (writing ? { kind: 'draft', label: '写正文' } : null),
+    job: () => {
+      if (writing) return { kind: 'draft', label: '写正文' }
+      idleSeen = true
+      return null
+    },
     draft() {
       // 模拟写作失败：正文一直没写出来。
-      setTimeout(() => { writing = false; writeDone() }, 200)
+      setTimeout(() => { writing = false; writeDone() }, 50)
     },
     titles() {},
   }
@@ -809,7 +814,9 @@ test('从选题写时自动配图等写作结束再触发，写作失败不留�
   }
   await route(deps, req, { setHeader() {}, end() {} })
   await done
-  await new Promise(resolve => setTimeout(resolve, 600))
+  const idleDeadline = Date.now() + 5000
+  while (!idleSeen && Date.now() < idleDeadline) await new Promise(resolve => setTimeout(resolve, 10))
+  assert.ok(idleSeen, '自动链应在写作结束后观察到流水线空闲并静默放弃')
   const state = await store.read()
   const article = state.articles.find(item => item.topic === '选题稿')
   assert.ok(article, '稿件应已创建')
@@ -844,7 +851,7 @@ test('勾选自动封面但未配置生图服务时，跳过自动配图并留�
       assert.equal(current.notice.error, true)
       settled = true
     } else {
-      await new Promise(resolve => setTimeout(resolve, 100))
+      await new Promise(resolve => setTimeout(resolve, 10))
     }
   }
   assert.ok(settled, '自动配图应在超时前给出跳过提示')

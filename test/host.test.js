@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { createTestRoot } from './helpers/workspace.js'
 import { cleanMarkdown, extractJson, listModels, loadSkill, modelInfo, setModelOverride } from '../src/ai.js'
 import { applyOps, blockKind, createArticle, fixGroups, fixPlan, isCheckable, revisionChanges, snapshot, splitMarkdown, toMarkdown, undo } from '../src/article.js'
 import { checkBanner, detectionText, renderLayout } from '../src/layout.js'
@@ -122,7 +122,7 @@ test('四份 skill 都能读到，front matter 已去掉', async () => {
 })
 
 test('loadSkill 去除 LF 和 CRLF front matter，也支持文件末尾结束标记', async t => {
-  const dir = mkdtempSync(join(tmpdir(), 'ws-skill-newlines-'))
+  const dir = createTestRoot()
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   for (const newline of ['\n', '\r\n']) {
     for (const body of ['', `${newline}正文内容${newline}`]) {
@@ -211,7 +211,7 @@ test('排版脚本能跑，检测文本去掉了记号和固定句', async () =>
 })
 
 test('PDF 取文字：pdftotext 和打包的 unpdf 都走得通', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'ws-test-'))
+  const dir = createTestRoot()
   const html = join(dir, 'r.html')
   const pdf = join(dir, 'r.pdf')
   writeFileSync(html, '<meta charset=utf-8><p>AIGC 0.93 fragment one</p>')
@@ -312,7 +312,7 @@ test('PDF 段落映射：完整输出无效时按 20 段分批重试并合并结
 
 test('PDF 段落映射：分批仍无效时明确报模型错误且不写入检测结果', async () => {
   let calls = 0
-  const ctx = reportContext(user => {
+  const ctx = reportContext(_user => {
     calls += 1
     if (calls === 2) return JSON.stringify({ overall: null, segments: [{ block: 1, score: 0.97 }] })
     return '{"overall":null,"segments":['
@@ -325,7 +325,7 @@ test('PDF 段落映射：分批仍无效时明确报模型错误且不写入检�
 })
 
 test('流水线：只在开启时保留待补标记，截图和代码不受影响', async () => {
-  const store = new Store(mkdtempSync(join(tmpdir(), 'ws-draft-placeholders-')))
+  const store = new Store(createTestRoot())
   const prompts = []
   const llm = { prepareCall: async () => ({ config: {}, async *stream({ messages, system }) {
     const isDraft = messages[0].source.task === 'draft'
@@ -356,7 +356,7 @@ test('流水线：只在开启时保留待补标记，截图和代码不受影�
 })
 
 test('流水线：写正文 → 出标题 → 对话改稿 → 读报告 → 改标红段', async () => {
-  const store = new Store(mkdtempSync(join(tmpdir(), 'ws-store-')))
+  const store = new Store(createTestRoot())
   const answers = {
     draft: '# 草稿标题\n\n第一段，写得足够长，才会参加检测，所以这里多写几个字凑够二十个字。\n\n第二段同样要够长，朱雀按片段打分，太短的段落不参加质检流程。',
     titles: '{"titles":["标题甲","标题乙"],"summary":"摘要"}',
@@ -441,7 +441,7 @@ test('横幅检查和排版：超字数会被查出来，合格的规格画进�
 })
 
 test('流水线：横幅超字数时让模型照着问题改一次', async () => {
-  const store = new Store(mkdtempSync(join(tmpdir(), 'ws-banner-')))
+  const store = new Store(createTestRoot())
   const calls = []
   const bad = { ...POSTER, poster: { ...POSTER.poster, title1: '这一行标题明显写得太长了吧' } }
   const llm = { prepareCall: async () => ({ config: {}, async *stream({ messages }) { calls.push(messages[0].content[0].text); yield { type: 'text-delta', text: JSON.stringify(calls.length === 1 ? bad : POSTER) }; yield { type: 'finish', reason: { kind: 'stop' } } } }) }
@@ -501,7 +501,7 @@ test('朱雀片段按文字对回段落：切分不对齐也能对上，对不�
 })
 
 test('设置：密钥不回传明文，接口地址只收 https', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ws-settings-'))
+  const root = createTestRoot()
   assert.equal(publicSettings(await readSettings(root)).zhuqueKeySet, false)
   const saved = publicSettings(await updateSettings(root, { zhuqueKey: '  sk-abcdef1234  ', fixedLines: ['一句', ' ', 3], nope: 1 }))
   assert.deepEqual([saved.zhuqueKeySet, saved.zhuqueKeyTail, saved.fixedLines], [true, '1234', ['一句']])
@@ -513,7 +513,7 @@ test('设置：密钥不回传明文，接口地址只收 https', async () => {
 })
 
 test('设置：旧扁平格式首次读取自动迁移为服务分组', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ws-settings-groups-'))
+  const root = createTestRoot()
   const file = join(root, 'settings.json')
   const legacy = {
     zhuqueKey: 'zhuque-old',
@@ -560,7 +560,7 @@ test('设置：旧扁平格式首次读取自动迁移为服务分组', async ()
 })
 
 test('设置：独立生图分组自动合并到 image', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ws-settings-image-group-'))
+  const root = createTestRoot()
   const file = join(root, 'settings.json')
   writeFileSync(file, JSON.stringify({
     zhuque: { key: 'zhuque-key', endpoint: 'https://zhuque.example.com/v1' },
@@ -582,7 +582,7 @@ test('设置：独立生图分组自动合并到 image', async () => {
 })
 
 test('流水线：API 检测把结果写回段落，并报出用量', async () => {
-  const store = new Store(mkdtempSync(join(tmpdir(), 'ws-detect-')))
+  const store = new Store(createTestRoot())
   const article = createArticle({ markdown: MD })
   await store.update(state => { state.articles.push(article) })
   let body
@@ -614,7 +614,7 @@ test('模型：跟随 DSH 默认，指定后用指定的，读不到的提供方
   assert.deepEqual(modelInfo(ctx), { provider: 'b', model: 'b1' })
   setModelOverride({ provider: '', model: '' })
   assert.deepEqual(modelInfo(ctx), { provider: 'a', model: 'a1' })
-  const root = mkdtempSync(join(tmpdir(), 'ws-model-'))
+  const root = createTestRoot()
   await assert.rejects(updateSettings(root, { model: { provider: 'a', model: '' } }), /一起填/)
   assert.deepEqual((await updateSettings(root, { model: { provider: 'b', model: 'b1' } })).model, { provider: 'b', model: 'b1' })
   assert.deepEqual((await readSettings(root)).model, { provider: 'b', model: 'b1' })
@@ -663,7 +663,7 @@ const rewriteAll = text => {
 }
 
 test('一键处理流水线：只改点名的段，整批一次撤销，列出 [可补]', async () => {
-  const store = new Store(mkdtempSync(join(tmpdir(), 'ws-fixall-')))
+  const store = new Store(createTestRoot())
   const article = flaggedArticle()
   const before = article.blocks.map(b => b.text)
   await store.update(state => { state.articles.push(article) })
@@ -687,7 +687,7 @@ test('一键处理流水线：只改点名的段，整批一次撤销，列出 [
 })
 
 test('一键处理流水线：中途停止只改完已经开始的组，某组失败不影响其他组', async () => {
-  const store = new Store(mkdtempSync(join(tmpdir(), 'ws-fixstop-')))
+  const store = new Store(createTestRoot())
   const md = Array.from({ length: 12 }, (_, i) => LONG(i + 1)).join('\n\n## 断开\n\n')
   const article = createArticle({ markdown: md })
   article.blocks.forEach(b => { if (isCheckable(b.text)) b.check = { status: 'flag', score: 0.9, level: 'suspect', source: 'api', fixes: 0 } })
@@ -707,7 +707,7 @@ test('一键处理流水线：中途停止只改完已经开始的组，某组�
 
 test('飞书 Markdown 导入：先打开稿面，后台上传去重，预览更新，失败后可重试', async () => {
   const { route } = await import('../src/host.js')
-  const store = new Store(mkdtempSync(join(tmpdir(), 'ws-cloudinary-')))
+  const store = new Store(createTestRoot())
   const url = 'https://internal-api-drive-stream.feishu.cn/space/api/box/stream/download/authcode/?code=temporary'
   const cdn = 'https://res.cloudinary.com/demo/image/upload/example.png'
   const source = '# 标题\n\n![一](<'+ url +'> "说明")\n\n![二]('+ url +')\n\n```md\n![例子]('+ url +')\n```'
@@ -770,7 +770,7 @@ test('飞书 Markdown 导入：先打开稿面，后台上传去重，预览更�
 
 test('归档当前稿件后可跨重启恢复，正文和续写状态保留', async () => {
   const { route } = await import('../src/host.js')
-  const store = new Store(mkdtempSync(join(tmpdir(), 'ws-archive-')))
+  const store = new Store(createTestRoot())
   const article = createArticle({ markdown: MD })
   article.lastView = 'layout'
   await store.update(state => {
@@ -804,7 +804,7 @@ test('归档当前稿件后可跨重启恢复，正文和续写状态保留', as
 
 test('articles/delete：严禁未归档直接删除，归档后可永久删除并清理专属封面资产', async () => {
   const { route } = await import('../src/host.js')
-  const root = mkdtempSync(join(tmpdir(), 'ws-delete-archived-'))
+  const root = createTestRoot()
   const store = new Store(root)
   const target = createArticle({ markdown: MD })
   const keeper = createArticle({ markdown: '# 保留稿\n\n保留正文内容。' })
@@ -883,7 +883,7 @@ test('articles/delete：严禁未归档直接删除，归档后可永久删除�
 
 test('articles/delete-batch：批量永久删除归档稿件，整批校验并清理专属封面资产', async () => {
   const { route } = await import('../src/host.js')
-  const root = mkdtempSync(join(tmpdir(), 'ws-delete-archived-batch-'))
+  const root = createTestRoot()
   const store = new Store(root)
   const first = createArticle({ markdown: '# 批量删除一\n\n第一篇归档稿。' })
   const second = createArticle({ markdown: '# 批量删除二\n\n第二篇归档稿。' })
@@ -961,7 +961,7 @@ test('articles/delete：封面清理失败时保留待清理记录、区分提�
   if (process.getuid?.() === 0) return t.skip('root 不受文件权限限制')
 
   const { createHandler, route } = await import('../src/host.js')
-  const root = mkdtempSync(join(tmpdir(), 'ws-delete-cleanup-retry-'))
+  const root = createTestRoot()
   t.after(() => {
     try { chmodSync(join(root, 'covers'), 0o700) } catch {}
     rmSync(root, { recursive: true, force: true })
@@ -1074,7 +1074,7 @@ test('articles/delete：封面清理失败时保留待清理记录、区分提�
 
 test('稿件分片损坏时 state 返回 storageProblems', async () => {
   const { route } = await import('../src/host.js')
-  const root = mkdtempSync(join(tmpdir(), 'ws-storage-problems-'))
+  const root = createTestRoot()
   const seed = new Store(root)
   await seed.update(state => {
     state.articles.push({ id: 'a_x', title: '损坏测试', createdAt: '2026-11-19T00:00:00Z', updatedAt: '2026-11-19T00:00:00Z', blocks: [], history: [], chat: [] })
@@ -1091,7 +1091,7 @@ test('稿件分片损坏时 state 返回 storageProblems', async () => {
 
 test('state 返回实时 preflight 结果，保存自定义提醒词后立即生效', async () => {
   const { route } = await import('../src/host.js')
-  const store = new Store(mkdtempSync(join(tmpdir(), 'ws-preflight-host-')))
+  const store = new Store(createTestRoot())
   const longTitle = '一'.repeat(33)
   const link = ['https:', '', 'example.com', 'promo'].join('/')
   const article = createArticle({
@@ -1141,7 +1141,7 @@ test('state 返回实时 preflight 结果，保存自定义提醒词后立即生
 
 test('wechat/verify 命中已保存 appId 时缓存头像到 state.mp，未保存 appId 不覆盖', async () => {
   const { route } = await import('../src/host.js')
-  const store = new Store(mkdtempSync(join(tmpdir(), 'ws-mp-verify-')))
+  const store = new Store(createTestRoot())
   const base = 'https://example.com/'
   const avatarSaved = `${base}saved.png`
   const avatarTemp = `${base}temp.png`
@@ -1186,7 +1186,7 @@ test('wechat/verify 命中已保存 appId 时缓存头像到 state.mp，未保�
 
 test('wechat/verify 延迟返回时若已切换账号，文件锁内条件校验阻止把旧头像写到新账号', async () => {
   const { route } = await import('../src/host.js')
-  const store = new Store(mkdtempSync(join(tmpdir(), 'ws-mp-race-')))
+  const store = new Store(createTestRoot())
   const base = 'https://example.com/'
   const avatarA = `${base}account-a.png`
   let releaseVerifyA
@@ -1233,7 +1233,7 @@ test('wechat/verify 延迟返回时若已切换账号，文件锁内条件校验
 
 test('articles/new 忽略请求体携带的旧稿件 id，始终生成新 ID 且不覆盖已有稿件', async () => {
   const { route } = await import('../src/host.js')
-  const store = new Store(mkdtempSync(join(tmpdir(), 'ws-new-id-')))
+  const store = new Store(createTestRoot())
   const existing = createArticle({ markdown: '# 旧文章\n\n旧正文。' })
   await store.update(state => {
     state.articles.push(existing)
@@ -1267,7 +1267,7 @@ test('articles/new 忽略请求体携带的旧稿件 id，始终生成新 ID 且
 
 test('cover/square-focus 持久化 1:1 裁切焦点，并在 state.current 与列表元数据中同步回显', async () => {
   const { route } = await import('../src/host.js')
-  const store = new Store(mkdtempSync(join(tmpdir(), 'ws-square-focus-')))
+  const store = new Store(createTestRoot())
   const article = createArticle({ markdown: '# 封面焦点\n\n正文。' })
   await store.update(state => {
     state.articles.push(article)

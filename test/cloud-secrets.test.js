@@ -7,7 +7,6 @@ import { createMemoryIdbBackend, createVfs } from './helpers/host-compat/vfs.js'
 import { createDiskVfs } from '../src/backup-disk.js'
 import { CLOUD_ERROR_CODES, CloudError, createMemoryBackend } from '../src/cloud-backend.js'
 import {
-  SYNC_CONFIG_PATH,
   readSyncConfig,
   readSyncState,
   writeSyncConfig,

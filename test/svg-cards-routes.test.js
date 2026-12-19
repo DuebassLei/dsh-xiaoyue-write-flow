@@ -68,7 +68,7 @@ async function setup() {
 }
 
 test('svg-cards/draft：模型按技能生成候选但不写正文', async () => {
-  const { article, request, calls, candidate } = await setup()
+  const { article, calls, candidate } = await setup()
   const before = toMarkdown(article)
   const result = await candidate()
   assert.equal(result.card.title, STEPS.title)
@@ -88,7 +88,7 @@ test('svg-cards/draft：模型按技能生成候选但不写正文', async () =>
 
 test('svg-cards/draft：非法 JSON、HTML、围栏和错误格式返回明确错误', async () => {
   const { article, request, setOutput } = await setup()
-  const make = output => request('svg-cards/draft', { id: article.id, blockId: article.blocks[0].id, kind: 'svg-steps' })
+  const make = () => request('svg-cards/draft', { id: article.id, blockId: article.blocks[0].id, kind: 'svg-steps' })
   setOutput('不是 JSON')
   assert.equal((await make()).status, 502)
   setOutput({ title: '<script>alert(1)</script>', lines: STEPS.lines })

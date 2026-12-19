@@ -21,7 +21,7 @@ export function isCloudPath(path) {
   return path.startsWith('cloud/')
 }
 
-export async function routeCloud(deps, req, res, path, url, helpers) {
+export async function routeCloud(deps, req, res, path, url) {
   const { store, pipeline, hostLabel } = deps
   const get = req.method === 'GET'
 

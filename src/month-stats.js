@@ -50,10 +50,7 @@ function weekBuckets(monthKey, count) {
  */
 export function buildMonthStats({ articles, insights, monthKey, now = Date.now() }) {
   const key = safeMonthKey(monthKey)
-  const monthStart = `${key}-01`
   const [year, month] = key.split('-').map(Number)
-  const monthEnd = isoDate(new Date(year, month, 0))
-  const today = isoDate(new Date(now))
   const active = (articles ?? []).filter(article => !article.archivedAt)
   const inMonthDates = date => inMonth(date, key)
 

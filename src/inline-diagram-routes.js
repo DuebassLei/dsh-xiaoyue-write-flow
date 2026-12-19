@@ -17,7 +17,7 @@ export function isInlineDiagramPath(path) {
 }
 
 export async function routeInlineDiagram(deps, req, res, path, url, helpers) {
-  const { ctx, store, pipeline, selection = null, ownerId = null, hostLabel = 'dsh' } = deps
+  const { store, ownerId = null } = deps
   const { snap, ok, readBody } = helpers
 
   const body = await readBody()

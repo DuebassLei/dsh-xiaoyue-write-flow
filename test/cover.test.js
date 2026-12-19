@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync } from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { createTestRoot } from './helpers/workspace.js'
 import { deflateSync } from 'node:zlib'
 import { createArticle } from '../src/article.js'
 import { callModel, COVER_SKILL_DIR } from '../src/ai.js'
@@ -159,7 +158,7 @@ test('百炼封面：未声明大小的下载超过上限时取消读取', async
 })
 
 test('封面设置：提供方/模型按白名单校验，密钥不回传明文', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ws-cover-settings-'))
+  const root = createTestRoot()
   const def = await readSettings(root)
   assert.equal(def.coverProvider, 'ark')
   assert.equal(def.arkModel, modelsFor('ark')[0].id)
@@ -178,7 +177,7 @@ test('封面设置：提供方/模型按白名单校验，密钥不回传明文'
 })
 
 test('封面设置：IP 人物参考图默认为空，只收 https，留空清除', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ws-portrait-settings-'))
+  const root = createTestRoot()
   assert.equal((await readSettings(root)).portraitUrl, '', '开源默认不带任何人的照片')
   const pub = publicSettings(await updateSettings(root, { portraitUrl: '  https://example.com/me.png  ' }))
   assert.equal(pub.portraitUrl, 'https://example.com/me.png')
@@ -191,7 +190,7 @@ test('封面设置：IP 人物参考图默认为空，只收 https，留空清�
 })
 
 test('设置：persona 校验、保存和公开', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ws-persona-settings-'))
+  const root = createTestRoot()
   assert.deepEqual((await readSettings(root)).persona, { gender: 'auto', outfit: 'photo', outfitText: '', appearance: '' })
   const saved = await updateSettings(root, { persona: { gender: 'female', outfit: 'custom', outfitText: ' 米白色亚麻衬衫 ', appearance: '齐肩黑发' } })
   assert.deepEqual(publicSettings(saved).persona, { gender: 'female', outfit: 'custom', outfitText: '米白色亚麻衬衫', appearance: '齐肩黑发' })
@@ -207,7 +206,7 @@ test('设置：persona 校验、保存和公开', async () => {
 
 test('设置：已落盘的作者示例照片保留，但标记出来', async () => {
   const { writeFile } = await import('node:fs/promises')
-  const root = mkdtempSync(join(tmpdir(), 'ws-author-portrait-'))
+  const root = createTestRoot()
   await writeFile(join(root, 'settings.json'), JSON.stringify({ portraitUrl: AUTHOR_SAMPLE_PORTRAIT }))
   const settings = await readSettings(root)
   assert.equal(settings.portraitUrl, AUTHOR_SAMPLE_PORTRAIT, '不静默清空，作者本机还要用')
@@ -230,7 +229,7 @@ async function coverLLM(style = 'classic') {
 
 async function coverHost({ provider, key, model, fetchImpl, llm }) {
   const { route } = await import('../src/host.js')
-  const store = new Store(mkdtempSync(join(tmpdir(), 'ws-cover-host-')))
+  const store = new Store(createTestRoot())
   const article = createArticle({ markdown: MD })
   await store.update(state => { state.articles.push(article); state.currentId = article.id })
   const settings = { coverProvider: provider }
@@ -421,7 +420,7 @@ test('封面路由：felt 风格不传真人参考图', async () => {
 })
 
 test('saveCover：跨平台裁切落盘，失败提示不再依赖 sips', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ws-save-cover-'))
+  const root = createTestRoot()
   const id = await saveCover(root, makePng(100, 40), 'png')
   const decoded = PNG.sync.read(await readCover(root, id))
   assert.equal(decoded.width, 94)
@@ -577,7 +576,7 @@ test('MiniMax H3：错误码映射、body.error.code 兼容、trace_id 优先级
 })
 
 test('MiniMax 设置与封面路由：持久化脱敏、edits/generations 分流及超时中止剩余批次', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ws-minimax-settings-'))
+  const root = createTestRoot()
   const def = await readSettings(root)
   assert.equal(def.minimaxModel, 'MiniMax-H3-Image')
   assert.equal(def.minimaxKey, '')
@@ -796,7 +795,7 @@ test('Gemini Nano Banana：文生图、自定义 Base URL、参考图（HTTPS & 
 })
 
 test('Gemini 设置：持久化脱敏、Base URL 规范化与非法值拦截', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ws-gemini-settings-'))
+  const root = createTestRoot()
   const def = await readSettings(root)
   assert.equal(def.geminiModel, 'gemini-nano-banana-2.1')
   assert.equal(def.geminiKey, '')
@@ -1000,7 +999,7 @@ test('OpenAI（GPT Image）：选项约束、Base URL 规范化、文生图、�
 })
 
 test('OpenAI 设置：持久化脱敏、Base URL 规范化、非法值拦截与封面路由', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ws-openai-settings-'))
+  const root = createTestRoot()
   const def = await readSettings(root)
   assert.equal(def.openaiModel, 'gpt-image-2.6-sunburst')
   assert.equal(def.openaiKey, '')
@@ -1188,7 +1187,7 @@ test('ChatGPT 订阅：提供方元数据与设置结构隔离', async () => {
   assert.deepEqual(providerFormats('chatgpt-sub'), ['png', 'jpeg'])
   assert.equal(INLINE_IMAGE_SIZES['chatgpt-sub'], '2048x1152')
 
-  const root = mkdtempSync(join(tmpdir(), 'ws-chatgpt-sub-settings-'))
+  const root = createTestRoot()
   const updated = await updateSettings(root, { coverProvider: 'chatgpt-sub' })
   assert.equal(updated.coverProvider, 'chatgpt-sub')
   assert.equal(updated.chatgptSubModel, 'gpt-image-2.6-flare')

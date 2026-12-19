@@ -3,7 +3,7 @@
 // Zero node: imports: uses standard Web Crypto API and pure-JS base64.
 
 import { ENDPOINT_OF, SECRET_FILES, secretPaths } from './backup.js'
-import { CLOUD_ERROR_CODES, isConflictCloudError, isMissingCloudError } from './cloud-backend.js'
+import { isConflictCloudError, isMissingCloudError } from './cloud-backend.js'
 import { readSyncState, resetSyncBase, writeSyncState } from './cloud-config.js'
 import { canonicalStringify, sha256Hex } from './cloud-manifest.js'
 

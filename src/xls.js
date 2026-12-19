@@ -7,7 +7,7 @@ const OLE_MAGIC = Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])
 export function parseWorkbook(buffer) {
   const buf = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer)
   if (buf.subarray(0, 8).equals(OLE_MAGIC)) return parseXls(buf)
-  const text = buf.toString('utf8').replace(/^﻿/, '')
+  const text = buf.toString('utf8').replace(/^\uFEFF/, '')
   if (/<\s*(html|table|!doctype)/i.test(text.slice(0, 2000))) return { sheets: parseHtmlTables(text) }
   throw new Error('认不出这个文件：既不是 Excel 复合文档，也不是 HTML 表格。请直接从公众号后台重新导出。')
 }

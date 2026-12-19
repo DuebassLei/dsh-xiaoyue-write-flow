@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { createTestRoot } from './helpers/workspace.js'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { PNG } from 'pngjs'
@@ -319,7 +319,7 @@ test('package.json 同时保留 DSH 插件配置与 CLI bin 入口', async () =>
 })
 
 test('离线确定性子命令：layout、svg-card、articles、insights', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'ws-cli-offline-'))
+  const dir = createTestRoot()
   try {
     const mdPath = join(dir, 'sample.md')
     const outHtml = join(dir, 'out.html')
@@ -401,7 +401,7 @@ test('离线确定性子命令：layout、svg-card、articles、insights', async
 })
 
 test('外部 API 子命令：detect 与 cover（--prompt-only 及完整生成）', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'ws-cli-api-'))
+  const dir = createTestRoot()
   try {
     const mdPath = join(dir, 'post.md')
     await writeFile(mdPath, '# 为什么本地工具更好用\n\n本地优先的工作流不需要来回粘贴，效率高很多。\n', 'utf8')
@@ -473,7 +473,7 @@ test('外部 API 子命令：detect 与 cover（--prompt-only 及完整生成）
 })
 
 test('个人写作风格子命令：status、analyze、preview、apply、restore（含 --prompt-only）', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'ws-cli-style-'))
+  const dir = createTestRoot()
   try {
     const samplePath = join(dir, 'sample1.md')
     const profilePath = join(dir, 'profile.json')
@@ -580,7 +580,7 @@ test('第一性原理补全：子命令 --help、stdin -、skills、cover --prom
   assert.equal(await runCli(['svg-card', 'svg-steps', '--title=--json', '--line', '一步', '--line', '二步'], nonJsonIo), 0)
   assert.match(nonJsonIo.read().out.trim(), /^<section|^<svg/)
 
-  const dir = await mkdtemp(join(tmpdir(), 'ws-cli-agent-'))
+  const dir = createTestRoot()
   try {
     // 4. stdin '-' 管道支持（layout - 与 articles import -）
     const stdinMd = '# 管道输入标题\n\n通过标准输入直接传给 CLI，不需要临时文件。\n'
@@ -628,7 +628,7 @@ test('第一性原理补全：子命令 --help、stdin -、skills、cover --prom
 })
 
 test('多进程共享存储、growth-only hasData 与稳定 RUNTIME 错误码', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'ws-cli-mp-'))
+  const dir = createTestRoot()
   try {
     // 1. 已运行的 Store 实例能实时看到外部 CLI 子进程导入的稿件（无需重启）
     const liveStore = new Store(dir)
@@ -654,7 +654,7 @@ test('多进程共享存储、growth-only hasData 与稳定 RUNTIME 错误码', 
     assert.equal(sumRes.summary.hasData, true)
 
     // 3. 两个并发 CLI 子进程同时导入 growth 和 tendency，都不丢更新
-    const dir2 = await mkdtemp(join(tmpdir(), 'ws-cli-mp-race-'))
+    const dir2 = createTestRoot()
     try {
       const gFile = join(dir2, 'g.xls')
       const tFile = join(dir2, 't.xls')
@@ -707,7 +707,7 @@ test('多进程共享存储、growth-only hasData 与稳定 RUNTIME 错误码', 
 })
 
 test('layout --banner：合法横幅规格渲染进 HTML，非法规格返回退出码 2', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'ws-cli-banner-'))
+  const dir = createTestRoot()
   try {
     const mdPath = join(dir, 'post.md')
     const bannerPath = join(dir, 'banner.json')
@@ -738,7 +738,7 @@ test('layout --banner：合法横幅规格渲染进 HTML，非法规格返回退
 })
 
 test('settings 与 draft 子命令：配置读写、凭证校验、草稿箱推送与密钥脱敏', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'ws-cli-settings-draft-'))
+  const dir = createTestRoot()
   const tokenKey = ['access', 'token'].join('_')
   const mpSecFlag = ['--mp', 'app', 'secret'].join('-')
   try {
@@ -869,7 +869,7 @@ test('settings 与 draft 子命令：配置读写、凭证校验、草稿箱推�
     assert.equal(JSON.parse(badCoverIo.read().out).code, 'USAGE')
 
     // 9. draft verify with empty workspace -> exit 2
-    const emptyDir = await mkdtemp(join(tmpdir(), 'ws-cli-empty-mp-'))
+    const emptyDir = createTestRoot()
     try {
       const noCredIo = makeIo()
       assert.equal(await runCli(['draft', 'verify', '--data-dir', emptyDir, '--json'], noCredIo), 2)
@@ -883,7 +883,7 @@ test('settings 与 draft 子命令：配置读写、凭证校验、草稿箱推�
 })
 
 test('回归修复：并发 settings 写锁、损坏保护、style/theme 暴露与校验、文件名标题回退与草稿推送预检阻断', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'ws-cli-regress-'))
+  const dir = createTestRoot()
   const tokenKey = ['access', 'token'].join('_')
   const mpSecFlag = ['--mp', 'app', 'secret'].join('-')
   try {
@@ -976,7 +976,7 @@ test('回归修复：并发 settings 写锁、损坏保护、style/theme 暴露�
 })
 
 test('check 子命令与 draft push 统一 preflight 契约：普通体检 33–64 字提醒超 64 字阻断，草稿推送 32 字阻断', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'ws-cli-check-'))
+  const dir = createTestRoot()
   const tokenKey = ['access', 'token'].join('_')
   const mpSecFlag = ['--mp', 'app', 'secret'].join('-')
   const site = ['https:/', 'example.com'].join('/')
@@ -1105,7 +1105,7 @@ test('可执行入口 bin/dsh-xiaoyue-write-flow.js 真实子进程冒烟测试'
 })
 
 test('derive 子命令：导出通用 Markdown、--prompt-only 与串推生成', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'ws-cli-derive-'))
+  const dir = createTestRoot()
   try {
     const importIo = makeIo({ stdin: '# 一稿多发测试\n\n第一段包含 ==重点高亮== 和真实数据 1,200 人。\n\n第二段说明具体步骤。\n\n设为「星标」\n' })
     assert.equal(await runCli(['articles', 'import', '-', '--data-dir', dir, '--json'], importIo), 0)
@@ -1250,7 +1250,7 @@ test('derive 子命令：导出通用 Markdown、--prompt-only 与串推生成',
 })
 
 test('CLI MiniMax H3：settings 配置脱敏与 cover（环境变量、参考图分流及超时提示）', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'ws-cli-minimax-'))
+  const dir = createTestRoot()
   const mmKeyEnv = ['MINIMAX', 'API', 'KEY'].join('_')
   const mmKeyFlag = ['--minimax', 'key'].join('-')
   const secret = 'mm-cli-secret-8888'
@@ -1333,7 +1333,7 @@ test('CLI MiniMax H3：settings 配置脱敏与 cover（环境变量、参考图
 })
 
 test('CLI settings 与 cover：支持 Google Gemini（Nano Banana）配置、自定义 Base URL 与生图', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'ws-cli-gemini-'))
+  const dir = createTestRoot()
   const png = makePngBuffer(94, 40)
   const secret = 'AIza-cli-secret-999'
   const keyFlag = ['--gemini', 'key'].join('-')
@@ -1388,7 +1388,7 @@ test('CLI settings 与 cover：支持 Google Gemini（Nano Banana）配置、自
 })
 
 test('CLI settings 与 cover：支持 OpenAI（GPT Image）配置、自定义 Base URL、环境变量覆盖与生图', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'ws-cli-openai-'))
+  const dir = createTestRoot()
   const png = makePngBuffer(94, 40)
   const secret = 'sk-openai-cli-secret-999'
   const keyFlag = ['--openai', 'key'].join('-')
@@ -1443,7 +1443,7 @@ test('CLI settings 与 cover：支持 OpenAI（GPT Image）配置、自定义 Ba
 })
 
 test('CLI cover 子命令：支持本地自定义封面风格、--prompt-only、usePortrait 透传与非法风格报错', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'ws-cli-custom-cover-'))
+  const dir = createTestRoot()
   const mdPath = join(dir, 'post.md')
   const png = makePngBuffer(94, 40)
   try {
@@ -1514,7 +1514,7 @@ test('CLI cover 子命令：支持本地自定义封面风格、--prompt-only、
 })
 
 test('CLI：自定义（OpenAI 兼容）生图接口的设置与封面生成', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'ws-cli-compat-'))
+  const dir = createTestRoot()
   const png = makePngBuffer(94, 40)
   const secret = 'sk-compat-cli-secret-777'
   try {

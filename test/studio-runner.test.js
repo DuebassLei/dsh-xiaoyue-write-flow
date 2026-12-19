@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile, stat } from 'node:fs/promises'
-import { join } from 'node:path'
 import { test } from 'node:test'
 import { acquireJobLeaseSync, createJobOwner, disposeJobOwner } from '../src/job-lease.js'
-import { loadCatalog } from '../src/studio-catalog.js'
 import { studioSize } from '../src/studio-options.js'
 import {
   buildStudioJob, readStudioItemImage, readStudioJob, recoverStudioJobs, saveStudioJob, studioJobFile, writeStudioItemImage, writeStudioRefImage,
@@ -51,11 +49,6 @@ function jsonFetch(handler) {
   }
   fetchImpl.calls = calls
   return fetchImpl
-}
-
-function dataUrlPayloads(value) {
-  if (Array.isArray(value)) return value
-  return typeof value === 'string' ? [value] : []
 }
 
 async function runJob(root, job, { settings, fetchImpl, sampleOnly = false, env = null } = {}) {

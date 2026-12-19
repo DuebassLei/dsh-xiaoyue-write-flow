@@ -333,7 +333,7 @@ test('host 接口：按 accountId 推送草稿箱时使用所选账号的 AppID 
       html: '<p>正文</p>',
       accountId: 'side',
     }), res)
-    const started = await res.json()
+    await res.json()
     assert.equal(res.statusCode, 200)
 
     let snap = null

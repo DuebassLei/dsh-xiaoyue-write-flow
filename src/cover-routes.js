@@ -30,7 +30,7 @@ export function isCoverPath(path) {
 }
 
 export async function routeCover(deps, req, res, path, url, helpers) {
-  const { ctx, store, pipeline, selection = null, ownerId = null, hostLabel = 'dsh' } = deps
+  const { ctx, store, selection = null, ownerId = null } = deps
   const { ok, readBody } = helpers
 
   const body = await readBody()
@@ -93,7 +93,7 @@ export async function routeCover(deps, req, res, path, url, helpers) {
       const { apiKey, model, baseUrl, compat } = imageProviderConfig(settings, provider)
       if (!(await hasImageProviderAuth(store.root, settings, provider))) return json(res, 400, { error: meta.missingKeyError })
       const { referenceImage: resolvedRef, referenceKind } = await resolveCoverReferenceImage(store.root, resolved, settings, provider)
-      const started = startCover(deps, article, apiKey, {
+      const _started = startCover(deps, article, apiKey, {
         style: resolved.id,
         styleName: resolved.name,
         resolution: meta.fixedResolution ? null : resolution,

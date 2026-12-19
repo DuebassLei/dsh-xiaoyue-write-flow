@@ -4,7 +4,7 @@ import { json } from './http-utils.js'
 import { insightsView } from './insights-view.js'
 import { EVIDENCE_SIDES } from './review-growth/evidence.js'
 
-export async function handleGrowthEvidence({ deps, store, res, body, op, payload, BAD_KEY }) {
+export async function handleGrowthEvidence({ deps, res, body, op, payload, BAD_KEY }) {
   if (op === 'evidence.keep') {
     const articleKey = typeof payload.articleKey === 'string' ? payload.articleKey.trim() : ''
     const version = typeof payload.version === 'string' ? payload.version.trim() : ''

@@ -11,7 +11,6 @@ export const STUDIO_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{5,79}$/
 export const STUDIO_ITEM_STATUSES = ['pending', 'running', 'succeeded', 'failed', 'canceled', 'interrupted']
 export const STUDIO_JOB_STATUSES = ['queued', 'running', 'succeeded', 'partial', 'failed', 'canceled', 'interrupted']
 const STUDIO_FILE_RE = /^image-[\w-]+\.(png|jpg|jpeg|webp)$/i
-const IMAGE_EXT_RE = /^(png|jpg|jpeg|webp)$/i
 
 const storeError = (message, status = 400, code = undefined) => Object.assign(new Error(message), { status, ...(code ? { code } : {}) })
 
@@ -39,11 +38,6 @@ export function studioJobDir(root, jobId) {
 
 export function studioJobFile(root, jobId) {
   return join(studioJobDir(root, jobId), 'job.json')
-}
-
-function isInside(base, target) {
-  const rel = relative(base, target)
-  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))
 }
 
 export function mimeForExt(ext) {

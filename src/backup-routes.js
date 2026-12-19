@@ -10,7 +10,7 @@ export function isBackupPath(path) {
   return path.startsWith('backup/')
 }
 
-export async function routeBackup(deps, req, res, path, url, helpers) {
+export async function routeBackup(deps, req, res, path, url) {
   const { store, hostLabel } = deps
 
   try {

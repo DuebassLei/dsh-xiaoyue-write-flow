@@ -167,7 +167,7 @@ test('活动任务、归档和已发布稿件返回 409', async () => {
 test('撤销恢复派生字段，重开 Store 后仍可撤销', async () => {
   const { store, deps, article, request } = await setup()
   const markdown = '# 新标题\n\n新正文'
-  const plan = await preview(request, article, markdown, true)
+  await preview(request, article, markdown, true)
   const oldImageImport = { error: '旧图片失败', remaining: 1 }
   await store.update(() => { article.imageImport = oldImageImport })
   const refreshed = await preview(request, article, markdown, true)

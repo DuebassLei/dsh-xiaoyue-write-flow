@@ -529,7 +529,6 @@ test('authorizeAndRetry skips permission request after await and avoids infinite
   }
 
   const ensureR2Permission = async (accountId, { interactive = false } = {}) => {
-    const url = `https://${accountId}.r2.cloudflarestorage.com/`
     const origin = `https://${accountId}.r2.cloudflarestorage.com/*`
     if (await permsApi.contains([origin])) return true
     if (interactive) {

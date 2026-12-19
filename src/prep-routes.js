@@ -17,10 +17,8 @@ export function isPrepPath(path) {
 }
 
 export async function routePrep(deps, req, res, path, url, helpers) {
-  const { ctx, store, pipeline, selection = null, ownerId = null, hostLabel = 'dsh' } = deps
+  const { ctx, store, pipeline, selection = null } = deps
   const { snap, prepStore, readBody } = helpers
-  const get = req.method === 'GET'
-  const patch = req.method === 'PATCH'
 
   if (path === 'prep/brief-file') {
     if (Number(req.headers['content-length']) > MAX_BRIEF_FILE_BYTES) {

@@ -5,7 +5,6 @@ import {
   REVIEW_GROUPING_SYSTEM,
   buildGroupingPayload,
   parseGroupingResponse,
-  validateGroups,
 } from '../src/review-growth/grouping.js'
 
 test('G17 独立评审 A · 模型只提议分组', async () => {

@@ -26,7 +26,7 @@ import {
   refreshGDriveToken,
   startDesktopGDriveOAuth,
 } from '../src/cloud-gdrive-oauth.js'
-import { MANIFEST_FORMAT, MANIFEST_SCHEMA_VERSION, canonicalManifestHash, sha256Hex } from '../src/cloud-manifest.js'
+import { canonicalManifestHash } from '../src/cloud-manifest.js'
 import { syncEncryptedSecrets } from '../src/cloud-secrets.js'
 import {
   createCloudSnapshot,
@@ -99,7 +99,6 @@ function createMockGoogleDriveServer({
   onPatchFile = null,
   onGetFileMedia = null,
   expectedClientId = 'test-client-id',
-  expectedClientSecret = 'test-client-secret',
 } = {}) {
   let idSeq = 0
   let timeSeq = Date.now() - 60_000
@@ -1311,7 +1310,7 @@ test('Fix Round 1 (4 & 6): desktop OAuth callback error stops polling immediatel
   // Wait up to 2.5s for the 1.5s polling loop to observe state==='error' and stop immediately
   const deadline = Date.now() + 2500
   while (authState !== null && Date.now() < deadline) {
-    await new Promise(r => setTimeout(r, 100))
+    await new Promise(r => setTimeout(r, 25))
   }
   assert.equal(authState, null, 'polling must stop immediately on gdriveAuthStatus error')
   assert.match(syncErr, /access_denied/)

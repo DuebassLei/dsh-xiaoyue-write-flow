@@ -88,7 +88,7 @@ test('rewriteContentImages 按并发上限并行转存正文图片，且保持�
     if (target.startsWith('https://cdn.example.com/')) {
       inFlight += 1
       peak = Math.max(peak, inFlight)
-      await new Promise(resolve => setTimeout(resolve, target.includes('img-1') ? 45 : 15))
+      await new Promise(resolve => setTimeout(resolve, target.includes('img-1') ? 12 : 5))
       inFlight -= 1
       if (target.includes('img-2') || target.includes('img-5')) {
         return new Response('missing', { status: 404 })
@@ -287,7 +287,7 @@ test('host 接口 wechat/draft/start 异步追踪进度并支持 dismiss 清除�
       await handler(mockReq('GET', '/dsh-xiaoyue-write-flow/state'), stateRes)
       finalSnap = await stateRes.json()
       if (finalSnap.current.draftJob?.status === 'succeeded') break
-      await new Promise(resolve => setTimeout(resolve, 25))
+      await new Promise(resolve => setTimeout(resolve, 10))
     }
     assert.equal(finalSnap.current.draftJob.status, 'succeeded')
     assert.equal(finalSnap.current.draftJob.mediaId, 'DRAFT-99')
@@ -332,7 +332,7 @@ test('host 接口 wechat/draft/start 遇到 40164 时在 draftJob 定格错误�
       await handler(mockReq('GET', '/dsh-xiaoyue-write-flow/state'), stateRes)
       failedSnap = await stateRes.json()
       if (failedSnap.current.draftJob?.status === 'failed') break
-      await new Promise(resolve => setTimeout(resolve, 20))
+      await new Promise(resolve => setTimeout(resolve, 10))
     }
     assert.equal(failedSnap.current.draftJob.status, 'failed')
     assert.equal(failedSnap.current.draftJob.failedStage, 'auth')
@@ -535,7 +535,7 @@ test('补传失败素材：持久化复用已传成功的微信图床缓存，�
       await handler(mockReq('GET', '/dsh-xiaoyue-write-flow/state'), s)
       snap1 = await s.json()
       if (snap1.current.draftJob?.status === 'succeeded') break
-      await new Promise(resolve => setTimeout(resolve, 20))
+      await new Promise(resolve => setTimeout(resolve, 10))
     }
     assert.equal(snap1.current.draftJob.mediaId, 'DRAFT-ORIGIN')
     assert.equal(snap1.current.draftJob.images[0].status, 'done')
@@ -543,8 +543,7 @@ test('补传失败素材：持久化复用已传成功的微信图床缓存，�
     assert.equal(hits.img1, 1)
     assert.equal(hits.draftAdd, 1)
 
-    // 等缓存落盘微任务完成
-    await new Promise(resolve => setTimeout(resolve, 30))
+    // 缓存落盘无需额外等待：src 里 job.status 置为 succeeded 前已 await flushCache()
 
     // 第 2 次补传：图 2 恢复，传入 existingMediaId，图 1 应 0 次下载直接复用缓存，并走 draft/update
     img2Fail = false
@@ -560,7 +559,7 @@ test('补传失败素材：持久化复用已传成功的微信图床缓存，�
       await handler(mockReq('GET', '/dsh-xiaoyue-write-flow/state'), s)
       snap2 = await s.json()
       if (snap2.current.draftJob?.status === 'succeeded') break
-      await new Promise(resolve => setTimeout(resolve, 20))
+      await new Promise(resolve => setTimeout(resolve, 10))
     }
     assert.equal(hits.img1, 1, '已成功上传的图 1 必须命中缓存，不再重复下载')
     assert.equal(hits.img2, 2, '只应补传上次失败的图 2')
@@ -685,7 +684,7 @@ test('host 接口 wechat/newspic/start 解包二进制 ZIP、隔离 newspicJob�
       await handler(mockReq('GET', '/dsh-xiaoyue-write-flow/state'), s)
       snap1 = await s.json()
       if (snap1.current.newspicJob?.status === 'succeeded') break
-      await new Promise(resolve => setTimeout(resolve, 20))
+      await new Promise(resolve => setTimeout(resolve, 10))
     }
     assert.equal(snap1.current.newspicJob.status, 'succeeded')
     assert.equal(snap1.current.newspicJob.mediaId, 'NEWSPIC-101')
@@ -698,7 +697,7 @@ test('host 接口 wechat/newspic/start 解包二进制 ZIP、隔离 newspicJob�
     assert.deepEqual(snap1.current.xhsRuns[0].wechatNewspic.mediaId, 'NEWSPIC-101')
     assert.deepEqual(snap1.current.xhsRuns[0].wechatNewspic.appId, 'wx-np')
 
-    await new Promise(resolve => setTimeout(resolve, 30))
+    // 缓存落盘无需额外等待：src 里 newspicJob 状态置为 succeeded 前已 await flushCache()
 
     // 第 2 次推送同一 runId（仅改第 2 张卡）：自动读取该 run 已存的 mediaId 走 draft/update，第 1 张命中 SHA-256 缓存
     const r2 = mockRes()
@@ -711,7 +710,7 @@ test('host 接口 wechat/newspic/start 解包二进制 ZIP、隔离 newspicJob�
       await handler(mockReq('GET', '/dsh-xiaoyue-write-flow/state'), s)
       snap2 = await s.json()
       if (snap2.current.newspicJob?.status === 'succeeded' && snap2.current.newspicJob.id !== snap1.current.newspicJob.id) break
-      await new Promise(resolve => setTimeout(resolve, 20))
+      await new Promise(resolve => setTimeout(resolve, 10))
     }
     assert.equal(snap2.current.newspicJob.updated, true)
     assert.equal(snap2.current.newspicJob.mediaId, 'NEWSPIC-101')
@@ -952,7 +951,7 @@ test('host 接口 wechat/newspic/start 支持按 cardKey 持久化回执、纯�
         const snap = await s.json()
         const job = snap.current.newspicJob
         if (job && job.id !== prevId && job.status !== 'running') return snap
-        await new Promise(resolve => setTimeout(resolve, 20))
+        await new Promise(resolve => setTimeout(resolve, 10))
       }
       throw new Error('newspic job timeout')
     }

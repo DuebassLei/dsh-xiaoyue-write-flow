@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync } from 'node:fs'
 import { mkdir, readdir, readFile, symlink, utimes, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { createTestRoot } from './helpers/workspace.js'
 import { deflateSync } from 'node:zlib'
 import { linkDir, supportsFileSymlink } from './helpers/symlink.js'
 import {
@@ -96,7 +95,7 @@ function mockLlmCtx({ replies, modalities = ['text', 'image'], onCall = null }) 
 }
 
 test('CRUD 与排序：风格包完整落盘、详情可读、编辑保留预览、删除移除目录', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ws-custom-inline-crud-'))
+  const root = createTestRoot()
   assert.deepEqual(await listCustomInlineStyles(root), { styles: [], warnings: [] })
   const { draftToken } = await saveInlineDraftPreview(root, makePng())
   const first = await saveCustomInlineStyle(root, {
@@ -137,7 +136,7 @@ test('CRUD 与排序：风格包完整落盘、详情可读、编辑保留预览
 })
 
 test('校验边界与 30 套上限：静态模板、字段长度、非法 ID 全部拦截', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ws-custom-inline-limits-'))
+  const root = createTestRoot()
   assert.throws(() => validateCustomInlineStyleInput({ name: '', description: 'x', template: VALID_TEMPLATE }), err => err.status === 400)
   assert.throws(() => validateCustomInlineStyleInput({ name: '字'.repeat(17), description: 'x', template: VALID_TEMPLATE }), err => err.status === 400)
   assert.throws(() => validateCustomInlineStyleInput({ name: '合法', description: '', template: VALID_TEMPLATE }), err => err.status === 400)
@@ -155,7 +154,7 @@ test('校验边界与 30 套上限：静态模板、字段长度、非法 ID 全
 })
 
 test('两阶段原子落盘与失败恢复：新建无脏目录、更新失败旧版无损、并发写安全', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ws-custom-inline-atomic-'))
+  const root = createTestRoot()
   await assert.rejects(
     saveCustomInlineStyle(root, { name: '失败新建', description: '描', template: VALID_TEMPLATE }, { _testFailBeforeCommit: true }),
     /simulated/,
@@ -200,7 +199,7 @@ test('两阶段原子落盘与失败恢复：新建无脏目录、更新失败�
 })
 
 test('损坏目录隔离与隐藏/暂存目录忽略', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ws-custom-inline-corrupt-'))
+  const root = createTestRoot()
   const ok = await saveCustomInlineStyle(root, { name: '正常风格', description: '描', template: VALID_TEMPLATE })
   const stylesDir = join(root, 'inline-styles')
   await mkdir(join(stylesDir, 'custom-inline-b1b1b1b1'), { recursive: true })
@@ -215,7 +214,7 @@ test('损坏目录隔离与隐藏/暂存目录忽略', async () => {
 })
 
 test('路径安全、符号链接、文件魔数与草稿 24 小时 TTL', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ws-custom-inline-security-'))
+  const root = createTestRoot()
   const outsidePng = join(root, 'outside-secret.png')
   await writeFile(outsidePng, makePng())
   assert.equal(detectInlineImageContentType(makePng()), 'image/png')
@@ -270,7 +269,7 @@ test('路径安全、符号链接、文件魔数与草稿 24 小时 TTL', async 
 })
 
 test('参考图兜底预览与单图风格参考原子存储', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ws-custom-inline-reference-'))
+  const root = createTestRoot()
   const png = makePng(120, 68)
   const dataUrl = `data:image/png;base64,${png.toString('base64')}`
   const created = await saveCustomInlineStyle(root, {
@@ -327,7 +326,7 @@ test('参考图兜底预览与单图风格参考原子存储', async () => {
 })
 
 test('目录式插图加载器合并托管自定义风格并保持 7 套内置与扩展风格兼容', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ws-custom-inline-catalog-'))
+  const root = createTestRoot()
   const skillsDir = join(root, 'skills')
   const customDir = join(skillsDir, 'xiaoyue-inline-diagram', 'references', 'styles')
   await mkdir(customDir, { recursive: true })
@@ -426,7 +425,7 @@ test('analyzeCustomInlineStyle：多图综合分析规则与全部参考图透�
 })
 
 test('previewCustomInlineStyle：测试正文拆图、分阶段回调、样图落盘与风格参考透传', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ws-custom-inline-preview-'))
+  const root = createTestRoot()
   const png = makePng(320, 180)
   const stages = []
   const fetchCalls = []
@@ -466,7 +465,7 @@ test('previewCustomInlineStyle：测试正文拆图、分阶段回调、样图�
 })
 
 test('previewCustomInlineStyle：容错归一化、截断提额重试与具体失败原因透出', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ws-custom-inline-preview-retry-'))
+  const root = createTestRoot()
   const png = makePng(320, 180)
   const fetchImpl = async () => Response.json({ data: [{ b64_json: png.toString('base64') }] })
   const settings = { coverProvider: 'ark', arkModel: 'doubao-seedream-5-5-261028', arkKey: 'sk-ark' }
@@ -535,7 +534,7 @@ test('previewCustomInlineStyle：容错归一化、截断提额重试与具体�
 })
 
 test('正式插图生成支持托管自定义风格与已保存风格参考图', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ws-custom-inline-generate-'))
+  const root = createTestRoot()
   const skillsDir = join(root, 'skills')
   const png = makePng(320, 180)
   const dataUrl = `data:image/png;base64,${png.toString('base64')}`

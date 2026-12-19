@@ -8,7 +8,7 @@ import { createArticle } from '../src/article.js'
 import { sourceHash } from '../src/inline-diagrams.js'
 import { Store } from '../src/store.js'
 import { routeStudio } from '../src/studio-routes.js'
-import { buildStudioJob, readStudioJob, saveStudioJob, studioJobDir, writeStudioItemImage } from '../src/studio-store.js'
+import { buildStudioJob, saveStudioJob, studioJobDir, writeStudioItemImage } from '../src/studio-store.js'
 import { makeJpeg, makePng, makeTempRoot, makeWebp, TINY_PNG } from './studio-fixtures.mjs'
 
 function makeRes() {

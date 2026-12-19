@@ -509,11 +509,10 @@ async function resolveArticleEntities({
     const articleJsonPath = `articles/${id}/article.json`
     const historyJsonPath = `articles/${id}/history.json`
 
-    const baseArticle = baseHas && baseFiles.has(articleJsonPath) ? await readBaseJson(articleJsonPath) : null
+    const _baseArticle = baseHas && baseFiles.has(articleJsonPath) ? await readBaseJson(articleJsonPath) : null
     const localArticle = localHas && localFiles.has(articleJsonPath) ? await readLocalJson(articleJsonPath) : null
     const remoteArticle = remoteHas && remoteFiles.has(articleJsonPath) ? await readRemoteJson(articleJsonPath) : null
 
-    const baseRefAssets = new Set(articleAssetPaths(baseArticle))
     const localRefAssets = new Set(articleAssetPaths(localArticle))
     const remoteRefAssets = new Set(articleAssetPaths(remoteArticle))
 

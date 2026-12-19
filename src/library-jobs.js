@@ -77,7 +77,7 @@ export function listLibraryJobs(store) {
   const now = Date.now()
   for (const [id, job] of jobs) if (job.finishedAt && now - job.finishedAt > KEEP_FINISHED_MS) jobs.delete(id)
   return [...jobs.values()]
-    .map(({ finishedAt, mask, ...job }) => ({ ...job, hasMask: Boolean(mask) }))
+    .map(({ finishedAt: _finishedAt, mask, ...job }) => ({ ...job, hasMask: Boolean(mask) }))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
 }
 

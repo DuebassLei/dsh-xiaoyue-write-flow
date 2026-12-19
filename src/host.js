@@ -56,7 +56,7 @@ export { COVER_STYLE_TEST_JOB_TTL_MS, INLINE_STYLE_TEST_JOB_TTL_MS, MAX_COVER_ST
 export { name } from './plugin-meta.js'
 
 export async function route(deps, req, res) {
-  const { ctx, store, pipeline, selection = null, ownerId = null, hostLabel = 'dsh' } = deps
+  const { ctx, store, pipeline, selection = null, ownerId = null } = deps
   const prepStore = getPrepStore(deps)
   const url = new URL(req.url, 'http://local')
   const path = url.pathname.replace(/^.*\/dsh-xiaoyue-write-flow\/?/, '')

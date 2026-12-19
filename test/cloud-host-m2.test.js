@@ -848,7 +848,7 @@ test('Fix Round 1 regressions: restore busy unlock + syncStatus reset, recover->
   let currentBusy = null
   let syncStatus = null
   let firstSyncPrompt = null
-  let syncResult = null
+  let _syncResult = null
   let permPrompt = null
   const stateChanges = []
 
@@ -871,7 +871,7 @@ test('Fix Round 1 regressions: restore busy unlock + syncStatus reset, recover->
       syncStatus = typeof next === 'function' ? next(syncStatus) : next
     },
     setFirstSyncPrompt: p => { firstSyncPrompt = p },
-    setSyncResult: r => { syncResult = r },
+    setSyncResult: r => { _syncResult = r },
     setPermPrompt: fn => { permPrompt = typeof fn === 'function' ? fn(permPrompt) : fn },
   })
 

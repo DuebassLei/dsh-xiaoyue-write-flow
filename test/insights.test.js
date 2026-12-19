@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { createTestRoot, createTestWorkspace } from './helpers/workspace.js'
 import { createArticle, HOOK_IDS } from '../src/article.js'
 import { buildInsights, enrichRows, importData, INSIGHTS_EMPTY, normTitle, parseGrowth, parseTendency, previewRule, applyRule } from '../src/insights.js'
 import { Pipeline } from '../src/pipeline.js'
@@ -279,7 +279,7 @@ test('规则：够样本才出，附依据；皮肤规则不写 skill', () => {
 })
 
 test('写进 skill：先预览不写文件，确认后写副本，再预览是替换；皮肤与失效规则拒绝', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ws-ins-skill-'))
+  const root = createTestRoot()
   const skillsDir = join(root, 'skills')
   const tendency = parseTendency(tendencyXls(), 't.xls')
   const state = { ...INSIGHTS_EMPTY, tendency }
@@ -345,9 +345,8 @@ function stubReviewModel(reply) {
 
 test('复盘路由：导入 → 筛选 → 打标 → 手动匹配 → 预览 → 写入', async () => {
   const { route } = await import('../src/host.js')
-  const store = new Store(mkdtempSync(join(tmpdir(), 'ws-ins-route-')))
   const drafts = matchedDrafts()
-  await store.update(s => { s.articles.push(...drafts) })
+  const { store } = await createTestWorkspace({ articles: drafts })
   const deps = { ...insDeps(store), route }
   const empty = await insRequest(deps, 'insights/data')
   assert.equal(empty.hasData, false)
@@ -377,7 +376,7 @@ test('复盘路由：导入 → 筛选 → 打标 → 手动匹配 → 预览 �
 
 test('单篇明细可独立导入，匹配后保留趋势表口径，重导保留手动匹配', async () => {
   const { route } = await import('../src/host.js')
-  const store = new Store(mkdtempSync(join(tmpdir(), 'ws-detail-route-')))
+  const store = new Store(createTestRoot())
   const deps = { ...insDeps(store), route }
   const raw = makeXls([{ name: '单篇', rows: [
     [null, ARTICLES[0].title],
@@ -424,13 +423,12 @@ test('单篇明细可独立导入，匹配后保留趋势表口径，重导保�
 // ---------- 成稿流程记录钩子 ----------
 
 test('出标题：每个候选带钩子，自动选第一条时记下钩子', async () => {
-  const store = new Store(mkdtempSync(join(tmpdir(), 'ws-ins-hook-')))
+  const article = createArticle({ markdown: '# 草稿\n\n正文' })
+  article.title = ''
+  const { store } = await createTestWorkspace({ articles: [article], setCurrentId: true })
   const answer = JSON.stringify({ titles: [{ text: '被求助的标题', hook: 'C' }, { text: '打脸的标题', hook: 'A' }, { text: '没钩子', hook: '乱填' }], summary: '摘要', recommendationReason: '具体' })
   const llm = { prepareCall: async () => ({ config: {}, async *stream() { yield { type: 'text-delta', text: answer }; yield { type: 'finish', reason: { kind: 'stop' } } } }) }
   const pipeline = new Pipeline({ ctx: { get: name => ({ llm, agentDefaultModel: { currentSelection: () => ({ provider: 'p', model: 'm' }) } })[name] }, store })
-  const article = createArticle({ markdown: '# 草稿\n\n正文' })
-  article.title = ''
-  await store.update(s => { s.articles.push(article); s.currentId = article.id })
   await pipeline.titles(article.id)
   const saved = (await store.read()).articles[0]
   assert.deepEqual(saved.titles.map(t => t.hook), ['C', 'A', null])
@@ -441,11 +439,10 @@ test('出标题：每个候选带钩子，自动选第一条时记下钩子', as
 
 test('换标题：把候选的钩子带到稿件上', async () => {
   const { route } = await import('../src/host.js')
-  const store = new Store(mkdtempSync(join(tmpdir(), 'ws-ins-pick-')))
   const article = createArticle({ markdown: '# 旧标题\n\n正文' })
   article.titles = [{ text: '候选甲', hook: 'C' }, { text: '候选乙', hook: 'A' }]
   article.hook = 'C'
-  await store.update(s => { s.articles.push(article); s.currentId = article.id })
+  const { store } = await createTestWorkspace({ articles: [article], setCurrentId: true })
   const deps = { ...insDeps(store), pipeline: { job: () => null }, route }
   await insRequest(deps, 'title/pick', { post: { id: article.id, text: '候选乙' } })
   const saved = (await store.read()).articles[0]
@@ -455,11 +452,10 @@ test('换标题：把候选的钩子带到稿件上', async () => {
 
 test('手动换标题：保存候选以外的标题并支持撤销', async () => {
   const { route } = await import('../src/host.js')
-  const store = new Store(mkdtempSync(join(tmpdir(), 'ws-ins-custom-title-')))
   const article = createArticle({ markdown: '# 旧标题\n\n正文' })
   article.titles = [{ text: '候选甲', hook: 'C' }]
   article.hook = 'C'
-  await store.update(s => { s.articles.push(article); s.currentId = article.id })
+  const { store } = await createTestWorkspace({ articles: [article], setCurrentId: true })
   const deps = { ...insDeps(store), pipeline: { job: () => null }, route }
   await insRequest(deps, 'title/pick', { post: { id: article.id, text: '  我自己定的标题  ' } })
   let saved = (await store.read()).articles[0]
@@ -479,9 +475,8 @@ test('normTitle：NFKC 与空白归一', () => {
 
 test('单篇深度复盘：显式生成、引用核验、缓存、数据及原文失效保护', async () => {
   const { route } = await import('../src/host.js')
-  const store = new Store(mkdtempSync(join(tmpdir(), 'ws-deep-review-')))
   const draft = matchedDrafts()[0]
-  await store.update(s => { s.articles.push(draft) })
+  const { store } = await createTestWorkspace({ articles: [draft] })
   let calls = 0
   let quote = '足够长的正文内容'
   let editDuringReview = false
@@ -551,7 +546,7 @@ test('单篇深度复盘：显式生成、引用核验、缓存、数据及原�
 
 test('未关联稿件也能分析单篇明细，数据与粘贴原文隔离，经验可去重和取消', async () => {
   const { route } = await import('../src/host.js')
-  const store = new Store(mkdtempSync(join(tmpdir(), 'ws-review-data-')))
+  const store = new Store(createTestRoot())
   const deps = { ...insDeps(store), route }
   const view = await insRequest(deps, 'insights/import?name=t.xls', { raw: tendencyXls() })
   const { key, title } = view.articles[0]
@@ -700,7 +695,7 @@ test('读取链接保留表格行、解码实体并区分网络和权限异常',
 
 test('趋势表可先记尝试，补导明细后关联，旧收藏只迁移一次', async () => {
   const { route } = await import('../src/host.js')
-  const store = new Store(mkdtempSync(join(tmpdir(), 'ws-review-legacy-')))
+  const store = new Store(createTestRoot())
   const deps = { ...insDeps(store), route }
   const view = await insRequest(deps, 'insights/import?name=t.xls', { raw: tendencyXls() })
   const { key, title } = view.articles[0]
@@ -720,7 +715,7 @@ test('趋势表可先记尝试，补导明细后关联，旧收藏只迁移一�
 test('同步重置后，旧会话迟到的生成结果不能写回缓存', async () => {
   const { route } = await import('../src/host.js')
   const { resetReviewCache } = await import('../src/article-review.js')
-  const store = new Store(mkdtempSync(join(tmpdir(), 'ws-review-reset-')))
+  const store = new Store(createTestRoot())
   const deps = { ...insDeps(store), route }
   const view = await insRequest(deps, 'insights/import?name=t.xls', { raw: tendencyXls() })
   const { key } = view.articles[0]
@@ -765,12 +760,11 @@ test('稿面原稿关联器：去转义、折叠重复副本、智能推荐与�
 test('Task 1 收藏与稿件引用分离：读写、去重、并发版本、删除级联清理与跨区防伪', async () => {
   const { route } = await import('../src/host.js')
   const { referenceKey } = await import('../src/review-growth/references.js')
-  const store = new Store(mkdtempSync(join(tmpdir(), 'ws-growth-t1-')))
   const d1 = { ...createArticle({ title: '新稿甲' }), id: 'draft_a' }
   const d2 = { ...createArticle({ title: '新稿乙' }), id: 'draft_b' }
   const pub = { ...createArticle({ title: '已发稿' }), id: 'draft_pub', publishedAt: '2026-12-01' }
   const arch = { ...createArticle({ title: '归档稿' }), id: 'draft_arch', archivedAt: '2026-12-02' }
-  await store.update(s => { s.articles.push(d1, d2, pub, arch) })
+  const { store } = await createTestWorkspace({ articles: [d1, d2, pub, arch] })
   const deps = { ...insDeps(store), route }
   const view0 = await insRequest(deps, 'insights/import?name=t.xls', { raw: tendencyXls() })
   const { key, title } = view0.articles[0]
@@ -828,10 +822,9 @@ test('Task 1 收藏与稿件引用分离：读写、去重、并发版本、删�
 
 test('Task 4 主尝试创建、幂等去重、换重点保留原计划、保留未知字段与换稿清空采用', async () => {
   const { route } = await import('../src/host.js')
-  const store = new Store(mkdtempSync(join(tmpdir(), 'ws-growth-t4-')))
   const d1 = { ...createArticle({ title: '新稿一' }), id: 'draft_1' }
   const d2 = { ...createArticle({ title: '新稿二' }), id: 'draft_2' }
-  await store.update(s => { s.articles.push(d1, d2) })
+  const { store } = await createTestWorkspace({ articles: [d1, d2] })
   const deps = { ...insDeps(store), route }
   const view0 = await insRequest(deps, 'insights/import?name=t.xls', { raw: tendencyXls() })
   const { key } = view0.articles[0]
@@ -890,9 +883,8 @@ test('Task 4 主尝试创建、幂等去重、换重点保留原计划、保留�
 
 test('Task 5 未发表稿 reviewTopic 题材标签读写、与明细双向补齐，及初稿/拟标题可选带入改法', async () => {
   const { route } = await import('../src/host.js')
-  const store = new Store(mkdtempSync(join(tmpdir(), 'ws-growth-t5-')))
   const draft = { ...matchedDrafts()[0], id: 'draft_t5', reviewTopic: '' }
-  await store.update(s => { s.articles.push(draft) })
+  const { store } = await createTestWorkspace({ articles: [draft] })
   const deps = { ...insDeps(store), route }
   const view0 = await insRequest(deps, 'insights/import?name=t.xls', { raw: tendencyXls() })
   const { key, title } = view0.articles.find(r => r.matched)
@@ -911,9 +903,8 @@ test('Task 5 未发表稿 reviewTopic 题材标签读写、与明细双向补齐
 
 test('Task 6 实际采用、撤销、本次没试与版本/已判断保护（无明细无模型可独立完成）', async () => {
   const { route } = await import('../src/host.js')
-  const store = new Store(mkdtempSync(join(tmpdir(), 'ws-growth-t6-')))
   const nextDraft = { ...createArticle({ title: '下一篇实测稿' }), id: 'draft_next' }
-  await store.update(s => { s.articles.push(nextDraft) })
+  const { store } = await createTestWorkspace({ articles: [nextDraft] })
   const deps = { ...insDeps(store), route }
   const view0 = await insRequest(deps, 'insights/import?name=t.xls', { raw: tendencyXls() })
   const { key, title } = view0.articles[0]
@@ -969,7 +960,7 @@ test('Task 6 实际采用、撤销、本次没试与版本/已判断保护（无
 
 test('2A 回归：收藏原句直接提升为本篇尝试、新稿双路径自动绑定待试改法、导入与明细关联双向补齐题材', async () => {
   const { route } = await import('../src/host.js')
-  const root = mkdtempSync(join(tmpdir(), 'ws-growth-reg-'))
+  const root = createTestRoot()
   const store = new Store(root)
   const existingDraft = { ...createArticle({ title: '现有草稿' }), id: 'draft_exist', reviewTopic: '工具实测' }
   await store.update(s => { s.articles.push(existingDraft) })
@@ -1110,7 +1101,7 @@ test('2A 回归：收藏原句直接提升为本篇尝试、新稿双路径自�
 
 test('Task 10 保存判断与不可变快照：服务端重算、拒假数字、幂等/版本/重导过时检测、重新打开不删历史', async () => {
   const { route } = await import('../src/host.js')
-  const root = mkdtempSync(join(tmpdir(), 'ws-growth-t10-'))
+  const root = createTestRoot()
   const store = new Store(root)
   const d0 = { ...createArticle({ title: '原稿' }), id: 'd_src', publishedAt: '2026-10-01' }
   const d1 = { ...createArticle({ title: '新稿' }), id: 'd_nxt', publishedAt: '2026-10-10', reviewTopic: '实测' }
@@ -1137,7 +1128,7 @@ test('Task 10 保存判断与不可变快照：服务端重算、拒假数字、
   const artNxt = view0.articles[1]
   await insRequest(deps, 'insights/match', { post: { key: artSrc.key, articleId: d0.id } })
   await insRequest(deps, 'insights/match', { post: { key: artNxt.key, articleId: d1.id } })
-  const vSrc = await insRequest(deps, 'insights/import?name=src.xls', { raw: makeWeekXls(artSrc.title, artSrc.publishedAt, 100, 6) })
+  await insRequest(deps, 'insights/import?name=src.xls', { raw: makeWeekXls(artSrc.title, artSrc.publishedAt, 100, 6) })
   const vNxt = await insRequest(deps, 'insights/import?name=nxt.xls', { raw: makeWeekXls(artNxt.title, artNxt.publishedAt, 150, 8) })
   const srcDetail = vNxt.details.find(d => d.title === artSrc.title)
   const nxtDetail = vNxt.details.find(d => d.title === artNxt.title)
@@ -1251,7 +1242,7 @@ test('Task 10 保存判断与不可变快照：服务端重算、拒假数字、
 
 test('Task 11 再试继承 methodId（含旧记录首次再试）与新稿已采用尝试回流一期 AI 深度复盘上下文', async () => {
   const { route } = await import('../src/host.js')
-  const root = mkdtempSync(join(tmpdir(), 'ws-growth-t11-'))
+  const root = createTestRoot()
   const store = new Store(root)
   const draft1 = {
     ...createArticle({ markdown: '# 新稿实测\n\n第一段直接展示实测结果图，数据很直观。\n\n第二段再交代背景和步骤。' }),
@@ -1304,7 +1295,7 @@ test('Task 11 再试继承 methodId（含旧记录首次再试）与新稿已采
 
 test('Task 12 单篇明细快照主指标（完读率）按导出日龄核验并冻结进判断快照', async () => {
   const { route } = await import('../src/host.js')
-  const root = mkdtempSync(join(tmpdir(), 'ws-growth-t12-'))
+  const root = createTestRoot()
   const store = new Store(root)
   const d0 = { ...createArticle({ title: '原稿' }), id: 'd12_src', publishedAt: '2026-10-01' }
   const d1 = { ...createArticle({ title: '新稿' }), id: 'd12_nxt', publishedAt: '2026-10-10' }
@@ -1366,7 +1357,7 @@ test('Task 12 单篇明细快照主指标（完读率）按导出日龄核验并
 test('Task 13 本机跨篇候选去重、textStale vs dataStale 区分、evidence.keep 200 字限制与缓存淘汰保留摘录', async () => {
   const { route } = await import('../src/host.js')
   const { resetReviewCache } = await import('../src/article-review.js')
-  const root = mkdtempSync(join(tmpdir(), 'ws-growth-t13-'))
+  const root = createTestRoot()
   const store = new Store(root)
   const draft1 = {
     ...createArticle({ markdown: '# 实测标题\n\n第一段直接抛出 216 条消息的实测对比结果。\n\n第二段讲清楚步骤和边界条件。' }),
@@ -1502,7 +1493,7 @@ test('Task 13 本机跨篇候选去重、textStale vs dataStale 区分、evidenc
 test('Task 16 可暂停的个人准则：默认暂停、手动创建、按稿隐藏、来源缺失待复核与恢复确认', async () => {
   const { route } = await import('../src/host.js')
   const { buildDraftContext } = await import('../client/insights-context-model.js')
-  const root = mkdtempSync(join(tmpdir(), 'ws-growth-t16-'))
+  const root = createTestRoot()
   const store = new Store(root)
   const dTool = { ...createArticle({ title: '工具新稿' }), id: 'd16_tool', reviewTopic: '工具实测' }
   const dTool2 = { ...createArticle({ title: '另一篇工具新稿' }), id: 'd16_tool2', reviewTopic: '工具实测' }
@@ -1597,7 +1588,7 @@ test('Task 16 可暂停的个人准则：默认暂停、手动创建、按稿隐
 
 test('Task 17：模型只提议分组（发送预览、有界白名单、直连与免 Key 同一校验器、不自动写盘）', async () => {
   const { route } = await import('../src/host.js')
-  const root = mkdtempSync(join(tmpdir(), 'ws-group-propose-'))
+  const root = createTestRoot()
   const store = new Store(root)
   const d1 = {
     id: 'd_grp_1',
@@ -1621,6 +1612,7 @@ test('Task 17：模型只提议分组（发送预览、有界白名单、直连�
   const capturedCalls = []
   let mockResponse = '{"groups":[]}'
   let mockDelayMs = 0
+  let enteredMockDelay = false
   const ctx = {
     get: name => {
       if (name === 'agentDefaultModel') return { currentSelection: () => ({ provider: 'mock', model: 'mock-write' }) }
@@ -1638,6 +1630,7 @@ test('Task 17：模型只提议分组（发送预览、有界白名单、直连�
                   signal,
                 })
                 if (mockDelayMs > 0) {
+                  enteredMockDelay = true
                   await new Promise((resolve, reject) => {
                     const timer = setTimeout(resolve, mockDelayMs)
                     signal?.addEventListener('abort', () => {
@@ -1798,7 +1791,9 @@ test('Task 17：模型只提议分组（发送预览、有界白名单、直连�
     off(ev, fn) { closeListeners.delete(fn) },
   }
   const pendingAbort = route(baseDeps, reqAbort, resAbort)
-  await new Promise(r => setTimeout(r, 30))
+  const enteredDeadline = Date.now() + 5000
+  while (!enteredMockDelay && Date.now() < enteredDeadline) await new Promise(r => setTimeout(r, 5))
+  assert.ok(enteredMockDelay, '模型调用应已进入可中止的延迟窗口')
   for (const fn of closeListeners) fn()
   await assert.rejects(pendingAbort, err => err?.name === 'AbortError' || /Aborted|取消/i.test(String(err?.message)))
   mockDelayMs = 0
@@ -1809,7 +1804,7 @@ test('Task 17：模型只提议分组（发送预览、有界白名单、直连�
 test('Task 18：个人准则与整体规律统一写入通道（只读预览、拒绝客户端全文、停用提醒与撤回指令分离、同步不写本机技能）', async () => {
   const { route } = await import('../src/host.js')
   const { planThreeWayMerge } = await import('../src/cloud-merge.js')
-  const root = mkdtempSync(join(tmpdir(), 'ws-pri-skill-route-'))
+  const root = createTestRoot()
   const store = new Store(root)
   const drafts = matchedDrafts()
   await store.update(s => { s.articles.push(...drafts) })
@@ -2003,7 +1998,7 @@ test('Task 18：个人准则与整体规律统一写入通道（只读预览、�
     const buf = Buffer.from(JSON.stringify(obj), 'utf8')
     return { sha256: createHash('sha256').update(buf).digest('hex'), size: buf.length }
   }
-  const syncRoot = mkdtempSync(join(tmpdir(), 'ws-pri-sync-noskill-'))
+  const syncRoot = createTestRoot()
   const baseIns = { v: 1, writingPrinciples: {} }
   const localIns = { v: 1, writingPrinciples: {} }
   const remoteIns = {

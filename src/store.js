@@ -241,7 +241,7 @@ export class Store {
     const index = await readJsonSafe(this.indexFile)
     if (index.status === 'corrupt') this.problems.push({ file: this.indexFile, message: '稿件索引已损坏，已按目录重建顺序' })
     else if (index.status === 'backup') this.problems.push({ file: this.indexFile, message: '稿件索引主文件已损坏，已回退到上一版备份' })
-    const { format, order = [], deleting: rawDeleting = [], ...top } = index.value ?? {}
+    const { format: _strippedFormat, order = [], deleting: rawDeleting = [], ...top } = index.value ?? {}
     const deleting = new Set(Array.isArray(rawDeleting) ? rawDeleting.filter(id => ID_PATTERN.test(id)) : [])
     const ids = await readdir(this.dir).catch(err => { if (err.code === 'ENOENT') return []; throw err })
     const articles = []

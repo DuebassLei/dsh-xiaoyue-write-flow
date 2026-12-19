@@ -17,7 +17,7 @@ export function isDerivePath(path) {
 }
 
 export async function routeDerive(deps, req, res, path, url, helpers) {
-  const { ctx, store, pipeline, selection = null, ownerId = null, hostLabel = 'dsh' } = deps
+  const { ctx, store, selection = null, ownerId = null, hostLabel = 'dsh' } = deps
   const { ok, readBody } = helpers
 
   const body = await readBody()

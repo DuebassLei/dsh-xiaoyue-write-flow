@@ -142,11 +142,6 @@ function shortRandomToken() {
   return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
 }
 
-function sanitizeToken(value, fallback = 'local', maxLen = 16) {
-  const cleaned = String(value ?? '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, maxLen)
-  return cleaned || fallback
-}
-
 function resolveDate(now) {
   const raw = typeof now === 'function' ? now() : now
   if (raw instanceof Date) return Number.isNaN(raw.getTime()) ? new Date() : raw

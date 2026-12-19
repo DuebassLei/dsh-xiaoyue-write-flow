@@ -32,7 +32,7 @@ import { renderStylePreviewMarkdown } from './snapshot-view.js'
 import { activeInlineTestJobForSummary, activeTestJobForSummary, findRunningInlineTestJob, findRunningTestJob, inlineTestJobRegistry, pruneCoverStyleTestJobs, pruneInlineStyleTestJobs, publicTestJob, testJobRegistry, withCoverStylePreviewUrl, withInlineStylePreviewUrl } from './test-jobs.js'
 
 export async function routeRead(deps, req, res, path, url, helpers) {
-  const { ctx, store, pipeline, selection = null, ownerId = null, hostLabel = 'dsh' } = deps
+  const { ctx, store } = deps
   const { ok, prepStore } = helpers
 
   if (path === 'state') return ok()

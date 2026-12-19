@@ -5,7 +5,7 @@ import {
   normalizeXhsTweaks,
   sanitizeXhsCardHtml,
   sanitizeXhsCss,
-} from './derive-shared.js'
+} from './xhs-sanitize.js'
 
 export const XHS_PERSONAL_TEMPLATE_LIMITS = Object.freeze({
   schemaVersion: 1,

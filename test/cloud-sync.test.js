@@ -11,10 +11,7 @@ import { syncEncryptedSecrets } from '../src/cloud-secrets.js'
 import { Store } from '../src/store.js'
 import { CLOUD_ERROR_CODES, CloudError, createMemoryBackend } from '../src/cloud-backend.js'
 import {
-  SYNC_BASE_DIR,
-  SYNC_CONFIG_PATH,
   SYNC_JOURNAL_PATH,
-  SYNC_STATE_PATH,
   readSyncBaseJson,
   readSyncState,
   writeSyncConfig,
@@ -1188,7 +1185,7 @@ test('runCloudSync retries transient blob upload/download network timeouts, skip
   let authPutAttempts = 0
   const authFailBackend = {
     ...createMemoryBackend('mem:auth-fail'),
-    async put(key, bytes, opts) {
+    async put(key) {
       if (key.startsWith('blobs/')) {
         authPutAttempts += 1
         throw new CloudError(CLOUD_ERROR_CODES.CLOUD_AUTH_ERROR, 'R2 鉴权失败（HTTP 403）', 403)

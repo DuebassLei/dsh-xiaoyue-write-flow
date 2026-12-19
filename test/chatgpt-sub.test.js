@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict'
 import http from 'node:http'
-import { mkdtempSync } from 'node:fs'
 import { readFile, stat, utimes, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, test } from 'node:test'
+import { createTestRoot } from './helpers/workspace.js'
 import {
   beginChatGPTSubLogin,
   buildCodexAuthorizeUrl,
@@ -83,7 +82,7 @@ test('JWT 解析：支持顶层、嵌套 auth claim 与 organizations[0].id 提�
 })
 
 test('OAuth 回环登录：换码保存 0600 独立凭证、拒绝错误 state 且不改写 settings.json', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ws-chatgpt-sub-login-'))
+  const root = createTestRoot()
   await updateSettings(root, { coverProvider: 'ark', arkKey: 'ark-secret-keep' })
 
   const idToken = fakeJwt({
@@ -113,7 +112,6 @@ test('OAuth 回环登录：换码保存 0600 独立凭证、拒绝错误 state �
   })
   assert.ok(started.port > 0)
   const authUrl = new URL(started.url)
-  const state = authUrl.searchParams.get('state')
   assert.equal(authUrl.searchParams.get('redirect_uri'), `http://127.0.0.1:${started.port}/auth/callback`)
 
   // 错误 state 被拒绝，但回环完成后需要重新发起或返回失败页
@@ -162,7 +160,7 @@ test('OAuth 回环登录：换码保存 0600 独立凭证、拒绝错误 state �
 })
 
 test('回环端口冲突处理：同进程重复点击登录自动替换旧监听，外部进程占用时返回清晰中文报错', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ws-chatgpt-sub-port-'))
+  const root = createTestRoot()
   const first = await beginChatGPTSubLogin(root, { redirectUri: 'http://127.0.0.1:0/auth/callback' })
   const port = first.port
 
@@ -186,7 +184,7 @@ test('回环端口冲突处理：同进程重复点击登录自动替换旧监�
 })
 
 test('并发刷新单飞：多个请求同时发现令牌过期时仅刷新一次并保留轮换后的 refreshToken', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ws-chatgpt-sub-refresh-'))
+  const root = createTestRoot()
   await saveChatGPTSubBlob(root, {
     accessToken: 'old-access',
     refreshToken: 'old-refresh',
@@ -241,7 +239,7 @@ test('并发刷新单飞：多个请求同时发现令牌过期时仅刷新一�
 })
 
 test('损坏凭证安全降级、纯本地测试连接、退出登录与 hasImageProviderAuth', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ws-chatgpt-sub-corrupt-'))
+  const root = createTestRoot()
   await writeFile(join(root, CHATGPT_SUB_AUTH_FILE), '{broken-json', 'utf8')
   assert.equal(await readChatGPTSubBlob(root), null)
   assert.deepEqual(await readChatGPTSubStatus(root), { loggedIn: false, email: '' })
@@ -298,7 +296,7 @@ function makePng(width, height) {
 }
 
 test('ChatGPT 订阅生图：文生图、16:9 插图、参考图 edits（data URL 与 HTTPS）、格式转换及错误脱敏', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ws-chatgpt-sub-gen-'))
+  const root = createTestRoot()
   await saveChatGPTSubBlob(root, {
     accessToken: 'tok-secret-111',
     refreshToken: 'ref-secret-222',
@@ -396,7 +394,7 @@ test('ChatGPT 订阅生图：文生图、16:9 插图、参考图 edits（data UR
 })
 
 test('审查回归 1：refresh 失效（400/401）返回中文重新登录且脱敏，200 缺 access_token 拒绝沿用过期令牌，空 accessToken 强制刷新', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ws-chatgpt-sub-fix1-'))
+  const root = createTestRoot()
   await saveChatGPTSubBlob(root, {
     accessToken: 'expired-tok-999',
     refreshToken: 'revoked-ref-888',
@@ -454,7 +452,7 @@ test('审查回归 1：refresh 失效（400/401）返回中文重新登录且脱
 })
 
 test('审查回归 2：withFileLock 支持自定义超时/过期阈值，供长耗时刷新安全持锁', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ws-chatgpt-sub-fix2-'))
+  const root = createTestRoot()
   const lockFile = join(root, 'custom.lock')
   // 自定义较短 timeoutMs 应按调用方参数生效，而非硬编码 10s
   await withFileLock(lockFile, async () => {
@@ -468,7 +466,7 @@ test('审查回归 2：withFileLock 支持自定义超时/过期阈值，供长�
 })
 
 test('审查回归 3：并发 beginChatGPTSubLogin 串行不竞态，畸形回环请求返回 400 不崩溃进程', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ws-chatgpt-sub-fix3-'))
+  const root = createTestRoot()
   const first = await beginChatGPTSubLogin(root, { redirectUri: 'http://127.0.0.1:0/auth/callback' })
   const port = first.port
 
@@ -493,7 +491,7 @@ test('审查回归 3：并发 beginChatGPTSubLogin 串行不竞态，畸形回�
 })
 
 test('KIMI 回归 2：未过期令牌遭遇生图 401 时强制刷新并重试一次，重试仍 401 则停止并提示重新登录', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ws-chatgpt-sub-401-retry-'))
+  const root = createTestRoot()
   await saveChatGPTSubBlob(root, {
     accessToken: 'revoked-early-tok',
     refreshToken: 'valid-refresh-tok',
@@ -549,7 +547,7 @@ test('KIMI 回归 2：未过期令牌遭遇生图 401 时强制刷新并重试�
 })
 
 test('KIMI 回归 3：429 限流、审核拒绝、地区受限与超时均标记 nonRetryable', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ws-chatgpt-sub-nonretry-'))
+  const root = createTestRoot()
   await saveChatGPTSubBlob(root, {
     accessToken: 'tok-nr',
     refreshToken: 'ref-nr',
@@ -582,7 +580,7 @@ test('KIMI 回归 3：429 限流、审核拒绝、地区受限与超时均标记
 })
 
 test('Claude 回归：锁过期时间统一、401 跨进程刷新去重、封面安全区提示与超限文案', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ws-chatgpt-sub-claude-'))
+  const root = createTestRoot()
   await saveChatGPTSubBlob(root, {
     accessToken: 'already-rotated-tok',
     refreshToken: 'ref-rotated',

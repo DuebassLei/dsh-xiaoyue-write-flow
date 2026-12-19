@@ -80,8 +80,6 @@ test('latestCover 优先用「设为当前封面」选中的 cover，没有再�
   assert.deepEqual(latestCover({ cover: { id: 'picked' } }), { id: 'picked', format: 'png' })
 })
 
-const TOKEN_CALLS = () => [['https://api.weixin.qq.com/cgi-bin/token?grant_type=client_credential', Response.json({ access_token: 'tok' })]]
-
 test('verifyCredentials 换到 token 就算通过，账号信息失败不拦', async () => {
   const fetchImpl = async url => {
     const target = String(url)
