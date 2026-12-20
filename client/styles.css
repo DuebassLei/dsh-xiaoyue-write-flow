@@ -25716,12 +25716,34 @@ body[data-ds-dark-theme] dialog.ws-dialog.ws-dp-dialog {
 .ws-studio-stage-pending strong { font-size: 15px; }
 .ws-studio-stage-pending p { margin: 0; font-size: 13px; color: var(--ink2); max-width: 420px; line-height: 1.6; }
 .ws-studio-stage-pending p[role="alert"] { color: var(--bad, #dc2626); }
+/* 生图等待：沿用图库“显影中”的扫光、衬线标签与底部进度线 */
+.ws-studio-stage-box.is-developing { padding: 0; background: var(--card); cursor: progress; overflow: hidden; }
+.ws-studio-stage-dev { position: relative; flex: 1 1 auto; align-self: stretch; display: flex; align-items: center; justify-content: center; min-height: 340px; background: var(--card); overflow: hidden; }
+.ws-studio-stage-dev::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(100deg, transparent 28%, rgb(255 255 255 / .36) 50%, transparent 72%); background-size: 220% 100%; animation: ws-lib-sweep 2.4s linear infinite; mix-blend-mode: soft-light; }
+.ws-studio-stage-dev-note { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; padding: 28px 18px 64px; }
+.ws-studio-stage-dev-note strong { font-size: 15px; }
+.ws-studio-stage-dev-note p { margin: 0; font-size: 13px; color: var(--ink2); max-width: 420px; line-height: 1.6; }
+.ws-studio-stage-dev-label { position: absolute; left: 14px; right: 14px; bottom: 12px; display: flex; justify-content: space-between; align-items: baseline; z-index: 1; }
+.ws-studio-stage-dev-label b { font-family: var(--dh-serif); font-size: 13px; font-weight: 600; letter-spacing: .3em; color: var(--ink); }
+.ws-studio-stage-dev-label span { font-family: 'SF Mono', ui-monospace, Menlo, monospace; font-size: 11px; color: var(--ink3, var(--ink2)); }
+.ws-studio-stage-dev-bar { position: absolute; left: 14px; right: 14px; bottom: 5px; height: 1px; background: var(--line); z-index: 1; overflow: hidden; }
+.ws-studio-stage-dev-bar::after { content: ''; position: absolute; inset: 0; width: 48%; background: var(--ink); animation: ws-lib-bar 3s var(--ease-out) infinite alternate; }
+.ws-studio-page.is-fill .ws-studio-stage-dev { min-height: 0; }
 .ws-studio-rail { display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px 8px; }
 .ws-studio-rail-item { position: relative; flex: none; width: 86px; height: 64px; border: 2px solid transparent; border-radius: 10px; background: var(--card); overflow: hidden; cursor: pointer; padding: 0; }
 .ws-studio-rail-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .ws-studio-rail-item.is-active { border-color: var(--accent); }
 .ws-studio-rail-status { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; font-size: 11px; color: var(--ink2); }
 .ws-studio-rail-index { position: absolute; left: 4px; bottom: 4px; min-width: 16px; height: 16px; padding: 0 3px; border-radius: 4px; background: var(--ink); color: var(--bg); font-size: 10px; line-height: 16px; text-align: center; }
+.ws-studio-rail-item.is-developing { background: var(--card); cursor: progress; }
+.ws-studio-rail-item.is-developing::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(100deg, transparent 28%, rgb(255 255 255 / .36) 50%, transparent 72%); background-size: 220% 100%; animation: ws-lib-sweep 2.4s linear infinite; mix-blend-mode: soft-light; }
+.ws-studio-rail-item.is-developing .ws-studio-rail-status { position: relative; z-index: 1; font-family: var(--dh-serif); letter-spacing: .12em; color: var(--ink); }
+.ws-studio-rail-item.is-developing .ws-studio-rail-index { z-index: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .ws-studio-stage-dev::after,
+  .ws-studio-stage-dev-bar::after,
+  .ws-studio-rail-item.is-developing::after { animation: none; }
+}
 .ws-studio-panel { padding: 12px 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: transparent; display: flex; flex-direction: column; gap: 8px; }
 .ws-studio-panel h2 { margin: 0; font-size: 14px; font-weight: 700; }
 .ws-studio-job-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

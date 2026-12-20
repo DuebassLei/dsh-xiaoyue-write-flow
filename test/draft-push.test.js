@@ -304,7 +304,8 @@ test('host 接口 wechat/draft/start 异步追踪进度并支持 dismiss 清除�
     assert.equal(dismissRes.statusCode, 200)
     assert.equal(dismissed.current.draftJob, null)
   } finally {
-    await rm(root, { recursive: true, force: true })
+    // maxRetries 吸收 POSIX rm 递归删除时目录项在 readdir 与 rmdir 之间被任务收尾写入重新填入的 ENOTEMPTY 竞态
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   }
 })
 
@@ -339,7 +340,8 @@ test('host 接口 wechat/draft/start 遇到 40164 时在 draftJob 定格错误�
     assert.equal(failedSnap.current.draftJob.errcode, 40164)
     assert.match(failedSnap.current.draftJob.error, /198\.51\.100\.9/)
   } finally {
-    await rm(root, { recursive: true, force: true })
+    // maxRetries 吸收 POSIX rm 递归删除时目录项在 readdir 与 rmdir 之间被任务收尾写入重新填入的 ENOTEMPTY 竞态
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   }
 })
 
@@ -582,7 +584,8 @@ test('补传失败素材：持久化复用已传成功的微信图床缓存，�
       ['https://res.cloudinary.com/c.png'],
     )
   } finally {
-    await rm(root, { recursive: true, force: true })
+    // maxRetries 吸收 POSIX rm 递归删除时目录项在 readdir 与 rmdir 之间被任务收尾写入重新填入的 ENOTEMPTY 竞态
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   }
 })
 
@@ -731,7 +734,8 @@ test('host 接口 wechat/newspic/start 解包二进制 ZIP、隔离 newspicJob�
     const dismissed = await dismissRes.json()
     assert.equal(dismissed.current.newspicJob, null)
   } finally {
-    await rm(root, { recursive: true, force: true })
+    // maxRetries 吸收 POSIX rm 递归删除时目录项在 readdir 与 rmdir 之间被任务收尾写入重新填入的 ENOTEMPTY 竞态
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   }
 })
 
@@ -1054,6 +1058,7 @@ test('host 接口 wechat/newspic/start 支持按 cardKey 持久化回执、纯�
     assert.equal(snap4.current.xhsRuns[0].wechatNewspic.mediaId, 'INC_DRAFT_1')
     assert.equal(snap4.current.xhsRuns[0].wechatNewspic.cards, undefined)
   } finally {
-    await rm(root, { recursive: true, force: true })
+    // maxRetries 吸收 POSIX rm 递归删除时目录项在 readdir 与 rmdir 之间被任务收尾写入重新填入的 ENOTEMPTY 竞态
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   }
 })

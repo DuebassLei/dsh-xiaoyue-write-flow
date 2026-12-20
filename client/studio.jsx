@@ -392,8 +392,11 @@ function StagePreview({ job, item, zoomed, onToggleZoom, versionId = '' }) {
       ? apiUrl(studioVersionUrl(job.id, item.id, version))
       : apiUrl(studioImageUrl(job.id, item.id, item.updatedAt || item.attempts || item.createdAt || '')))
     : ''
+  const developing = item.status === 'pending' || item.status === 'running'
+  const jobItems = Array.isArray(job?.items) ? job.items : []
+  const doneCount = jobItems.filter(it => it.status === 'succeeded').length
   return (
-    <div className={`ws-studio-stage-box${zoomed ? ' is-zoomed' : ''}`}>
+    <div className={`ws-studio-stage-box${zoomed ? ' is-zoomed' : ''}${developing ? ' is-developing' : ''}`}>
       {succeeded ? (
         <img
           className="ws-studio-stage-img"
@@ -402,12 +405,22 @@ function StagePreview({ job, item, zoomed, onToggleZoom, versionId = '' }) {
           onClick={onToggleZoom}
           title={zoomed ? '点击还原' : '点击放大查看'}
         />
+      ) : developing ? (
+        <div className="ws-studio-stage-dev" role="status" aria-live="polite" aria-busy="true">
+          <div className="ws-studio-stage-dev-note">
+            <strong>{studioStatusLabel(item.status)}</strong>
+            <p className="ws-muted">{item.status === 'pending' ? '等待开始生成…' : '正在绘制，请稍候…'}</p>
+          </div>
+          <div className="ws-studio-stage-dev-label">
+            <b>显影中</b>
+            <span>{doneCount} / {jobItems.length} 张</span>
+          </div>
+          <div className="ws-studio-stage-dev-bar" />
+        </div>
       ) : (
         <div className="ws-studio-stage-pending">
           <strong>{studioStatusLabel(item.status)}</strong>
           {item.error ? <p role="alert">{item.error}</p> : null}
-          {item.status === 'pending' ? <p className="ws-muted">等待开始生成…</p> : null}
-          {item.status === 'running' ? <p className="ws-muted">正在绘制，请稍候…</p> : null}
         </div>
       )}
     </div>
@@ -2315,18 +2328,19 @@ export function StudioView({ data, promptItem = null }) {
             <div className="ws-studio-rail" aria-label="缩略图轨">
               {activeItems.map(item => {
                 const active = stageItem?.id === item.id
+                const developing = item.status === 'pending' || item.status === 'running'
                 return (
                   <button
                     key={item.id}
                     type="button"
-                    className={`ws-studio-rail-item${active ? ' is-active' : ''}`}
+                    className={`ws-studio-rail-item${active ? ' is-active' : ''}${developing ? ' is-developing' : ''}`}
                     aria-pressed={active}
                     onClick={() => { setSelectedItemId(item.id); setStageVersionId(''); setZoomed(false) }}
                     title={`第 ${item.index + 1} 张 · ${studioStatusLabel(item.status)}`}
                   >
                     {item.status === 'succeeded' && item.file ? (
                       <img src={apiUrl(studioImageUrl(activeJob.id, item.id, item.updatedAt || item.attempts || item.createdAt || ''))} alt={item.title || `第 ${item.index + 1} 张`} loading="lazy" />
-                    ) : <span className="ws-studio-rail-status">{studioStatusLabel(item.status)}</span>}
+                    ) : <span className="ws-studio-rail-status">{developing ? '显影中' : studioStatusLabel(item.status)}</span>}
                     <span className="ws-studio-rail-index">{item.index + 1}</span>
                   </button>
                 )

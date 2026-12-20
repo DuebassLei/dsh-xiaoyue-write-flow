@@ -304,7 +304,8 @@ test('DraftHome 归档稿件删除交互：仅归档页显示删除，点击弹�
     const result = await Promise.race([
       resultPromise,
       new Promise((_, reject) => {
-        timeoutId = setTimeout(() => reject(new Error('等待 Chrome 交互测试超时')), 20_000)
+        // CI runner 上 Chrome 冷启动实测可达 30s+（见 xhs-template-browser.test.js），放宽到 60s，本地仍 20s 快速失败
+        timeoutId = setTimeout(() => reject(new Error('等待 Chrome 交互测试超时')), process.env.CI ? 60_000 : 20_000)
       }),
     ])
     assert.equal(result.error, undefined, `交互异常: ${result.error}`)

@@ -293,7 +293,8 @@ test('ReviewMethods UI：Task 17 分组预览/未归组/命名保存 + Task 18 �
     const result = await Promise.race([
       resultPromise,
       new Promise((_, reject) => {
-        timeoutId = setTimeout(() => reject(new Error('等待 Chrome 交互测试超时')), 20_000)
+        // CI runner 上 Chrome 冷启动实测可达 30s+（见 xhs-template-browser.test.js），放宽到 60s，本地仍 20s 快速失败
+        timeoutId = setTimeout(() => reject(new Error('等待 Chrome 交互测试超时')), process.env.CI ? 60_000 : 20_000)
       }),
     ])
     assert.equal(result.error, undefined, `交互异常: ${result.error}`)
