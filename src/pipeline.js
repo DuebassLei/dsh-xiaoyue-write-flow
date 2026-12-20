@@ -26,8 +26,25 @@ const TITLE_RULES = `# 本次输出要求
 为文章写 5 个候选标题和一条精简摘要。
 - 摘要严格控制在 50 字以内（建议 25～45 字），用 1 句话直击核心看点、反差或结果，短小精悍，不要复述标题、不要展开细节、不要写成内容提要。
 - 从 5 个标题中选出最准确、具体且有吸引力的一条放在第一位，给出一句具体的主推理由（40 字以内）。
-- 每个标题标注它用的钩子：A 自我打脸、B 反转、C 被求助、D 技术发现；都不像就填 other。只输出 JSON：
+- 每个标题标注它用的钩子：A 自我打脸、B 反转、C 被求助、D 技术发现；都不像就填 other。
+- 上面技能里若给出其它输出格式示例（如【主推标题】【备选】【配套摘要】等纯文本格式），一律以本节的 JSON 契约为准：只输出下面这个 JSON 对象，不要输出任何【】标签、序号或解释：
 {"titles":[{"text":"标题一","hook":"C"},{"text":"标题二","hook":"A"},{"text":"标题三","hook":"B"},{"text":"标题四","hook":"D"},{"text":"标题五","hook":"other"}],"summary":"50字以内精简摘要","recommendationReason":"主推第一条的理由"}`
+
+/** 解析标题模型输出：兼容 {titles:[...]}、直接数组、字符串项以及 title 字段。 */
+function parseTitles(raw) {
+  const parsed = extractJson(raw)
+  const rows = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.titles) ? parsed.titles : []
+  const seen = new Set()
+  const list = rows
+    .map(row => {
+      const text = typeof row === 'string' ? row : row?.text ?? row?.title ?? row?.headline ?? ''
+      const hook = row && typeof row === 'object' ? row.hook : null
+      return { text: String(text ?? '').trim().slice(0, 80), hook: HOOK_IDS.includes(hook) ? hook : null }
+    })
+    .filter(v => v.text && !seen.has(v.text) && seen.add(v.text))
+    .slice(0, 8)
+  return { parsed: parsed && typeof parsed === 'object' ? parsed : null, list }
+}
 
 const CHAT_RULES = `# 你现在的工作：按作者的一句话改稿
 作者会给你一篇分好段、带段号的文章，和一句修改意见。你只输出 JSON，不要解释：
@@ -121,7 +138,7 @@ export class Pipeline {
     const done = work(job)
       .catch(err => this.store.update(state => {
         const article = state.articles.find(a => a.id === articleId)
-        if (article) article.notice = { error: true, text: `${label}失败：${err.message}`, at: new Date().toISOString() }
+        if (article) article.notice = { error: true, text: `${job.label || label}失败：${err.message}`, at: new Date().toISOString() }
       }))
       .finally(() => {
         this.jobs.delete(articleId)
@@ -209,16 +226,33 @@ export class Pipeline {
     const article = await this.article(articleId)
     const system = `${await loadSkill('headline', this.skillsDir)}\n\n${TITLE_RULES}`
     const cleanAttempt = String(attemptNote ?? '').trim().slice(0, 400)
-    const user = cleanAttempt
+    const baseUser = cleanAttempt
       ? `${toMarkdown(article)}\n\n# 本次拟标题要试的改法（作者主动勾选）\n${cleanAttempt}`
       : toMarkdown(article)
-    const raw = await callModel(this.ctx, { system, user, task: 'titles', maxTokens: 3000 })
-    const parsed = extractJson(raw)
-    const seen = new Set()
-    const list = (Array.isArray(parsed?.titles) ? parsed.titles : [])
-      .map(row => ({ text: String(typeof row === 'string' ? row : row?.text ?? '').trim().slice(0, 80), hook: HOOK_IDS.includes(row?.hook) ? row.hook : null }))
-      .filter(v => v.text && !seen.has(v.text) && seen.add(v.text)).slice(0, 8)
-    if (!list.length) throw new Error('模型没有给出可用的标题')
+    let finishKind
+    let raw = await callModel(this.ctx, { system, user: baseUser, task: 'titles', maxTokens: 4000, onFinish: kind => { finishKind = kind } })
+    let { parsed, list } = parseTitles(raw)
+    if (!list.length) {
+      const lastProblem = finishKind === 'length'
+        ? '上一次回复因长度限制被截断，没有输出完整 JSON。'
+        : '上一次回复没有输出可解析的 JSON，或 titles 为空。'
+      raw = await callModel(this.ctx, {
+        system,
+        user: `${baseUser}\n\n# 上一次输出不合格\n${lastProblem}请只输出一个 JSON 对象，格式为 {"titles":[{"text":"标题","hook":"C"}],"summary":"摘要","recommendationReason":"理由"}，不要输出任何解释或【】标签。`,
+        task: 'titles',
+        maxTokens: 6000,
+        onFinish: kind => { finishKind = kind },
+      })
+      ;({ parsed, list } = parseTitles(raw))
+    }
+    if (!list.length) {
+      const reason = finishKind === 'length'
+        ? '模型输出被截断，没有生成完整的标题 JSON'
+        : parsed
+          ? '模型返回的 JSON 里没有可用的 titles 字段，或标题内容为空'
+          : '模型返回的内容不是可解析的 JSON'
+      throw new Error(`模型没有给出可用的标题（${reason}）`)
+    }
     await this.store.update(state => {
       const target = state.articles.find(a => a.id === articleId)
       if (!target) return

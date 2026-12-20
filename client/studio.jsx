@@ -1,5 +1,11 @@
 import React from 'react'
 import { apiUrl, getApiTransport } from './runtime.js'
+import { PromptLibrary } from './prompt-library.jsx'
+import { CharacterEditor } from './character-editor.jsx'
+import { StoryCast } from './story-cast.jsx'
+import { ConsistencyCheck } from './consistency.jsx'
+import { SceneLibrary } from './scene-library.jsx'
+import { BookExport } from './book-export.jsx'
 import { confirmAction, copyText, postJson, saveSettings, toast } from './state.js'
 import { brushRadius, maskDataUrl, renderMaskOverlay } from './canvas-mask.js'
 import {
@@ -17,7 +23,7 @@ const STUDIO_REQUEST_TIMEOUT_MS = 20_000
 
 function withTimeout(promise, ms = STUDIO_REQUEST_TIMEOUT_MS) {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('画室请求超时，请稍后重试')), ms)
+    const timer = setTimeout(() => reject(new Error('图室请求超时，请稍后重试')), ms)
     Promise.resolve(promise).then(
       value => { clearTimeout(timer); resolve(value) },
       err => { clearTimeout(timer); reject(err) },
@@ -35,15 +41,15 @@ async function getJson(path) {
   try {
     res = await fetch(apiUrl(path), { signal: controller.signal })
   } catch (err) {
-    if (err?.name === 'AbortError') throw new Error('画室请求超时，请稍后重试')
-    throw new Error('无法连接画室服务，请确认应用正在运行后重试')
+    if (err?.name === 'AbortError') throw new Error('图室请求超时，请稍后重试')
+    throw new Error('无法连接图室服务，请确认应用正在运行后重试')
   } finally {
     clearTimeout(timer)
   }
   let body = null
   try { body = await res.json() } catch { /* 非 JSON 响应 */ }
   if (!res.ok) throw new Error(body?.error || `请求失败（${res.status}）`)
-  if (!body || typeof body !== 'object') throw new Error('画室接口返回异常，请稍后重试')
+  if (!body || typeof body !== 'object') throw new Error('图室接口返回异常，请稍后重试')
   return body
 }
 
@@ -94,7 +100,7 @@ function Thumb({ kind, id, alt }) {
   )
 }
 
-function Picker({ kind, catalog, current, onCancel, onConfirm, hideSpecial = false, sbOnly = false }) {
+function Picker({ kind, catalog, current, onCancel, onConfirm, hideSpecial = false, hideAuto = false, sbOnly = false }) {
   const all = React.useMemo(() => catalogListFor(catalog, kind), [catalog, kind])
   const list = React.useMemo(
     () => (sbOnly ? all.filter(item => /^SB-\d{3}$/.test(String(item?.id ?? ''))) : all),
@@ -106,7 +112,9 @@ function Picker({ kind, catalog, current, onCancel, onConfirm, hideSpecial = fal
   const [pending, setPending] = React.useState(current || '')
   const filtered = React.useMemo(() => filterCatalogItems(list, { group, search }), [list, group, search])
   const title = KIND_LABELS[kind] || '素材'
-  const fixedOptions = kind === 'layout' && !hideSpecial ? [{ id: 'none', name: '不指定图型' }, { id: 'auto', name: 'AI 自动图型' }] : []
+  const fixedOptions = kind === 'layout' && !hideSpecial
+    ? [{ id: 'none', name: '不指定图型' }, ...(hideAuto ? [] : [{ id: 'auto', name: 'AI 自动图型' }])]
+    : []
 
   React.useEffect(() => {
     const onKey = (event) => { if (event.key === 'Escape') { event.preventDefault(); onCancel() } }
@@ -237,7 +245,7 @@ function PackGuide({ pack, onRefresh }) {
   }
   return (
     <div className="ws-studio-guide" role="status">
-      <h3>{pack?.ready ? '画室资源包' : '画室资源包尚未就绪'}</h3>
+      <h3>{pack?.ready ? '图室资源包' : '图室资源包尚未就绪'}</h3>
       <p className="ws-muted">画风、图型、主题色与影调来自 handraw-style 资源包。插件已内置元数据与缩略图，开箱即用；也可以配置本地目录、同步官方资源或导入资源包 zip。</p>
       <ul className="ws-studio-guide-list">
         <li>内置资源：随插件包提供 handraw-style 元数据与缩略图，无需联网。</li>
@@ -322,12 +330,12 @@ function downloadJson(filename, data) {
   downloadBlob(filename, new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }))
 }
 
-function HistoryPreviewDialog({ preview, onClose }) {
+function HistoryPreviewDialog({ preview, onClose, onSave }) {
   useDialogEscape(onClose)
   const src = apiUrl(studioImageUrl(preview.jobId, preview.itemId, preview.updatedAt || ''))
   const label = preview.title || `${preview.jobTitle || '未命名'} 第 ${preview.index + 1} 张`
   const prompt = typeof preview.prompt === 'string' ? preview.prompt.trim() : ''
-  const filename = `${(preview.jobTitle || '画室').replace(/[\\/:*?"<>|]+/g, '-')}-${preview.index + 1}.png`
+  const filename = `${(preview.jobTitle || '图室').replace(/[\\/:*?"<>|]+/g, '-')}-${preview.index + 1}.png`
   async function downloadImage() {
     try {
       const res = await fetch(src)
@@ -360,6 +368,7 @@ function HistoryPreviewDialog({ preview, onClose }) {
           <div className="ws-studio-history-preview-acts">
             <button type="button" className="ws-btn ws-btn-line" onClick={() => void downloadImage()}>下载图片</button>
             <button type="button" className="ws-btn ws-btn-line" disabled={!prompt} onClick={() => void copyPrompt()}>复制提示词</button>
+            <button type="button" className="ws-btn ws-btn-line" disabled={!prompt} onClick={() => onSave?.(preview, prompt)}>存入提示词库</button>
             <button type="button" className="ws-btn ws-btn-line" onClick={onClose}>关闭</button>
           </div>
         </aside>
@@ -372,7 +381,7 @@ function StagePreview({ job, item, zoomed, onToggleZoom, versionId = '' }) {
   if (!item) {
     return (
       <div className="ws-studio-stage-empty">
-        <p className="ws-muted">还没有可预览的画面。填写主题后点击「生成单张」，生成结果会显示在这里。</p>
+        <p className="ws-muted">还没有可预览的画面。填写主题后点击「生成图片」，生成结果会显示在这里。</p>
       </div>
     )
   }
@@ -432,7 +441,7 @@ function CoverApplyDialog({ job, item, articles, defaultArticleId, onClose, onDo
     try {
       const payload = applyPayload({ jobId: job.id, itemId: item.id, target: 'cover', articleId, crop: { offsetX, offsetY } })
       const result = await postJson('studio/apply', payload)
-      toast('已设为封面（画室原图与比例保持不变）')
+      toast('已设为封面（图室原图与比例保持不变）')
       onDone(result)
     } catch (err) {
       toast(err?.message || '设为封面失败', true)
@@ -443,7 +452,7 @@ function CoverApplyDialog({ job, item, articles, defaultArticleId, onClose, onDo
       <div className="ws-studio-modal ws-studio-apply-modal" role="dialog" aria-modal="true" aria-label="设为封面">
         <header className="ws-studio-modal-head">
           <h3>设为封面</h3>
-          <span className="ws-muted ws-small">仅派生 47:20 封面副本，画室原图与比例保持不变</span>
+          <span className="ws-muted ws-small">仅派生 47:20 封面副本，图室原图与比例保持不变</span>
           <button type="button" className="ws-btn ws-btn-line" onClick={onClose}>关闭</button>
         </header>
         <div className="ws-studio-apply-body">
@@ -536,7 +545,7 @@ function InlineApplyDialog({ job, item, articles, defaultArticleId, onClose, onD
       <div className="ws-studio-modal ws-studio-apply-modal" role="dialog" aria-modal="true" aria-label="插入正文">
         <header className="ws-studio-modal-head">
           <h3>插入正文</h3>
-          <span className="ws-muted ws-small">回写为插图候选，不改画室原图；之后到正文确认位置再插入</span>
+          <span className="ws-muted ws-small">回写为插图候选，不改图室原图；之后到正文确认位置再插入</span>
           <button type="button" className="ws-btn ws-btn-line" onClick={onClose}>关闭</button>
         </header>
         <div className="ws-studio-apply-fields">
@@ -754,23 +763,51 @@ function EditDialog({ job, item, onClose, onDone }) {
   )
 }
 
-export function StudioView({ data }) {
+function PagePrompt({ row, patch }) {
+  return <div>
+    <span>本页提示词 · {row.promptLibraryMode === 'raw' ? '原始' : '融合'}（优先于全局）</span>
+    <button className="ws-prep-small-btn" type="button" onClick={() => patch(row.key, { promptLibraryText: '', promptLibraryMode: '' })}>移除</button>
+    <textarea className="ws-studio-input ws-studio-textarea" rows={2} aria-label="本页提示词" value={row.promptLibraryText} onChange={e => patch(row.key, { promptLibraryText: e.target.value })} />
+  </div>
+}
+
+function useStudioBrief() {
+  const [title, setTitle] = React.useState('')
+  const [topic, setTopic] = React.useState('')
+  const [articleId, setArticleId] = React.useState('')
+  return { title, setTitle, topic, setTopic, articleId, setArticleId }
+}
+
+function useStoryDraft() {
+  const brief = useStudioBrief()
+  const [pageKey, setPageKey] = React.useState('')
+  const [chapter, setChapter] = React.useState('setup')
+  const [comicPages, setComicPages] = React.useState([])
+  const [comicOutline, setComicOutline] = React.useState('')
+  const [comicCharacters, setComicCharacters] = React.useState([])
+  const [sceneIds, setSceneIds] = React.useState([])
+  const [comicCount, setComicCount] = React.useState(6)
+  return { ...brief, pageKey, setPageKey, chapter, setChapter, comicPages, setComicPages, comicOutline, setComicOutline, comicCharacters, setComicCharacters, sceneIds, setSceneIds, comicCount, setComicCount }
+}
+
+export function StudioView({ data, promptItem = null }) {
   const [state, setState] = React.useState(null)
   const [loadError, setLoadError] = React.useState('')
   const [recipe, setRecipe] = React.useState(null)
   const [picker, setPicker] = React.useState(null)
-  const [title, setTitle] = React.useState('')
-  const [topic, setTopic] = React.useState('')
   const [activeJobId, setActiveJobId] = React.useState('')
   const [activeJob, setActiveJob] = React.useState(null)
   const [selectedItemId, setSelectedItemId] = React.useState('')
   const [busy, setBusy] = React.useState('')
-  const [modeView, setModeView] = React.useState('single')
-  const [storyboardOpen, setStoryboardOpen] = React.useState(false)
-  const storyboardRef = React.useRef(null)
+  const [creativeMode, setModeView] = React.useState('single')
+  const isBook = creativeMode === 'book'
+  const modeView = isBook ? 'comic' : creativeMode
+  const storyLabel = isBook ? '绘本' : '漫图'
+  const [multiTab, setMultiTab] = React.useState('plan')
   const [advanced, setAdvanced] = React.useState(false)
   const [zoomed, setZoomed] = React.useState(false)
   const [historyPreview, setHistoryPreview] = React.useState(null)
+  const [promptLibrary, setPromptLibrary] = React.useState(null)
   const [seriesCount, setSeriesCount] = React.useState(4)
   const [layoutMode, setLayoutMode] = React.useState('ai')
   const [fixedLayout, setFixedLayout] = React.useState('')
@@ -780,20 +817,48 @@ export function StudioView({ data }) {
   const [recommended, setRecommended] = React.useState(null)
   const [csvOpen, setCsvOpen] = React.useState(false)
   const [csvText, setCsvText] = React.useState('')
-  const [comicCount, setComicCount] = React.useState(6)
   const [comicLayoutMode, setComicLayoutMode] = React.useState('ai')
   const [comicFixedLayout, setComicFixedLayout] = React.useState('')
-  const [comicPages, setComicPages] = React.useState([])
-  const [comicOutline, setComicOutline] = React.useState('')
-  const [comicCharacters, setComicCharacters] = React.useState([])
+  const regularDraft = useStoryDraft()
+  const bookDraft = useStoryDraft()
+  const singleDraft = useStudioBrief()
+  const seriesDraft = useStudioBrief()
+  const drafts = { single: singleDraft, series: seriesDraft, comic: regularDraft, book: bookDraft }
+  const { title, setTitle, topic, setTopic, articleId, setArticleId } = drafts[creativeMode]
+  const { chapter, setChapter, pageKey, setPageKey, comicPages, setComicPages, comicOutline, setComicOutline, comicCharacters, setComicCharacters, sceneIds, setSceneIds, comicCount, setComicCount } = isBook ? bookDraft : regularDraft
+  const [showHistory, setShowHistory] = React.useState(false)
+  const [seriesList, setSeriesList] = React.useState(false)
+  const [storyCastOpen, setStoryCastOpen] = React.useState(false)
+  const [sceneOpen, setSceneOpen] = React.useState(false)
+  const scenes = state?.scenes ?? []
+  const updateScenes = list => {
+    setState(prev => ({ ...prev, scenes: list }))
+    for (const draft of [regularDraft, bookDraft]) draft.setSceneIds(prev => prev.filter(id => list.some(scene => scene.id === id)))
+  }
+  const [characterLibrary, setCharacterLibrary] = React.useState([])
+  const [characterManagerOpen, setCharacterManagerOpen] = React.useState(false)
+  const [characterSearch, setCharacterSearch] = React.useState('')
+  const [characterCategory, setCharacterCategory] = React.useState('全部')
+  const [editingCharacter, setEditingCharacter] = React.useState(null)
+  const [resultSource, setResultSource] = React.useState(null)
+  const [loadingEditor, setLoadingEditor] = React.useState(false)
+  const visibleCharacters = characterLibrary.filter(character => {
+    if (characterCategory !== '全部' && (character.category || '未分类') !== characterCategory) return false
+    const query = characterSearch.trim().toLowerCase()
+    return !query || [character.name, character.identity, character.description, character.outfit, character.palette, ...(character.tags || [])].some(value => String(value ?? '').toLowerCase().includes(query))
+  })
   const [replanKey, setReplanKey] = React.useState('')
-  const [articleId, setArticleId] = React.useState('')
   const [stageVersionId, setStageVersionId] = React.useState('')
   const [applyDialog, setApplyDialog] = React.useState(null)
   const [editTarget, setEditTarget] = React.useState(null)
   const [zipStitch, setZipStitch] = React.useState(false)
   const [packGuideOpen, setPackGuideOpen] = React.useState(false)
   const [howtoOpen, setHowtoOpen] = React.useState(false)
+  const [howtoMode, setHowtoMode] = React.useState('single')
+  const howtoGuide = STUDIO_MODE_GUIDES.find(guide => guide.id === howtoMode) ?? STUDIO_MODE_GUIDES[0]
+  React.useEffect(() => {
+    if (promptItem) setPromptLibrary({ startItem: promptItem })
+  }, [promptItem])
   React.useEffect(() => {
     if (!howtoOpen) return
     const onKey = (event) => { if (event.key === 'Escape') { event.preventDefault(); setHowtoOpen(false) } }
@@ -825,11 +890,12 @@ export function StudioView({ data }) {
       const problem = studioStateError(next)
       if (problem) throw new Error(`${problem}，请重试`)
       setState(next)
+      setCharacterLibrary(Array.isArray(next.characters) ? next.characters : [])
       setLoadError('')
       setRecipe(prev => prev ?? recipeFromDefaults(next.options))
       return next
     } catch (err) {
-      if (!quiet) setLoadError(err?.message || '加载画室失败')
+      if (!quiet) setLoadError(err?.message || '加载图室失败')
       return null
     }
   }, [])
@@ -885,25 +951,78 @@ export function StudioView({ data }) {
   const packReady = packInfo.ready
 
   const patchRecipe = (patch) => setRecipe(prev => (prev ? { ...prev, ...patch } : prev))
+  const target = promptLibrary?.target
+  const selectedPage = target && (target.mode === 'series' ? draftCards : comicPages).find(row => row.key === target.key)
+  const promptBindings = { 主题: selectedPage?.theme || topic, 标题: selectedPage?.title || title, 内容: selectedPage?.text || topic, 比例: recipe?.ratio || '1:1' }
+  const applyPromptPick = async ({ item, text, mode }) => {
+    const value = text.trim()
+    if (!value || !recipe || (target && !selectedPage)) return false
+    const previous = (selectedPage || recipe).promptLibraryText
+    const fragment = item.type === 'fragment'
+    if (fragment && !target && recipe.promptLibraryMode !== 'raw') {
+      const extra = [recipe.extra, value].filter(Boolean).join('\n')
+      if (extra.length > 1200) { toast('追加后补充说明超过 1200 字，请先精简。', true); return false }
+      patchRecipe({ extra })
+      setAdvanced(true)
+    } else {
+      if (!fragment && (previous || (mode === 'raw' && promptBindings.主题)) && !await confirmAction(
+        mode === 'raw' ? '原始模式仅使用新提示词，不拼接主题和画风。保留原主题，继续应用？' : '替换已选提示词？原主题和分镜将保留。', { confirmText: '应用' })) return false
+      const original = previous || recipe.promptLibraryText
+      const patch = fragment && original
+        ? { promptLibraryText: `${original}\n${value}`, promptLibraryMode: selectedPage?.promptLibraryMode || recipe.promptLibraryMode }
+        : { promptLibraryText: value, promptLibraryMode: mode }
+      if (patch.promptLibraryText.length > 16000) { toast('追加后提示词超过 16000 字，请先精简。', true); return false }
+      if (!target) patchRecipe(patch)
+      else if (target.mode === 'series') patchCard(target.key, patch)
+      else patchComicPage(target.key, patch)
+    }
+    setPromptLibrary(null)
+    toast(`已应用「${item.name}」`)
+    return true
+  }
+  const openPromptLibrary = () => setPromptLibrary({ picker: true })
 
   const patchComic = (patch) => setRecipe(prev => (prev ? {
     ...prev,
     comic: { ...(prev.comic || { narration: true, bubble: true, characterRefs: [] }), ...patch },
   } : prev))
 
+  // 系列套图的图型由分镜工作区管理，配方里的图型与变体不参与多图模式
+  const seriesRecipe = React.useMemo(
+    () => (recipe ? { ...recipe, layout: 'none', layoutVariant: 1 } : {}),
+    [recipe],
+  )
+
+  const characterThumb = character => character.refDataUrl || (character.hasImage && !character.omitStandard
+    ? apiUrl(`studio/character/image?${new URLSearchParams({ id: character.id, v: character.updatedAt })}`) : '')
+  const castMember = (character, key) => ({ ...createComicCharacter(character, key), hasImage: character.hasImage, updatedAt: character.updatedAt })
+
   const comicRecipe = React.useMemo(() => {
     if (!recipe) return {}
     const prevComic = recipe.comic && typeof recipe.comic === 'object' ? recipe.comic : {}
     return {
       ...recipe,
+      mode: isBook ? 'pure-image' : 'graphic-text',
+      ratio: isBook ? '3:4' : recipe.ratio,
+      layout: 'none',
+      layoutVariant: 1,
       comic: {
         ...prevComic,
-        narration: prevComic.narration !== false,
-        bubble: prevComic.bubble !== false,
-        characterRefs: comicCharacterPayloads(comicCharacters),
+        book: isBook,
+        narration: !isBook && prevComic.narration !== false,
+        bubble: !isBook && prevComic.bubble !== false,
+        characterRefs: comicCharacterPayloads(comicCharacters).map(ref => {
+          const member = comicCharacters.find(item => (item.id || item.key) === ref.characterId)
+          return member?.omitStandard ? { ...ref, omitStandard: true } : ref
+        }),
       },
     }
-  }, [recipe, comicCharacters])
+  }, [recipe, comicCharacters, isBook])
+
+  const planningRecipe = () => ({
+    ...comicRecipe,
+    comic: { ...comicRecipe.comic, characterRefs: comicRecipe.comic.characterRefs.map(ref => ({ ...ref, refDataUrl: undefined })) },
+  })
 
   const changeProvider = (provider) => {
     const fixed = firstModelFor(options?.models, provider)
@@ -913,7 +1032,7 @@ export function StudioView({ data }) {
 
   const runCreateSingle = async () => {
     if (!recipe) return
-    const promptText = topic.trim()
+    const promptText = topic.trim() || String(recipe?.promptLibraryText || '').trim().slice(0, 4000)
     const jobTitle = title.trim() || promptText.slice(0, 28)
     const { job } = await postJson('studio/create', {
       mode: 'single',
@@ -930,10 +1049,10 @@ export function StudioView({ data }) {
 
   const generateSingle = async () => {
     if (busy) return
-    if (!topic.trim()) { toast('请先填写画面主题', true); return }
+    if (!topic.trim() && !String(recipe?.promptLibraryText || '').trim()) { toast('请先填写画面主题或选择提示词库内容', true); return }
     if (!packReady) { toast('资源包尚未就绪，请先配置本地资源目录或同步官方资源', true); return }
     const ok = await confirmAction(`将生成 1 张图片（${recipe.provider} · ${recipe.model}），是否继续？`, {
-      title: '生成单张图片', confirmText: '开始生成',
+      title: '生成图片', confirmText: '开始生成',
     })
     if (!ok) return
     setBusy('create')
@@ -953,7 +1072,8 @@ export function StudioView({ data }) {
 
   const addCard = () => {
     if (draftCards.length >= maxItems) { toast(`系列图最多 ${maxItems} 张`, true); return }
-    setDraftCards(prev => [...prev, makeCard({ title: `第 ${prev.length + 1} 张`, theme: '' })])
+    const layout = layoutMode === 'fixed' && fixedLayout ? fixedLayout : 'none'
+    setDraftCards(prev => [...prev, makeCard({ title: `第 ${prev.length + 1} 张`, theme: '', layout })])
   }
 
   const copyCard = (key) => {
@@ -972,19 +1092,25 @@ export function StudioView({ data }) {
 
   const removeCard = (key) => setDraftCards(prev => prev.filter(card => card.key !== key))
 
-  const makeComicPage = (raw) => createComicPage(raw, newId())
+  const makeComicPage = (raw) => createComicPage(isBook ? { spread: false, ...raw } : raw, newId())
 
   const patchComicPage = (key, patch) => setComicPages(prev => prev.map(page => (page.key === key ? { ...page, ...patch } : page)))
+
+  const setComicPageCharacters = (key, ids) => setComicPages(prev => prev.map(page => (page.key === key ? { ...page, characterIds: ids } : page)))
 
   const replaceComicPages = (pages) => setComicPages((Array.isArray(pages) ? pages : []).map(page => makeComicPage(page)))
 
   const addComicPage = () => {
-    if (comicPages.length >= maxItems) { toast(`漫图最多 ${maxItems} 页`, true); return }
-    setComicPages(prev => [...prev, makeComicPage({ title: `第 ${prev.length + 1} 页`, theme: '' })])
+    if (comicPages.length >= maxItems) { toast(`${storyLabel}最多 ${maxItems} 幅`, true); return }
+    const layout = isBook ? 'none' : comicLayoutMode === 'fixed' && comicFixedLayout ? comicFixedLayout : 'SB-002'
+    const page = makeComicPage({ title: `第 ${comicPages.length + 1} 页`, theme: '', layout })
+    setComicPages(prev => [...prev, page])
+    setPageKey(page.key)
+    setChapter('pages')
   }
 
   const copyComicPage = (key) => {
-    if (comicPages.length >= maxItems) { toast(`漫图最多 ${maxItems} 页`, true); return }
+    if (comicPages.length >= maxItems) { toast(`${storyLabel}最多 ${maxItems} 幅`, true); return }
     setComicPages(prev => {
       const index = prev.findIndex(page => page.key === key)
       if (index < 0) return prev
@@ -1006,13 +1132,82 @@ export function StudioView({ data }) {
 
   const patchComicCharacter = (key, patch) => setComicCharacters(prev => prev.map(item => (item.key === key ? { ...item, ...patch } : item)))
 
-  const removeComicCharacter = (key) => setComicCharacters(prev => prev.filter(item => item.key !== key))
+  const replaceCastMember = (member, replacement) => {
+    const before = member.id || member.key
+    setComicCharacters(prev => prev.flatMap(item => item.key !== member.key ? [item] : replacement ? [{ ...castMember(replacement, member.key), useReferences: member.useReferences }] : []))
+    setComicPages(prev => prev.map(page => !page.characterIds?.includes(before) ? page : {
+      ...page, characterIds: page.characterIds.flatMap(id => id !== before ? [id] : replacement ? [replacement.id] : []),
+    }))
+  }
+
+  const invalidComicCharacterIds = React.useMemo(() => {
+    const valid = new Set(characterLibrary.map(item => item.id))
+    return comicCharacters.filter(item => item.id && !valid.has(item.id)).map(item => item.id)
+  }, [characterLibrary, comicCharacters])
+
+  const addLibraryCharacter = (character) => {
+    if (comicCharacters.length >= COMIC_CHARACTER_LIMIT) { toast(`角色设定最多 ${COMIC_CHARACTER_LIMIT} 个`, true); return }
+    if (comicCharacters.some(item => item.id && item.id === character.id)) return
+    setComicCharacters(prev => [...prev, castMember(character, newId())])
+    setChapter('cast')
+    if (!isBook) setModeView('comic')
+    setMultiTab('plan')
+  }
+
+  const closeCharacters = () => {
+    setResultSource(null)
+    setCharacterManagerOpen(false)
+    setCharacterSearch('')
+    setCharacterCategory('全部')
+  }
+
+  const openCharacterEditor = async (member = {}) => {
+    if (loadingEditor) return
+    setLoadingEditor(true)
+    try {
+      const [detail, result] = await Promise.all([
+        member.id ? getJson(`studio/character/detail?id=${encodeURIComponent(member.id)}`) : null,
+        resultSource ? getJson(`studio/character/result?${new URLSearchParams(resultSource)}`) : null,
+      ])
+      const draft = createComicCharacter(detail?.character ?? member, member.key || newId())
+      if (member.key) {
+        draft.name = member.name
+        draft.description = member.description
+        if (member.refDataUrl || member.omitStandard) draft.refDataUrl = member.refDataUrl
+      }
+      if (result) draft.refDataUrl = result.refDataUrl
+      setEditingCharacter(draft)
+    } catch (err) { toast(err.message, true) } finally { setLoadingEditor(false) }
+  }
+
+  const saveLibraryCharacter = async character => {
+    const { character: saved } = await postJson('studio/character/save', character)
+    setCharacterLibrary(prev => [saved, ...prev.filter(item => item.id !== saved.id)])
+    const member = comicCharacters.find(item => item.id === saved.id || item.key === editingCharacter.key)
+    if (member) replaceCastMember(member, saved)
+    setEditingCharacter(null)
+    setCharacterSearch('')
+    setCharacterCategory('全部')
+    if (resultSource) { setResultSource(null); setCharacterManagerOpen(false) }
+    toast('角色已保存到角色库')
+  }
+
+  const deleteLibraryCharacter = async (id) => {
+    const character = characterLibrary.find(item => item.id === id)
+    if (!character || !await confirmAction(`确定删除角色「${character.name}」吗？删除后不会影响已经生成的漫图。`, { title: '删除角色', confirmText: '删除', cancelText: '取消', danger: true })) return
+    try {
+      await postJson('studio/character/delete', { id })
+      setCharacterLibrary(prev => prev.filter(item => item.id !== id))
+      setCharacterCategory('全部')
+      toast('角色已从角色库删除')
+    } catch (err) { toast(err?.message || '删除角色失败', true) }
+  }
 
   const onComicCharacterFile = (key, file) => {
     if (!/^image\/(png|jpeg|webp)$/i.test(file.type || '')) { toast('角色参考图仅支持 PNG、JPEG 或 WebP 格式', true); return }
     if (file.size > 24 * 1024 * 1024) { toast('参考图过大，请压缩到 24MB 以内后再使用', true); return }
     const reader = new FileReader()
-    reader.onload = () => patchComicCharacter(key, { refDataUrl: String(reader.result || '') })
+    reader.onload = () => patchComicCharacter(key, { refDataUrl: String(reader.result || ''), omitStandard: false })
     reader.onerror = () => toast('读取角色参考图失败', true)
     reader.readAsDataURL(file)
   }
@@ -1029,6 +1224,7 @@ export function StudioView({ data }) {
     const topicText = topic.trim()
     if (!topicText) { toast('请先填写系列母题', true); return }
     if (layoutMode === 'fixed' && !fixedLayout) { toast('请选择固定图型', true); return }
+    if (draftCards.length && !await confirmAction('重新规划会替换当前套图，包括手动编辑的内容。', { title: '重新规划套图？', confirmText: '重新规划' })) return
     setBusy('plan')
     try {
       const result = await postJson('studio/plan', {
@@ -1038,39 +1234,63 @@ export function StudioView({ data }) {
         layoutMode,
         fixedLayout: layoutMode === 'fixed' ? fixedLayout : '',
         layoutRequirement: layoutRequirement.trim(),
-        recipe: recipe ? { ...recipe } : {},
+        recipe: seriesRecipe,
       })
       const cards = Array.isArray(result?.cards) ? result.cards : []
       replaceCards(cards)
       setSeriesOutline(String(result?.seriesOutline ?? '').slice(0, 420))
-      setRecommended(result?.recommended ?? null)
+      const rec = result?.recommended
+      if (rec && typeof rec === 'object') {
+        const { layout: _layout, layoutVariant: _layoutVariant, ...visual } = rec
+        setRecommended(Object.keys(visual).length ? visual : null)
+      } else {
+        setRecommended(null)
+      }
       toast(result?.source === 'ai' ? `AI 已规划 ${cards.length} 张分镜` : `未调用模型，已生成 ${cards.length} 张占位草稿`)
     } catch (err) {
       toast(err?.message || '规划失败', true)
     } finally { setBusy('') }
   }
 
+  const applyStoryCast = async selected => {
+    if (selected.length + comicCharacters.length > COMIC_CHARACTER_LIMIT) throw new Error('本篇最多 3 位角色，请减少勾选。')
+    const { cast, characters } = await postJson('studio/character/confirm', { characters: selected })
+    setCharacterLibrary(characters)
+    setComicCharacters(prev => [...prev, ...cast.map(c => castMember(c, newId()))])
+    setStoryCastOpen(false)
+    toast(`已加入 ${cast.length} 位角色，点击「${isBook ? 'AI 故事分页' : 'AI 规划分镜'}」自动安排出场`)
+  }
+
   const planComicDraft = async () => {
     if (busy) return
     const source = topic.trim()
     if (!source) { toast('请先填写故事梗概或原文', true); return }
-    if (comicLayoutMode === 'fixed' && !comicFixedLayout) { toast('请选择固定图型', true); return }
+    if (!isBook && comicLayoutMode === 'fixed' && !comicFixedLayout) { toast('请选择固定图型', true); return }
+    if (invalidComicCharacterIds.length) { toast('请先重新绑定或移出失效角色', true); return }
     const charProblem = validateComicCharacters(comicCharacters)
     if (charProblem) { toast(charProblem, true); return }
+    if (comicPages.length && !await confirmAction('重新规划将替换当前分镜和手动调整的出场角色。', { title: '重新规划分镜？', confirmText: '重新规划' })) return
     setBusy('plan-comic')
     try {
       const result = await postJson('studio/plan', {
         mode: 'comic',
         source,
         count: comicCount,
-        layoutMode: comicLayoutMode,
-        fixedLayout: comicLayoutMode === 'fixed' ? comicFixedLayout : '',
-        recipe: comicRecipe,
+        sceneIds,
+        layoutMode: isBook ? 'ai' : comicLayoutMode,
+        fixedLayout: !isBook && comicLayoutMode === 'fixed' ? comicFixedLayout : '',
+        recipe: planningRecipe(),
       })
       const pages = Array.isArray(result?.pages) ? result.pages : []
+      if (comicPages.length && (result.source !== 'ai' || !pages.length)) {
+        toast('未获得有效分镜，已保留原分镜和出场安排。', true)
+        return
+      }
       replaceComicPages(pages)
+      setChapter('pages')
       setComicOutline(String(result?.outline ?? '').slice(0, 420))
-      toast(result?.source === 'ai' ? `AI 已规划 ${pages.length} 页分镜` : `未调用模型，已生成 ${pages.length} 页占位草稿`)
+      const assigned = pages.filter(page => Array.isArray(page.characterIds)).length
+      toast(result?.source === 'ai' ? `AI 已规划 ${pages.length} 页分镜${comicCharacters.length ? `，其中 ${assigned} 页已分配角色，其余默认全员` : ''}` : `未获得有效分镜，已生成 ${pages.length} 页占位草稿`)
     } catch (err) {
       toast(err?.message || '规划失败', true)
     } finally { setBusy('') }
@@ -1088,13 +1308,14 @@ export function StudioView({ data }) {
         pages: comicPages.map(comicPagePayload),
         pageIndex: index,
         outline: comicOutline.trim(),
-        layoutMode: comicLayoutMode,
-        fixedLayout: comicLayoutMode === 'fixed' ? comicFixedLayout : '',
-        recipe: comicRecipe,
+        layoutMode: isBook ? 'ai' : comicLayoutMode,
+        fixedLayout: !isBook && comicLayoutMode === 'fixed' ? comicFixedLayout : '',
+        recipe: planningRecipe(),
       })
       const next = result?.page
-      if (next && typeof next === 'object') {
+      if (result.source === 'ai' && next && typeof next === 'object') {
         patchComicPage(page.key, {
+          ...(page.characterIds == null && Array.isArray(next.characterIds) ? { characterIds: next.characterIds } : {}),
           title: String(next.title ?? '').slice(0, 60),
           theme: String(next.theme ?? '').slice(0, 300),
           text: String(next.text ?? '').slice(0, 400),
@@ -1112,8 +1333,14 @@ export function StudioView({ data }) {
 
   const generateComic = async (sampleOnly) => {
     if (busy || !recipe) return
+    const castIds = new Set(comicCharacters.map(c => c.id || c.key))
+    const invalidPage = comicPages.findIndex(page => page.characterIds?.some(id => !castIds.has(id)))
+    if (invalidPage >= 0) { toast(`请先处理第 ${invalidPage + 1} 页失效的出场角色`, true); return }
+    const missingScene = comicPages.findIndex(page => page.sceneId && !scenes.some(s => s.id === page.sceneId))
+    if (missingScene >= 0) { toast(`第 ${missingScene + 1} 页的场景已失效，请重新选择或取消绑定`, true); return }
     const problem = validateComicPages(comicPages, maxItems)
     if (problem) { toast(problem, true); return }
+    if (invalidComicCharacterIds.length) { toast('请先重新绑定或移出失效角色', true); return }
     const charProblem = validateComicCharacters(comicCharacters)
     if (charProblem) { toast(charProblem, true); return }
     if (!packReady) { toast('资源包尚未就绪，请先配置本地资源目录或同步官方资源', true); return }
@@ -1122,13 +1349,13 @@ export function StudioView({ data }) {
       ? await confirmAction(`将先生成第 1 页样张（${recipe.provider} · ${recipe.model}），确认满意后再生成其余 ${Math.max(count - 1, 0)} 页。`, {
         title: '先出样张', confirmText: '生成样张',
       })
-      : await confirmAction(`将生成 ${count} 页漫图（${recipe.provider} · ${recipe.model}），是否继续？`, {
-        title: '生成全套漫图', confirmText: '开始生成',
+      : await confirmAction(`将生成 ${count} 幅${storyLabel}插画（${recipe.provider} · ${recipe.model}），是否继续？`, {
+        title: `生成全套${storyLabel}`, confirmText: '开始生成',
       })
     if (!ok) return
     setBusy(sampleOnly ? 'sample' : 'create')
     try {
-      const jobTitle = title.trim() || topic.trim().slice(0, 28) || `漫图 ${count} 页`
+      const jobTitle = title.trim() || topic.trim().slice(0, 28) || `${storyLabel} ${count} 幅`
       const { job } = await postJson('studio/create', {
         mode: 'comic',
         title: jobTitle,
@@ -1140,10 +1367,10 @@ export function StudioView({ data }) {
         page: { sampleOnly: !!sampleOnly, anchorIndex: 0 },
       })
       await postJson('studio/start', { id: job.id, sampleOnly: !!sampleOnly })
-      setComicCharacters(prev => prev.map(item => ({ ...item, refDataUrl: '' })))
       await openJob(job.id)
+      setMultiTab('preview')
       await refresh({ quiet: true })
-      toast(sampleOnly ? '样张生成中，完成后可确认再生成其余页' : '已开始生成漫图')
+      toast(sampleOnly ? '样张生成中，完成后可确认再生成其余页' : `已开始生成${storyLabel}`)
     } catch (err) {
       toast(err?.message || '生成失败', true)
     } finally { setBusy('') }
@@ -1200,12 +1427,13 @@ export function StudioView({ data }) {
         topic: topic.trim(),
         ...(articleId ? { articleId } : {}),
         seriesOutline: seriesOutline.trim(),
-        recipe: { ...recipe },
+        recipe: seriesRecipe,
         items: draftCards.map(draftCardPayload),
         page: { sampleOnly: !!sampleOnly, anchorIndex: 0 },
       })
       await postJson('studio/start', { id: job.id, sampleOnly: !!sampleOnly })
       await openJob(job.id)
+      setMultiTab('preview')
       await refresh({ quiet: true })
       toast(sampleOnly ? '样张生成中，完成后可确认再生成其余' : '已开始生成系列套图')
     } catch (err) {
@@ -1245,7 +1473,7 @@ export function StudioView({ data }) {
         toast(`配方文件包含 ${parsed.total} 张分镜，系列图最多 ${maxItems} 张，请删减后再导入`, true)
         return
       }
-      const rawComic = doc?.recipe?.comic && typeof doc.recipe.comic === 'object' ? doc.recipe.comic : null
+      const rawComic = doc?.recipe?.comic ?? doc?.comic
       setRecipe(prev => {
         if (!prev) return prev
         const next = { ...prev, ...parsed.fields }
@@ -1253,39 +1481,39 @@ export function StudioView({ data }) {
           next.comic = {
             narration: rawComic.narration !== false,
             bubble: rawComic.bubble !== false,
-            characterRefs: Array.isArray(rawComic.characterRefs) ? rawComic.characterRefs : [],
+            characterRefs: [],
           }
         }
         return next
       })
-      if (parsed.title) setTitle(parsed.title.slice(0, 120))
-      if (parsed.topic) setTopic(parsed.topic.slice(0, 4000))
-      if (parsed.outline) setSeriesOutline(parsed.outline)
-      const isComicDoc = doc?.mode === 'comic' || Boolean(rawComic)
-      if (isComicDoc) {
+      const importingBook = parsed.characters && rawComic?.book === true
+      const destination = parsed.characters ? (importingBook ? bookDraft : regularDraft) : parsed.cards.length ? seriesDraft : drafts[creativeMode]
+      if (parsed.title) destination.setTitle(parsed.title.slice(0, 120))
+      if (parsed.topic) destination.setTopic(parsed.topic.slice(0, parsed.characters ? 8000 : 4000))
+      if (parsed.characters) {
         if (parsed.cards.length) {
-          setComicPages(parsed.cards.map(card => makeComicPage({
-            title: card.title,
-            theme: card.theme,
-            text: card.text,
+          destination.setComicPages(parsed.cards.map(card => makeComicPage({
+            ...card,
             layout: card.layout === 'none' ? '' : card.layout,
             ...(card.layoutVariant !== undefined ? { layoutVariant: card.layoutVariant } : {}),
           })))
         }
-        if (rawComic) {
-          const chars = Array.isArray(rawComic.characterRefs)
-            ? rawComic.characterRefs.filter(c => c && typeof c === 'object' && c.name && c.description)
-            : []
-          setComicCharacters(chars.slice(0, COMIC_CHARACTER_LIMIT).map(c => createComicCharacter({ name: c.name, description: c.description }, newId())))
-        }
-        if (parsed.outline) setComicOutline(parsed.outline)
-        setModeView('comic')
+        destination.setSceneIds([...new Set(parsed.cards.map(card => card.sceneId).filter(id => scenes.some(s => s.id === id)))])
+        destination.setComicCharacters(parsed.characters.map(c => {
+          const entry = characterLibrary.find(item => item.id === c.id)
+          return { ...c, hasImage: entry?.hasImage, updatedAt: entry?.updatedAt }
+        }))
+        setMultiTab('plan')
+        destination.setChapter(parsed.cards.length ? 'pages' : 'cast')
+        destination.setComicOutline(parsed.outline || '')
+        setModeView(importingBook ? 'book' : 'comic')
         setRecommended(null)
-        toast(parsed.cards.length ? `已导入配方与 ${parsed.cards.length} 页漫图分镜` : '已导入配方')
+        toast(parsed.cards.length ? `已导入配方与 ${parsed.cards.length} 幅${importingBook ? '绘本' : '漫图'}分镜` : '已导入配方')
         return
       }
       if (parsed.cards.length) {
         setDraftCards(parsed.cards.map(card => ({ ...card, key: newId() })))
+        setMultiTab('plan')
         setSeriesOutline(parsed.outline)
         setModeView('series')
         setRecommended(null)
@@ -1301,7 +1529,7 @@ export function StudioView({ data }) {
   const jobAction = async (kind, payload = {}, confirmText = '') => {
     if (!activeJob) return
     if (confirmText) {
-      const ok = await confirmAction(confirmText, { title: '画室操作', confirmText: '继续' })
+      const ok = await confirmAction(confirmText, { title: '图室操作', confirmText: '继续' })
       if (!ok) return
     }
     setBusy(kind)
@@ -1345,7 +1573,7 @@ export function StudioView({ data }) {
 
   const deleteJob = async () => {
     if (!activeJob) return
-    const ok = await confirmAction('删除这个画室任务及其全部图片？此操作不可撤销。', {
+    const ok = await confirmAction('删除这个图室任务及其全部图片？此操作不可撤销。', {
       title: '删除任务', confirmText: '删除', danger: true,
     })
     if (!ok) return
@@ -1386,7 +1614,7 @@ export function StudioView({ data }) {
     setBusy('apply')
     try {
       await postJson('studio/apply', applyPayload({ jobId: activeJob.id, itemId: item.id, target: 'library' }))
-      toast('已存入图库（画室原图保持不变）')
+      toast('已存入图库（图室原图保持不变）')
     } catch (err) {
       toast(err?.message || '存入图库失败', true)
     } finally { setBusy('') }
@@ -1426,15 +1654,15 @@ export function StudioView({ data }) {
   }
 
   if (screen === 'loading') {
-    return <main className="ws-page ws-studio-page"><div className="ws-studio-loading"><span className="ws-shimmer">正在打开画室…</span></div></main>
+    return <main className="ws-page ws-studio-page"><div className="ws-studio-loading"><span className="ws-shimmer">正在打开图室…</span></div></main>
   }
   if (screen === 'error') {
-    const message = loadError || studioStateError(state) || '加载画室失败'
+    const message = loadError || studioStateError(state) || '加载图室失败'
     return (
       <main className="ws-page ws-studio-page">
         <div className="ws-studio-loading">
           <div className="ws-studio-error" role="alert">
-            <span>画室加载失败：{message}，4 秒后自动重试。</span>
+            <span>图室加载失败：{message}，4 秒后自动重试。</span>
             <button type="button" className="ws-btn" onClick={() => void refresh()}>立即重试</button>
           </div>
         </div>
@@ -1451,20 +1679,20 @@ export function StudioView({ data }) {
   const visibleCount = modeView === 'single' ? 1 : modeView === 'series' ? draftCards.length : modeView === 'comic' ? comicPages.length : 0
   const itemUnit = activeJob?.mode === 'comic' ? '页' : '张'
   const isSingle = modeView === 'single'
+  const isMulti = !isSingle
   const generateBatch = modeView === 'series' ? generateSeries : generateComic
-  const revealStoryboard = () => {
-    if (storyboardOpen) return
-    setStoryboardOpen(true)
-    setTimeout(() => storyboardRef.current?.scrollIntoView({ block: 'nearest' }), 60)
-  }
-  const toggleStoryboard = () => {
-    if (storyboardOpen) setStoryboardOpen(false)
-    else revealStoryboard()
-  }
+  const isSeries = modeView === 'series'
+  const currentPage = comicPages.find(page => page.key === pageKey) || comicPages[0]
+  const planDraft = isSeries ? planSeriesDraft : planComicDraft
+  const planLabel = isSeries ? 'AI 规划套图' : isBook ? 'AI 故事分页' : 'AI 规划分镜'
+  const needsPlan = isMulti && !visibleCount
+  const planning = busy === 'plan' || busy === 'plan-comic'
+  const historyVisible = showHistory || isSingle || multiTab === 'preview'
   const applyGuideExample = (modeId, exampleTopic) => {
     setModeView(modeId)
-    setStoryboardOpen(false)
-    setTopic(exampleTopic)
+    if (modeId !== 'single') setMultiTab('plan')
+    const destination = drafts[modeId]
+    destination.setTopic(exampleTopic)
     setHowtoOpen(false)
     toast('已填入示例主题，可按需修改后生成')
   }
@@ -1473,15 +1701,28 @@ export function StudioView({ data }) {
     <>
       <header className="ws-studio-top">
         <div className="ws-studio-top-title">
-          <span className="ws-studio-badge">画室</span>
-          <div>
-            <h1>画室</h1>
-            <p className={`ws-studio-pack-line${packReady ? '' : ' is-warn'}`}>{packInfo.text}</p>
+          <h1>图室</h1>
+          <div className="ws-studio-mode-tabs" role="group" aria-label="创作模式">
+            {STUDIO_MODES_VIEW.map(m => (
+              <button key={m.id} type="button" aria-pressed={creativeMode === m.id}
+                className={`ws-studio-mode-tab${creativeMode === m.id ? ' is-active' : ''}`}
+                onClick={() => { if (creativeMode !== m.id) { setModeView(m.id); setMultiTab('plan') } }}>
+                {m.label}
+              </button>
+            ))}
           </div>
         </div>
         <div className="ws-studio-top-actions">
-          {catalog?.attribution ? <span className="ws-muted ws-small" title={attributionText(catalog.attribution)}>画风来源：{attributionText(catalog.attribution)}</span> : null}
-          <button type="button" className="ws-btn ws-btn-line" aria-haspopup="dialog" onClick={() => setHowtoOpen(true)}>使用说明</button>
+          {isMulti && multiTab === 'plan' && <button type="button" className="ws-btn ws-btn-line" aria-expanded={showHistory} onClick={() => setShowHistory(v => !v)}>{showHistory ? '收起历史' : '任务与历史'}</button>}
+          <button type="button" className="ws-btn ws-btn-line" onClick={() => setCharacterManagerOpen(true)}>角色库{characterLibrary.length ? ` · ${characterLibrary.length}` : ''}</button>
+          <button type="button" className="ws-btn ws-btn-line" onClick={openPromptLibrary}>提示词库</button>
+          <button type="button" className="ws-btn ws-btn-line" disabled={!topic.trim() && !recipe?.promptLibraryText && !recipe?.extra} onClick={() => setPromptLibrary({ initial: {
+            name: title || topic.slice(0, 28), type: recipe.promptLibraryMode === 'raw' ? 'full' : 'template',
+            content: recipe.promptLibraryMode === 'raw' ? recipe.promptLibraryText : [topic, recipe.promptLibraryText, recipe.extra].filter(Boolean).join('\n'),
+            model: recipe.model ? `${recipe.provider}:${recipe.model}` : '', ratio: recipe.ratio, quality: recipe.resolution,
+          } })}>存入提示词库</button>
+          <button type="button" className="ws-btn ws-btn-line" aria-haspopup="dialog" onClick={() => setSceneOpen(true)}>场景库</button>
+          <button type="button" className="ws-btn ws-btn-line" aria-haspopup="dialog" onClick={() => { setHowtoMode(creativeMode); setHowtoOpen(true) }}>使用说明</button>
           <button type="button" className="ws-btn ws-btn-line" onClick={() => setPackGuideOpen(v => !v)}>{packGuideOpen ? '收起资源包' : '资源包'}</button>
           <button type="button" className="ws-btn ws-btn-line" onClick={() => void refresh()}>刷新</button>
         </div>
@@ -1493,23 +1734,14 @@ export function StudioView({ data }) {
         </div>
       ) : null}
       {(!packReady || packGuideOpen) && catalog ? (
-        <PackGuide pack={catalog} onRefresh={() => refresh()} />
+        <div>
+          <p className={`ws-studio-pack-line${packReady ? '' : ' is-warn'}`}>{packInfo.text}{catalog.attribution && ` · 画风来源：${attributionText(catalog.attribution)}`}</p>
+          <PackGuide pack={catalog} onRefresh={() => refresh()} />
+        </div>
       ) : null}
-      <div className="ws-studio-mode-tabs" role="tablist" aria-label="创作模式">
-        {STUDIO_MODES_VIEW.map(m => (
-          <button
-            key={m.id}
-            type="button"
-            role="tab"
-            aria-selected={modeView === m.id}
-            className={`ws-studio-mode-tab${modeView === m.id ? ' is-active' : ''}`}
-            onClick={() => { if (modeView !== m.id) { setModeView(m.id); setStoryboardOpen(false) } }}
-          >{m.label}</button>
-        ))}
-      </div>
-      <div className="ws-studio-compose">
+      <div className="ws-studio-compose" key={creativeMode}>
         <label className="ws-studio-compose-field">
-          <span>标题</span>
+          <span>{modeView === 'series' ? '系列名称' : isBook ? '绘本书名' : modeView === 'comic' ? '漫图名称' : '图片名称'}</span>
           <input className="ws-studio-input" type="text" value={title} maxLength={120} placeholder="可选，默认取主题前几个字" onChange={(event) => setTitle(event.target.value)} />
         </label>
         <label className="ws-studio-compose-field is-grow">
@@ -1527,6 +1759,12 @@ export function StudioView({ data }) {
             onChange={(event) => setTopic(event.target.value)}
           />
         </label>
+        {recipe?.promptLibraryText ? (
+          <label className="ws-studio-compose-field is-grow">
+            <span>已选提示词 · {recipe.promptLibraryMode === 'raw' ? '原始模式（不拼接主题）' : '融合模式'} <button type="button" className="ws-btn ws-btn-line" onClick={() => patchRecipe({ promptLibraryText: '', promptLibraryMode: '' })}>移除</button></span>
+            <textarea className="ws-studio-input ws-studio-textarea" rows={2} value={recipe.promptLibraryText} onChange={event => patchRecipe({ promptLibraryText: event.target.value })} aria-label="已选提示词" />
+          </label>
+        ) : null}
         <label className="ws-studio-compose-field ws-studio-article-field">
           <span>从稿件带入</span>
           <select
@@ -1539,42 +1777,30 @@ export function StudioView({ data }) {
             {liveArticles.map(a => <option key={a.id} value={a.id}>{a.title || '未命名稿件'}</option>)}
           </select>
         </label>
-        <span className="ws-studio-count">{modeView === 'comic' ? '页数' : '张数'} {visibleCount}/{maxItems}</span>
         <div className="ws-studio-compose-actions" role="group" aria-label="生成操作">
-          <button type="button" className="ws-btn ws-btn-dark" disabled={Boolean(busy) || !packReady} onClick={() => void (isSingle ? generateSingle() : generateBatch(false))}>
-            {isSingle ? (busy === 'create' ? '生成中…' : '生成单张') : (busy === 'create' ? '提交中…' : '生成全套')}
+          <button type="button" className="ws-btn ws-btn-dark is-primary" disabled={Boolean(busy) || !packReady} onClick={() => {
+            if (needsPlan) { setMultiTab('plan'); void planDraft() }
+            else if (isSingle) void generateSingle()
+            else void generateBatch(false)
+          }}>
+            {planning ? '规划中…' : busy === 'create' ? '生成中…' : needsPlan ? planLabel : isSingle ? '生成图片' : `生成全套 · ${visibleCount}${isSeries ? '张' : '页'}`}
           </button>
-          {!isSingle ? (
+          {isMulti && !needsPlan ? (
             <button type="button" className="ws-btn ws-btn-line" disabled={Boolean(busy) || !packReady} onClick={() => void generateBatch(true)}>
               {busy === 'sample' ? '生成样张中…' : '先出样张'}
             </button>
           ) : null}
         </div>
-        <label className="ws-btn ws-btn-line">
-          导入配方
-          <input
-            type="file"
-            accept="application/json,.json"
-            hidden
-            onChange={(event) => {
-              const file = event.target.files?.[0]
-              event.target.value = ''
-              if (file) void importRecipeFile(file)
-            }}
-          />
-        </label>
-        <button type="button" className="ws-btn ws-btn-line" disabled={!activeJob || busy === 'export'} onClick={() => void exportRecipe()}>导出配方</button>
       </div>
     </>
   )
 
   const storyboard = modeView === 'series' ? (
-        <section ref={storyboardRef} className={`ws-studio-series${storyboardOpen ? '' : ' is-collapsed'}`} aria-label="系列分镜草稿">
-          <div className="ws-studio-series-head">
-            <h2>系列分镜草稿（{draftCards.length}/{maxItems}）</h2>
-            <div className="ws-studio-series-controls">
+        <section className="ws-studio-board" aria-label="系列分镜草稿">
+          <div className="ws-studio-board-body">
+            <div className="ws-studio-board-block ws-studio-board-setup">
               <label className="ws-studio-inline-field">
-                <span>张数</span>
+                <span>规划张数</span>
                 <input
                   className="ws-studio-input ws-studio-num"
                   type="number"
@@ -1601,157 +1827,161 @@ export function StudioView({ data }) {
                   />
                 </div>
               ) : null}
-              <button type="button" className="ws-btn ws-btn-dark ws-studio-series-peek" disabled={busy === 'plan'} onClick={() => { revealStoryboard(); void planSeriesDraft() }}>
-                {busy === 'plan' ? '规划中…' : 'AI 规划分镜'}
-              </button>
-              <button type="button" className="ws-btn ws-btn-line" onClick={() => { setStoryboardOpen(true); setCsvOpen(v => !v) }}>
-                {csvOpen ? '收起 CSV 导入' : 'CSV 导入'}
-              </button>
-              <button type="button" className="ws-btn ws-btn-line" onClick={() => { setStoryboardOpen(true); addCard() }}>添加一张</button>
-              <button type="button" className="ws-btn ws-btn-line ws-studio-series-toggle" aria-expanded={storyboardOpen} onClick={toggleStoryboard}>
-                {storyboardOpen ? '收起分镜草稿' : '展开分镜草稿'}
-              </button>
+              <label className="ws-studio-inline-field ws-studio-board-req">
+                <span>图型要求（可选）</span>
+                <input
+                  className="ws-studio-input"
+                  type="text"
+                  value={layoutRequirement}
+                  maxLength={600}
+                  placeholder="例如：每张都带右下角小标题；统一不出现人物"
+                  onChange={(event) => setLayoutRequirement(event.target.value)}
+                  aria-label="图型要求"
+                />
+              </label>
             </div>
-          </div>
-          {storyboardOpen ? (
-            <>
-          <label className="ws-studio-compose-field is-wide">
-            <span>图型要求（可选）</span>
-            <input
-              className="ws-studio-input"
-              type="text"
-              value={layoutRequirement}
-              maxLength={600}
-              placeholder="例如：每张都带右下角小标题；前两张用大留白；统一不出现人物"
-              onChange={(event) => setLayoutRequirement(event.target.value)}
-              aria-label="图型要求"
-            />
-          </label>
-          {recommended ? (
-            <div className="ws-studio-recommend" role="status">
-              <span>AI 推荐：{recommendedText(recommended)}</span>
-              <button type="button" className="ws-btn ws-btn-line" onClick={applyRecommended}>采用推荐</button>
-              <button type="button" className="ws-btn ws-btn-line" onClick={() => setRecommended(null)}>忽略</button>
-            </div>
-          ) : null}
-          {csvOpen ? (
-            <div className="ws-studio-csv">
-              <p className="ws-muted ws-small">首行可为表头（主题 / 标题 / 文案 / 图型），也兼容无表头（按 主题,文案,图型 列序）；最多 {maxItems} 行，超过会整体拒绝、不会截断。</p>
+            {recommended ? (
+              <div className="ws-studio-recommend" role="status">
+                <span>AI 推荐：{recommendedText(recommended)}</span>
+                <button type="button" className="ws-btn ws-btn-line" onClick={applyRecommended}>采用推荐</button>
+                <button type="button" className="ws-btn ws-btn-line" onClick={() => setRecommended(null)}>忽略</button>
+              </div>
+            ) : null}
+            {csvOpen ? (
+              <div className="ws-studio-csv">
+                <p className="ws-muted ws-small">首行可为表头（主题 / 标题 / 文案 / 图型），也兼容无表头（按 主题,文案,图型 列序）；最多 {maxItems} 行，超过会整体拒绝、不会截断。</p>
+                <textarea
+                  className="ws-studio-input ws-studio-textarea"
+                  value={csvText}
+                  rows={4}
+                  placeholder={'主题,文案,图型\n雨夜霓虹下的便利店,尝试新品咖啡,SC-001'}
+                  onChange={(event) => setCsvText(event.target.value)}
+                  aria-label="CSV 内容"
+                />
+                <div className="ws-studio-csv-actions">
+                  <button type="button" className="ws-btn ws-btn-dark" disabled={busy === 'csv'} onClick={() => void importCsvText(csvText)}>
+                    {busy === 'csv' ? '导入中…' : '导入 CSV'}
+                  </button>
+                  <label className="ws-btn ws-btn-line">
+                    选择 CSV 文件
+                    <input
+                      type="file"
+                      accept=".csv,.tsv,text/csv,text/plain"
+                      hidden
+                      onChange={(event) => {
+                        const file = event.target.files?.[0]
+                        event.target.value = ''
+                        if (file) void onCsvFile(file)
+                      }}
+                    />
+                  </label>
+                  <button type="button" className="ws-btn ws-btn-line" onClick={() => { setCsvOpen(false); setCsvText('') }}>取消</button>
+                </div>
+              </div>
+            ) : null}
+            {draftCards.length ? (
+              <ol className="ws-studio-draft-list">
+                {draftCards.map((card, index) => (
+                  <li key={card.key} className="ws-studio-draft-card">
+                    <div className="ws-studio-draft-row">
+                      <span className="ws-studio-draft-index">{index + 1}</span>
+                      <input
+                        className="ws-studio-input ws-studio-draft-title"
+                        type="text"
+                        value={card.title}
+                        maxLength={60}
+                        placeholder="标题（可选）"
+                        aria-label={`第 ${index + 1} 张标题`}
+                        onChange={(event) => patchCard(card.key, { title: event.target.value })}
+                      />
+                      <div className="ws-studio-draft-ops">
+                        <button type="button" className="ws-btn ws-btn-line" title="前移" aria-label={`第 ${index + 1} 张前移`} disabled={index === 0} onClick={() => moveCard(card.key, -1)}>↑</button>
+                        <button type="button" className="ws-btn ws-btn-line" title="后移" aria-label={`第 ${index + 1} 张后移`} disabled={index === draftCards.length - 1} onClick={() => moveCard(card.key, 1)}>↓</button>
+                        <button type="button" className="ws-btn ws-btn-line" aria-label={`复制第 ${index + 1} 张`} onClick={() => copyCard(card.key)}>复制</button>
+                        <button type="button" className="ws-btn ws-btn-line" aria-label={`删除第 ${index + 1} 张`} onClick={() => removeCard(card.key)}>删除</button>
+                      </div>
+                    </div>
+                    <textarea
+                      className="ws-studio-input ws-studio-textarea ws-studio-draft-theme"
+                      value={card.theme}
+                      maxLength={300}
+                      rows={2}
+                      placeholder="画面主题：描述这一张看得见的画面、动作与氛围"
+                      aria-label={`第 ${index + 1} 张主题`}
+                      onChange={(event) => patchCard(card.key, { theme: event.target.value })}
+                    />
+                    <div className="ws-studio-draft-meta">
+                      <input
+                        className="ws-studio-input ws-studio-draft-text"
+                        type="text"
+                        value={card.text}
+                        maxLength={600}
+                        placeholder="画面文案/文字（纯图可留空）"
+                        aria-label={`第 ${index + 1} 张文案`}
+                        onChange={(event) => patchCard(card.key, { text: event.target.value })}
+                      />
+                      <button type="button" className="ws-btn ws-btn-line" onClick={() => setPromptLibrary({ target: { mode: 'series', key: card.key } })}>提示词库</button>
+                      {card.promptLibraryText && <PagePrompt row={card} patch={patchCard} />}
+                      <SelectorButton
+                        kind="layout"
+                        value={card.layout}
+                        catalog={catalog}
+                        placeholder="不指定图型"
+                        onClick={() => (packReady ? setPicker({ kind: 'layout', scope: 'card', key: card.key }) : toast('资源包尚未就绪', true))}
+                      />
+                      {card.layout === 'SC-021' ? (
+                        <div className="ws-studio-variant-row">
+                          <span className="ws-muted ws-small">构图变体</span>
+                          <Segmented
+                            options={layoutVariantOptions()}
+                            value={normalizeLayoutVariant(card.layoutVariant, 1)}
+                            label={`第 ${index + 1} 张构图变体`}
+                            onChange={(value) => patchCard(card.key, { layoutVariant: Number(value) })}
+                          />
+                        </div>
+                      ) : null}
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <div className="ws-studio-board-empty">
+                <strong>计划制作 {seriesCount} 张图</strong>
+                <p>填写母题后用「AI 规划套图」拆分内容，或导入 CSV。所有图片共用一套配方。</p>
+                <div className="ws-studio-contact-sheet">
+                  {Array.from({ length: seriesCount }, (_, i) => <span key={i}>{String(i + 1).padStart(2, '0')}</span>)}
+                </div>
+              </div>
+            )}
+            <label className="ws-studio-board-outline">
+              <span>全套统一要求 · 应用于每张图</span>
               <textarea
                 className="ws-studio-input ws-studio-textarea"
-                value={csvText}
-                rows={4}
-                placeholder={'主题,文案,图型\n雨夜霓虹下的便利店,尝试新品咖啡,SC-001'}
-                onChange={(event) => setCsvText(event.target.value)}
-                aria-label="CSV 内容"
+                value={seriesOutline}
+                maxLength={420}
+                rows={2}
+                placeholder="留空时自动生成整套风格与版式一致性约束（不含各张内容）"
+                aria-label="系列总纲"
+                onChange={(event) => setSeriesOutline(event.target.value)}
               />
-              <div className="ws-studio-csv-actions">
-                <button type="button" className="ws-btn ws-btn-dark" disabled={busy === 'csv'} onClick={() => void importCsvText(csvText)}>
-                  {busy === 'csv' ? '导入中…' : '导入 CSV'}
-                </button>
-                <label className="ws-btn ws-btn-line">
-                  选择 CSV 文件
-                  <input
-                    type="file"
-                    accept=".csv,.tsv,text/csv,text/plain"
-                    hidden
-                    onChange={(event) => {
-                      const file = event.target.files?.[0]
-                      event.target.value = ''
-                      if (file) void onCsvFile(file)
-                    }}
-                  />
-                </label>
-                <button type="button" className="ws-btn ws-btn-line" onClick={() => { setCsvOpen(false); setCsvText('') }}>取消</button>
-              </div>
-            </div>
-          ) : null}
-          {draftCards.length ? (
-            <ol className="ws-studio-draft-list">
-              {draftCards.map((card, index) => (
-                <li key={card.key} className="ws-studio-draft-card">
-                  <div className="ws-studio-draft-row">
-                    <span className="ws-studio-draft-index">{index + 1}</span>
-                    <input
-                      className="ws-studio-input ws-studio-draft-title"
-                      type="text"
-                      value={card.title}
-                      maxLength={60}
-                      placeholder="标题（可选）"
-                      aria-label={`第 ${index + 1} 张标题`}
-                      onChange={(event) => patchCard(card.key, { title: event.target.value })}
-                    />
-                    <SelectorButton
-                      kind="layout"
-                      value={card.layout}
-                      catalog={catalog}
-                      placeholder="继承配方图型"
-                      onClick={() => (packReady ? setPicker({ kind: 'layout', scope: 'card', key: card.key }) : toast('资源包尚未就绪', true))}
-                    />
-                    {card.layout === 'SC-021' ? (
-                      <div className="ws-studio-variant-row">
-                        <span className="ws-muted ws-small">构图变体</span>
-                        <Segmented
-                          options={layoutVariantOptions()}
-                          value={normalizeLayoutVariant(card.layoutVariant, 1)}
-                          label={`第 ${index + 1} 张构图变体`}
-                          onChange={(value) => patchCard(card.key, { layoutVariant: Number(value) })}
-                        />
-                      </div>
-                    ) : null}
-                    <div className="ws-studio-draft-ops">
-                      <button type="button" className="ws-btn ws-btn-line" title="前移" aria-label={`第 ${index + 1} 张前移`} disabled={index === 0} onClick={() => moveCard(card.key, -1)}>↑</button>
-                      <button type="button" className="ws-btn ws-btn-line" title="后移" aria-label={`第 ${index + 1} 张后移`} disabled={index === draftCards.length - 1} onClick={() => moveCard(card.key, 1)}>↓</button>
-                      <button type="button" className="ws-btn ws-btn-line" aria-label={`复制第 ${index + 1} 张`} onClick={() => copyCard(card.key)}>复制</button>
-                      <button type="button" className="ws-btn ws-btn-line" aria-label={`删除第 ${index + 1} 张`} onClick={() => removeCard(card.key)}>删除</button>
-                    </div>
-                  </div>
-                  <textarea
-                    className="ws-studio-input ws-studio-textarea ws-studio-draft-theme"
-                    value={card.theme}
-                    maxLength={300}
-                    rows={2}
-                    placeholder="画面主题：描述这一张看得见的画面、动作与氛围"
-                    aria-label={`第 ${index + 1} 张主题`}
-                    onChange={(event) => patchCard(card.key, { theme: event.target.value })}
-                  />
-                  <input
-                    className="ws-studio-input"
-                    type="text"
-                    value={card.text}
-                    maxLength={600}
-                    placeholder="画面文案/文字（纯图可留空）"
-                    aria-label={`第 ${index + 1} 张文案`}
-                    onChange={(event) => patchCard(card.key, { text: event.target.value })}
-                  />
-                </li>
-              ))}
-            </ol>
-          ) : (
-            <p className="ws-empty">还没有分镜草稿。填写系列母题后点击「AI 规划分镜」，或用 CSV 导入、手动添加一张。</p>
-          )}
-          <label className="ws-studio-compose-field is-wide">
-            <span>系列总纲（注入每张提示词，≤420 字，可编辑）</span>
-            <textarea
-              className="ws-studio-input ws-studio-textarea"
-              value={seriesOutline}
-              maxLength={420}
-              rows={2}
-              placeholder="留空时自动生成整套风格与版式一致性约束（不含各张内容）"
-              aria-label="系列总纲"
-              onChange={(event) => setSeriesOutline(event.target.value)}
-            />
-          </label>
-            </>
-          ) : null}
+            </label>
+          </div>
         </section>
   ) : modeView === 'comic' ? (
-        <section ref={storyboardRef} className={`ws-studio-comic ws-studio-series${storyboardOpen ? '' : ' is-collapsed'}`} aria-label="漫图分镜草稿">
-          <div className="ws-studio-series-head">
-            <h2>漫图分镜（{comicPages.length}/{maxItems} 页）</h2>
-            <div className="ws-studio-series-controls">
+        <section className="ws-studio-board" aria-label={`${storyLabel}分镜草稿`}>
+          <div className="ws-studio-chapters" role="group" aria-label="故事编辑">
+            {Object.entries({ setup: '故事设定', cast: '角色与场景', pages: isBook ? '逐幅插画' : '逐页分镜' }).map(([id, name], i) => (
+              <button key={id} type="button" aria-pressed={chapter === id} onClick={() => setChapter(id)}>
+                <span>0{i + 1}</span>{name}
+              </button>
+            ))}
+          </div>
+          <div className="ws-studio-board-body" key={chapter}>
+            {chapter === 'setup' && <>
+            <p className="ws-studio-board-hint">{isBook ? '每幅插画独立生成，不在图中绘制文字。单页为 3:4，跨页横图拆成两页。完成后在画面预览里排版并导出 PDF。' : '先确定页数和叙事方式，再选角色与场景。AI 会按故事规划分镜，也可以手动添加页面。'}</p>
+            <div className="ws-studio-board-block ws-studio-board-setup">
               <label className="ws-studio-inline-field">
-                <span>页数</span>
+                <span>{isBook ? '插画数' : '页数'}</span>
                 <input
                   className="ws-studio-input ws-studio-num"
                   type="number"
@@ -1762,11 +1992,11 @@ export function StudioView({ data }) {
                   onChange={(event) => setComicCount(clampComicCount(event.target.value, maxItems))}
                 />
               </label>
-              <div className="ws-studio-inline-field">
+              {isBook ? <span className="ws-studio-board-hint">{comicPages.length} 幅插画 · {comicPages.reduce((n, p) => n + (p.spread ? 2 : 1), 0)} 页内文起，另含封面</span> : <div className="ws-studio-inline-field">
                 <span>图型策略</span>
                 <Segmented options={COMIC_LAYOUT_MODE_OPTIONS} value={comicLayoutMode} label="漫图图型策略" onChange={(value) => setComicLayoutMode(value)} />
-              </div>
-              {comicLayoutMode === 'fixed' ? (
+              </div>}
+              {!isBook && comicLayoutMode === 'fixed' ? (
                 <div className="ws-studio-inline-field is-layout">
                   <span>固定图型</span>
                   <SelectorButton
@@ -1778,296 +2008,263 @@ export function StudioView({ data }) {
                   />
                 </div>
               ) : null}
-              <button type="button" className="ws-btn ws-btn-dark ws-studio-series-peek" disabled={busy === 'plan-comic'} onClick={() => { revealStoryboard(); void planComicDraft() }}>
-                {busy === 'plan-comic' ? '规划中…' : 'AI 规划分镜'}
-              </button>
-              <button type="button" className="ws-btn ws-btn-line" onClick={() => { setStoryboardOpen(true); addComicPage() }}>添加一页</button>
-              <button type="button" className="ws-btn ws-btn-line ws-studio-series-toggle" aria-expanded={storyboardOpen} onClick={toggleStoryboard}>
-                {storyboardOpen ? '收起分镜草稿' : '展开分镜草稿'}
-              </button>
             </div>
-          </div>
-          {storyboardOpen ? (
-            <>
-          <p className="ws-studio-mode-note">漫图为 2–12 页分镜/漫画，默认使用 SB-* 漫画分镜图型；可逐页编辑、单页重规划后再生成。</p>
-          <div className="ws-studio-comic-rules">
-            <div className="ws-studio-inline-field">
-              <span>旁白</span>
-              <Segmented
-                options={COMIC_TOGGLE_OPTIONS}
-                value={recipe?.comic?.narration === false ? 'off' : 'on'}
-                label="旁白开关"
-                onChange={(value) => patchComic({ narration: value === 'on' })}
-              />
-            </div>
-            <div className="ws-studio-inline-field">
-              <span>对话气泡</span>
-              <Segmented
-                options={COMIC_TOGGLE_OPTIONS}
-                value={recipe?.comic?.bubble === false ? 'off' : 'on'}
-                label="对话气泡开关"
-                onChange={(value) => patchComic({ bubble: value === 'on' })}
-              />
-            </div>
-            <span className="ws-muted ws-small">常用分镜图型（点击设为固定图型）：</span>
-            {COMIC_LAYOUT_RECOMMENDATIONS.map(id => (
-              <button
-                key={id}
-                type="button"
-                className={`ws-studio-chip${comicLayoutMode === 'fixed' && comicFixedLayout === id ? ' is-active' : ''}`}
-                title={selectionName(catalog, 'layout', id)}
-                onClick={() => { setComicLayoutMode('fixed'); setComicFixedLayout(id) }}
-              >{id} · {selectionName(catalog, 'layout', id)}</button>
-            ))}
-          </div>
-          <div className="ws-studio-comic-characters">
-            <div className="ws-studio-series-head">
-              <h3>角色设定（最多 {COMIC_CHARACTER_LIMIT} 个，跨页保持一致）</h3>
-              <div className="ws-studio-series-controls">
-                <button type="button" className="ws-btn ws-btn-line" onClick={addComicCharacter}>添加角色</button>
+            {!isBook && <div className="ws-studio-board-block ws-studio-comic-rules">
+              <div className="ws-studio-inline-field">
+                <span>旁白</span>
+                <Segmented
+                  options={COMIC_TOGGLE_OPTIONS}
+                  value={recipe?.comic?.narration === false ? 'off' : 'on'}
+                  label="旁白开关"
+                  onChange={(value) => patchComic({ narration: value === 'on' })}
+                />
               </div>
-            </div>
-            {comicCharacters.length ? (
-              <ul className="ws-studio-character-list">
-                {comicCharacters.map((character, index) => (
-                  <li key={character.key} className="ws-studio-character">
-                    <div className="ws-studio-character-row">
-                      <input
-                        className="ws-studio-input"
-                        type="text"
-                        value={character.name}
-                        maxLength={60}
-                        placeholder={`角色 ${index + 1} 名称`}
-                        aria-label={`角色 ${index + 1} 名称`}
-                        onChange={(event) => patchComicCharacter(character.key, { name: event.target.value })}
-                      />
-                      <input
-                        className="ws-studio-input"
-                        type="text"
-                        value={character.description}
-                        maxLength={400}
-                        placeholder="外貌、服装、配色等稳定特征"
-                        aria-label={`角色 ${index + 1} 描述`}
-                        onChange={(event) => patchComicCharacter(character.key, { description: event.target.value })}
-                      />
-                      <label className="ws-btn ws-btn-line">
-                        {character.refDataUrl ? '更换参考图' : '角色参考图（可选）'}
+              <div className="ws-studio-inline-field">
+                <span>对话气泡</span>
+                <Segmented
+                  options={COMIC_TOGGLE_OPTIONS}
+                  value={recipe?.comic?.bubble === false ? 'off' : 'on'}
+                  label="对话气泡开关"
+                  onChange={(value) => patchComic({ bubble: value === 'on' })}
+                />
+              </div>
+              <span className="ws-muted ws-small">常用分镜图型（点击设为固定图型）：</span>
+              {COMIC_LAYOUT_RECOMMENDATIONS.map(id => (
+                <button
+                  key={id}
+                  type="button"
+                  className={`ws-studio-chip${comicLayoutMode === 'fixed' && comicFixedLayout === id ? ' is-active' : ''}`}
+                  title={selectionName(catalog, 'layout', id)}
+                  onClick={() => { setComicLayoutMode('fixed'); setComicFixedLayout(id) }}
+                >{id} · {selectionName(catalog, 'layout', id)}</button>
+              ))}
+            </div>}
+            </>}
+            {chapter === 'cast' && <>
+            <div className="ws-studio-board-block ws-studio-comic-characters">
+              <div className="ws-studio-board-section-head">
+                <div className="ws-studio-board-title">
+                  <h3>角色设定</h3>
+                  <span className="ws-studio-board-cap">最多 {COMIC_CHARACTER_LIMIT} 个 · 跨页保持一致</span>
+                </div>
+                <div className="ws-studio-board-actions">
+                  <button type="button" className="ws-btn ws-btn-line" onClick={() => setCharacterManagerOpen(true)}>角色库{characterLibrary.length ? ` · ${characterLibrary.length}` : ''}</button>
+                  <button type="button" className="ws-btn ws-btn-line" onClick={addComicCharacter}>新建角色</button>
+                  <button type="button" className="ws-btn ws-btn-dark" disabled={!!busy || comicCharacters.length >= COMIC_CHARACTER_LIMIT} onClick={() => topic.trim() ? setStoryCastOpen(true) : toast('请先填写故事梗概或原文', true)}>AI 提取角色</button>
+                </div>
+              </div>
+              {invalidComicCharacterIds.length ? <p className="ws-studio-character-warning">有角色已不在角色库中。请在下方重新绑定以保留分镜出场安排，或将其移出本篇。</p> : null}
+              {comicCharacters.length ? (
+                <ul className="ws-studio-character-list">
+                  {comicCharacters.map((character, index) => (
+                    <li key={character.key} className="ws-studio-character">
+                      <div className="ws-studio-character-row">
                         <input
-                          type="file"
-                          accept="image/png,image/jpeg,image/webp"
-                          hidden
-                          onChange={(event) => {
-                            const file = event.target.files?.[0]
-                            event.target.value = ''
-                            if (file) onComicCharacterFile(character.key, file)
-                          }}
+                          className="ws-studio-input"
+                          type="text"
+                          value={character.name}
+                          maxLength={60}
+                          placeholder={`角色 ${index + 1} 名称`}
+                          aria-label={`角色 ${index + 1} 名称`}
+                          onChange={(event) => patchComicCharacter(character.key, { name: event.target.value })}
                         />
-                      </label>
-                      {character.refDataUrl ? (
-                        <>
-                          <img className="ws-studio-char-preview" src={character.refDataUrl} alt={`角色 ${index + 1} 参考图`} />
-                          <button type="button" className="ws-btn ws-btn-line" onClick={() => patchComicCharacter(character.key, { refDataUrl: '' })}>清除参考图</button>
-                        </>
+                        <input
+                          className="ws-studio-input"
+                          type="text"
+                          value={character.description}
+                          maxLength={400}
+                          placeholder="外貌、服装、配色等稳定特征"
+                          aria-label={`角色 ${index + 1} 描述`}
+                          onChange={(event) => patchComicCharacter(character.key, { description: event.target.value })}
+                        />
+                        {invalidComicCharacterIds.includes(character.id) ? (
+                          <select className="ws-studio-input" aria-label={`重新绑定${character.name}`} value="" onChange={e => replaceCastMember(character, characterLibrary.find(c => c.id === e.target.value))}>
+                            <option value="" disabled>已失效 · 重新绑定</option>
+                            {characterLibrary.filter(c => !comicCharacters.some(item => item.id === c.id)).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                          </select>
+                        ) : <button type="button" className="ws-btn ws-btn-line" disabled={loadingEditor} onClick={() => void openCharacterEditor(character)}>{character.id ? '编辑库角色' : '存入角色库'}</button>}
+                        <label className="ws-muted ws-small"><input type="checkbox" checked={character.useReferences !== false} onChange={e => patchComicCharacter(character.key, { useReferences: e.target.checked })} />使用参考图</label>
+                        <label className="ws-btn ws-btn-line">
+                          {characterThumb(character) ? '更换参考图' : '角色参考图（可选）'}
+                          <input
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp"
+                            hidden
+                            onChange={(event) => {
+                              const file = event.target.files?.[0]
+                              event.target.value = ''
+                              if (file) onComicCharacterFile(character.key, file)
+                            }}
+                          />
+                        </label>
+                        {characterThumb(character) ? (
+                          <>
+                            <img className="ws-studio-char-preview" src={characterThumb(character)} alt={`角色 ${index + 1} 参考图`} />
+                            <button type="button" className="ws-btn ws-btn-line" onClick={() => patchComicCharacter(character.key, { refDataUrl: '', omitStandard: true })}>清除本篇标准图</button>
+                          </>
+                        ) : null}
+                        <button type="button" className="ws-btn ws-btn-line" aria-label={`删除角色 ${index + 1}`} onClick={() => replaceCastMember(character, null)}>移出本篇</button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="ws-studio-board-hint">从角色库加入或新建角色，再逐页选择出场人物。角色关系仅在双方同页时生效；参考图按模型上限优先使用标准图。</p>
+              )}
+            </div>
+            <section className="ws-studio-board-block ws-studio-comic-characters" aria-label="场景选择">
+              <div className="ws-studio-board-section-head">
+                <h3>本篇场景 · {sceneIds.length}/12</h3>
+                <button type="button" className="ws-btn ws-btn-line" onClick={() => setSceneOpen(true)}>管理场景</button>
+              </div>
+              <p className="ws-studio-board-hint">勾选后，AI 规划时会读取这些场景的名称和描述。也可直接给每页指定场景。</p>
+              <div className="ws-studio-board-actions">
+                {scenes.map(scene => <button type="button" key={scene.id} aria-pressed={sceneIds.includes(scene.id)} title={scene.description}
+                  className={`ws-studio-chip${sceneIds.includes(scene.id) ? ' is-active' : ''}`}
+                  disabled={!sceneIds.includes(scene.id) && sceneIds.length >= 12}
+                  onClick={() => setSceneIds(ids => ids.includes(scene.id) ? ids.filter(id => id !== scene.id) : [...ids, scene.id])}>{scene.name}</button>)}
+              </div>
+            </section>
+            </>}
+            {chapter === 'pages' && (comicPages.length ? (
+              <div className="ws-studio-page-editor">
+              <nav aria-label="页面目录" className="ws-studio-page-index">
+                {comicPages.map((page, index) => (
+                  <button key={page.key} type="button" aria-current={page === currentPage ? 'page' : undefined} onClick={() => setPageKey(page.key)}>
+                    <span>{String(index + 1).padStart(2, '0')}</span>{page.title || '未命名'}
+                  </button>
+                ))}
+              </nav>
+              <ol className="ws-studio-draft-list ws-studio-comic-pages">
+                {comicPages.map((page, index) => page === currentPage && (
+                  <li key={page.key} className="ws-studio-draft-card">
+                    <div className="ws-studio-draft-row">
+                      <span className="ws-studio-draft-index">{index + 1}</span>
+                      <input
+                        className="ws-studio-input ws-studio-draft-title"
+                        type="text"
+                        value={page.title}
+                        maxLength={60}
+                        placeholder="标题（可选）"
+                        aria-label={`第 ${index + 1} 页标题`}
+                        onChange={(event) => patchComicPage(page.key, { title: event.target.value })}
+                      />
+                      <div className="ws-studio-draft-ops">
+                        <button
+                          type="button"
+                          className="ws-btn ws-btn-line"
+                          disabled={busy === 'replan'}
+                          onClick={() => void replanComicPageAt(page, index)}
+                        >{busy === 'replan' && replanKey === page.key ? '重规划中…' : '重规划'}</button>
+                        <button type="button" className="ws-btn ws-btn-line" title="前移" aria-label={`第 ${index + 1} 页前移`} disabled={index === 0} onClick={() => moveComicPage(page.key, -1)}>↑</button>
+                        <button type="button" className="ws-btn ws-btn-line" title="后移" aria-label={`第 ${index + 1} 页后移`} disabled={index === comicPages.length - 1} onClick={() => moveComicPage(page.key, 1)}>↓</button>
+                        <button type="button" className="ws-btn ws-btn-line" aria-label={`复制第 ${index + 1} 页`} onClick={() => copyComicPage(page.key)}>复制</button>
+                        <button type="button" className="ws-btn ws-btn-line" aria-label={`删除第 ${index + 1} 页`} onClick={() => removeComicPage(page.key)}>删除</button>
+                      </div>
+                    </div>
+                    <textarea
+                      className="ws-studio-input ws-studio-textarea ws-studio-draft-theme"
+                      value={page.theme}
+                      maxLength={300}
+                      rows={2}
+                      placeholder="本页画面：看得见的动作、表情与环境"
+                      aria-label={`第 ${index + 1} 页画面`}
+                      onChange={(event) => patchComicPage(page.key, { theme: event.target.value })}
+                    />
+                    <div className="ws-studio-page-characters">
+                      <label className="ws-muted ws-small">场景 <select className="ws-studio-input" aria-label={`第 ${index + 1} 页场景`} value={page.sceneId || ''} onChange={event => patchComicPage(page.key, { sceneId: event.target.value })}>
+                        <option value="">不绑定场景</option>
+                        {page.sceneId && !scenes.some(s => s.id === page.sceneId) && <option disabled value={page.sceneId}>场景已失效，请重选</option>}
+                        {scenes.map(scene => <option key={scene.id} value={scene.id}>{scene.name}</option>)}
+                      </select></label>
+                      {isBook && <label className="ws-muted ws-small"><input type="checkbox" checked={!!page.spread} onChange={e => patchComicPage(page.key, { spread: e.target.checked })} /> 跨页画面 · 3:2</label>}
+                    </div>
+                    {page.characterIds?.some(id => !comicCharacters.some(c => (c.id || c.key) === id)) && (
+                      <div className="ws-studio-character-warning">
+                        部分出场角色已失效。
+                        <button type="button" className="ws-btn ws-btn-line" onClick={() => setComicPageCharacters(page.key, page.characterIds.filter(id => comicCharacters.some(c => (c.id || c.key) === id)))}>清除失效项</button>
+                        <button type="button" className="ws-btn ws-btn-line" onClick={() => setComicPageCharacters(page.key, undefined)}>改用本篇全部角色</button>
+                      </div>
+                    )}
+                    {comicCharacters.length ? (
+                      <div className="ws-studio-page-characters" aria-label={`第 ${index + 1} 页出场角色`}>
+                        <span className="ws-muted ws-small">出场角色 · {page.characterIds == null ? '默认全员' : page.characterIds.length ? `${page.characterIds.length} 人` : '空镜'}</span>
+                        <button type="button" className="ws-studio-chip" onClick={() => setComicPageCharacters(page.key, comicCharacters.map(c => c.id || c.key))}>全员</button>
+                        <button type="button" className="ws-studio-chip" onClick={() => setComicPageCharacters(page.key, [])}>空镜</button>
+                        {comicCharacters.map(character => {
+                          const id = character.id || character.key
+                          const selected = (page.characterIds ?? comicCharacters.map(item => item.id || item.key)).includes(id)
+                          return <button key={character.key} type="button" aria-pressed={selected} className={`ws-studio-chip${selected ? ' is-active' : ''}`} onClick={() => {
+                            const current = page.characterIds ?? comicCharacters.map(item => item.id || item.key)
+                            setComicPageCharacters(page.key, selected ? current.filter(itemId => itemId !== id) : [...current, id])
+                          }}>{character.name || '未命名角色'}</button>
+                        })}
+                      </div>
+                    ) : null}
+                    <div className="ws-studio-draft-meta">
+                      {isBook ? <textarea className="ws-studio-input ws-studio-textarea" rows={3} maxLength={1600} value={page.text}
+                        placeholder="本页朗读文字，排版时再叠加，不写进插画" aria-label={`第 ${index + 1} 幅故事文字`}
+                        onChange={event => patchComicPage(page.key, { text: event.target.value })} /> : <input
+                        className="ws-studio-input ws-studio-draft-text"
+                        type="text"
+                        value={page.text}
+                        maxLength={400}
+                        placeholder="页内文字（旁白/对白/标题，可留空）"
+                        aria-label={`第 ${index + 1} 页文字`}
+                        onChange={(event) => patchComicPage(page.key, { text: event.target.value })}
+                      />}
+                      <button type="button" className="ws-btn ws-btn-line" onClick={() => setPromptLibrary({ target: { mode: 'comic', key: page.key } })}>提示词库</button>
+                      {page.promptLibraryText && <PagePrompt row={page} patch={patchComicPage} />}
+                      {!isBook && <SelectorButton
+                        kind="layout"
+                        value={page.layout}
+                        catalog={catalog}
+                        placeholder="不指定图型"
+                        onClick={() => (packReady ? setPicker({ kind: 'layout', scope: 'comicPage', key: page.key, sbOnly: true }) : toast('资源包尚未就绪', true))}
+                      />}
+                      {!isBook && page.layout === 'SC-021' ? (
+                        <div className="ws-studio-variant-row">
+                          <span className="ws-muted ws-small">构图变体</span>
+                          <Segmented
+                            options={layoutVariantOptions()}
+                            value={normalizeLayoutVariant(page.layoutVariant, 1)}
+                            label={`第 ${index + 1} 页构图变体`}
+                            onChange={(value) => patchComicPage(page.key, { layoutVariant: Number(value) })}
+                          />
+                        </div>
                       ) : null}
-                      <button type="button" className="ws-btn ws-btn-line" aria-label={`删除角色 ${index + 1}`} onClick={() => removeComicCharacter(character.key)}>删除</button>
                     </div>
                   </li>
                 ))}
-              </ul>
+              </ol>
+              </div>
             ) : (
-              <p className="ws-muted ws-small">角色设定与角色参考图会注入每一页提示词；参考图会占用每页的参考图名额，超出时按顺位裁剪。</p>
-            )}
+              <div className="ws-studio-board-empty">
+                <strong>从第一页开始</strong>
+                <p>填写故事后点击「{planLabel}」，或用「添加一页」手动安排画面、出场角色和文字。</p>
+              </div>
+            ))}
+            {chapter === 'setup' && <label className="ws-studio-board-outline">
+              <span>{storyLabel}总纲（用于{isBook ? '单页重规划' : '每页提示词'}，≤420 字，可编辑）</span>
+              <textarea
+                className="ws-studio-input ws-studio-textarea"
+                value={comicOutline}
+                maxLength={420}
+                rows={2}
+                placeholder="留空时由规划结果或故事梗概自动生成"
+                aria-label={`${storyLabel}总纲`}
+                onChange={(event) => setComicOutline(event.target.value)}
+              />
+            </label>}
           </div>
-          {comicPages.length ? (
-            <ol className="ws-studio-draft-list ws-studio-comic-pages">
-              {comicPages.map((page, index) => (
-                <li key={page.key} className="ws-studio-draft-card">
-                  <div className="ws-studio-draft-row">
-                    <span className="ws-studio-draft-index">{index + 1}</span>
-                    <input
-                      className="ws-studio-input ws-studio-draft-title"
-                      type="text"
-                      value={page.title}
-                      maxLength={60}
-                      placeholder="标题（可选）"
-                      aria-label={`第 ${index + 1} 页标题`}
-                      onChange={(event) => patchComicPage(page.key, { title: event.target.value })}
-                    />
-                    <SelectorButton
-                      kind="layout"
-                      value={page.layout}
-                      catalog={catalog}
-                      placeholder="继承配方图型"
-                      onClick={() => (packReady ? setPicker({ kind: 'layout', scope: 'comicPage', key: page.key, sbOnly: true }) : toast('资源包尚未就绪', true))}
-                    />
-                    {page.layout === 'SC-021' ? (
-                      <div className="ws-studio-variant-row">
-                        <span className="ws-muted ws-small">构图变体</span>
-                        <Segmented
-                          options={layoutVariantOptions()}
-                          value={normalizeLayoutVariant(page.layoutVariant, 1)}
-                          label={`第 ${index + 1} 页构图变体`}
-                          onChange={(value) => patchComicPage(page.key, { layoutVariant: Number(value) })}
-                        />
-                      </div>
-                    ) : null}
-                    <div className="ws-studio-draft-ops">
-                      <button
-                        type="button"
-                        className="ws-btn ws-btn-line"
-                        disabled={busy === 'replan'}
-                        onClick={() => void replanComicPageAt(page, index)}
-                      >{busy === 'replan' && replanKey === page.key ? '重规划中…' : '重规划'}</button>
-                      <button type="button" className="ws-btn ws-btn-line" title="前移" aria-label={`第 ${index + 1} 页前移`} disabled={index === 0} onClick={() => moveComicPage(page.key, -1)}>↑</button>
-                      <button type="button" className="ws-btn ws-btn-line" title="后移" aria-label={`第 ${index + 1} 页后移`} disabled={index === comicPages.length - 1} onClick={() => moveComicPage(page.key, 1)}>↓</button>
-                      <button type="button" className="ws-btn ws-btn-line" aria-label={`复制第 ${index + 1} 页`} onClick={() => copyComicPage(page.key)}>复制</button>
-                      <button type="button" className="ws-btn ws-btn-line" aria-label={`删除第 ${index + 1} 页`} onClick={() => removeComicPage(page.key)}>删除</button>
-                    </div>
-                  </div>
-                  <textarea
-                    className="ws-studio-input ws-studio-textarea ws-studio-draft-theme"
-                    value={page.theme}
-                    maxLength={300}
-                    rows={2}
-                    placeholder="本页画面：看得见的动作、表情与环境"
-                    aria-label={`第 ${index + 1} 页画面`}
-                    onChange={(event) => patchComicPage(page.key, { theme: event.target.value })}
-                  />
-                  <input
-                    className="ws-studio-input"
-                    type="text"
-                    value={page.text}
-                    maxLength={400}
-                    placeholder="页内文字（旁白/对白/标题，可留空）"
-                    aria-label={`第 ${index + 1} 页文字`}
-                    onChange={(event) => patchComicPage(page.key, { text: event.target.value })}
-                  />
-                </li>
-              ))}
-            </ol>
-          ) : (
-            <p className="ws-empty">还没有分镜页。填写故事梗概后点击「AI 规划分镜」，或手动添加一页。</p>
-          )}
-          <label className="ws-studio-compose-field is-wide">
-            <span>漫图总纲（注入每页提示词，≤420 字，可编辑）</span>
-            <textarea
-              className="ws-studio-input ws-studio-textarea"
-              value={comicOutline}
-              maxLength={420}
-              rows={2}
-              placeholder="留空时由规划结果或故事梗概自动生成"
-              aria-label="漫图总纲"
-              onChange={(event) => setComicOutline(event.target.value)}
-            />
-          </label>
-            </>
-          ) : null}
         </section>
   ) : null
 
-  return (
-    <main className={`ws-page ws-studio-page${modeView === 'single' || !storyboardOpen ? ' is-fill' : ''}`}>
-      {workspaceHeader}
-      <div className="ws-studio-layout">
-        <aside className="ws-studio-left" aria-label="画室配方">
-          {!recipe || !options ? (
-            <p className="ws-muted">正在读取配方选项…</p>
-          ) : (
-            <div className="ws-studio-form">
-              <Field label="画风">
-                <SelectorButton kind="style" value={recipe.style} catalog={catalog} placeholder="不指定画风" onClick={() => packReady ? setPicker({ kind: 'style' }) : toast('资源包尚未就绪', true)} />
-              </Field>
-              <Field label="双画风融合">
-                <button
-                  type="button"
-                  className={`ws-studio-switch${recipe.fusion ? ' is-on' : ''}`}
-                  role="switch"
-                  aria-checked={recipe.fusion}
-                  onClick={() => patchRecipe({ fusion: !recipe.fusion, style2: !recipe.fusion ? recipe.style2 : '' })}
-                >{recipe.fusion ? '已开启' : '关闭'}</button>
-              </Field>
-              {recipe.fusion ? (
-                <Field label="第二画风">
-                  <SelectorButton kind="style" value={recipe.style2} catalog={catalog} placeholder="选择第二个画风" onClick={() => packReady ? setPicker({ kind: 'style' }) : toast('资源包尚未就绪', true)} />
-                </Field>
-              ) : null}
-              <Field label="图型" hint="漫画默认 SB-*">
-                <SelectorButton kind="layout" value={recipe.layout} catalog={catalog} placeholder="不指定图型" onClick={() => packReady ? setPicker({ kind: 'layout', ...(modeView === 'comic' ? { sbOnly: true } : {}) }) : toast('资源包尚未就绪', true)} />
-              </Field>
-              {recipe.layout === 'SC-021' ? (
-                <Field label="构图变体" hint={layoutVariantLabel(recipe.layoutVariant)}>
-                  <Segmented
-                    options={layoutVariantOptions()}
-                    value={normalizeLayoutVariant(recipe.layoutVariant, 1)}
-                    label="构图变体"
-                    onChange={(value) => patchRecipe({ layoutVariant: Number(value) })}
-                  />
-                </Field>
-              ) : null}
-              <Field label="主题色">
-                <SelectorButton kind="color" value={recipe.color} catalog={catalog} placeholder="自动配色" onClick={() => packReady ? setPicker({ kind: 'color' }) : toast('资源包尚未就绪', true)} />
-              </Field>
-              <Field label="影调">
-                <SelectorButton kind="tone" value={recipe.tone} catalog={catalog} placeholder="默认影调" onClick={() => packReady ? setPicker({ kind: 'tone' }) : toast('资源包尚未就绪', true)} />
-              </Field>
-              <Field label="比例">
-                <select className="ws-studio-input" value={recipe.ratio} onChange={(event) => patchRecipe({ ratio: event.target.value })} aria-label="画面比例">
-                  {(options.ratios ?? []).map(r => <option key={r.id} value={r.id}>{r.label || r.id}</option>)}
-                </select>
-              </Field>
-              <Field label="模式">
-                <Segmented options={options.modes ?? []} value={recipe.mode} label="生成模式" onChange={(value) => patchRecipe({ mode: value })} />
-              </Field>
-              <button type="button" className="ws-studio-advanced-toggle" aria-expanded={advanced} onClick={() => setAdvanced(v => !v)}>
-                {advanced ? '收起高级选项' : '展开高级选项'}
-              </button>
-              {advanced ? (
-                <div className="ws-studio-advanced">
-                  <Field label="清晰度">
-                    <Segmented options={options.resolutions ?? []} value={recipe.resolution} label="清晰度" onChange={(value) => patchRecipe({ resolution: value })} />
-                  </Field>
-                  <Field label="模型提供方">
-                    <select className="ws-studio-input" value={recipe.provider} onChange={(event) => changeProvider(event.target.value)} aria-label="模型提供方">
-                      {(options.providers ?? []).map(p => <option key={p.id} value={p.id}>{p.name || p.id}</option>)}
-                    </select>
-                  </Field>
-                  <Field label="模型">
-                    {providerModels.length ? (
-                      <select className="ws-studio-input" value={recipe.model} onChange={(event) => patchRecipe({ model: event.target.value })} aria-label="模型">
-                        {providerModels.map(m => <option key={m.id} value={m.id}>{m.name || m.id}</option>)}
-                      </select>
-                    ) : (
-                      <input
-                        className="ws-studio-input"
-                        type="text"
-                        value={recipe.model}
-                        maxLength={200}
-                        placeholder={configuredModel ? `留空使用设置中已保存的模型：${configuredModel}` : '填写模型名称（可在设置中配置自定义模型）'}
-                        aria-label="模型"
-                        onChange={(event) => patchRecipe({ model: event.target.value })}
-                      />
-                    )}
-                  </Field>
-                  <Field label="留白">
-                    <Segmented options={options.whitespaceModes ?? []} value={recipe.whitespace} label="留白" onChange={(value) => patchRecipe({ whitespace: value })} />
-                  </Field>
-                  <Field label="文字语言">
-                    <select className="ws-studio-input" value={recipe.language} onChange={(event) => patchRecipe({ language: event.target.value })} aria-label="文字语言">
-                      {(options.languages ?? []).map(l => <option key={l.id} value={l.id}>{l.label || l.id}</option>)}
-                    </select>
-                  </Field>
-                  <Field label="补充说明" wide>
-                    <textarea className="ws-studio-input ws-studio-textarea" value={recipe.extra} maxLength={1200} placeholder="补充构图、文字、情绪等要求（可选）" onChange={(event) => patchRecipe({ extra: event.target.value })} aria-label="补充说明" />
-                  </Field>
-                </div>
-              ) : null}
-            </div>
-          )}
-        </aside>
+  const stage = (
         <section className="ws-studio-stage" aria-label="画面舞台">
           <div className="ws-studio-stage-head">
             <span className="ws-studio-progress">{activeJob ? progressLabel(activeJob) : '尚无任务'}</span>
-            {activeJob ? <span className="ws-studio-stage-job">{jobModeLabel(activeJob.mode)} · {activeJob.title}</span> : null}
+            {activeJob ? <span className="ws-studio-stage-job">{activeJob.recipe?.comic?.book ? '绘本' : jobModeLabel(activeJob.mode)} · {activeJob.title}</span> : null}
             {stageItem?.status === 'succeeded' ? (
               <button type="button" className="ws-btn ws-btn-line" onClick={() => setZoomed(v => !v)}>{zoomed ? '还原' : '放大'}</button>
             ) : null}
@@ -2077,7 +2274,13 @@ export function StudioView({ data }) {
               <button type="button" className="ws-btn ws-btn-dark" onClick={() => setApplyDialog({ kind: 'cover', item: stageItem })}>设为封面</button>
               <button type="button" className="ws-btn ws-btn-line" onClick={() => setApplyDialog({ kind: 'inline', item: stageItem })}>插入正文</button>
               <button type="button" className="ws-btn ws-btn-line" disabled={busy === 'apply'} onClick={() => void applyLibrary(stageItem)}>存入图库</button>
+              <button type="button" className="ws-btn ws-btn-line" onClick={() => {
+                setResultSource({ job: activeJob.id, item: stageItem.id, version: stageVersionId || '' })
+                setCharacterManagerOpen(true)
+              }}>设为角色标准形象</button>
               <button type="button" className="ws-btn ws-btn-line" onClick={() => setEditTarget(stageItem)}>改图</button>
+              {activeJob.mode === 'comic' && !stageVersionId && !activeBusy && <ConsistencyCheck key={activeJob.id} job={activeJob} item={stageItem} onSelect={id => { setSelectedItemId(id); setZoomed(false) }} />}
+              {activeJob.recipe?.comic?.book && !activeBusy && <BookExport key={`book-${activeJob.id}`} job={activeJob} />}
               {stageVersionId ? (
                 <button type="button" className="ws-btn ws-btn-line" onClick={() => setStageVersionId('')}>回到当前版本</button>
               ) : null}
@@ -2131,7 +2334,178 @@ export function StudioView({ data }) {
             </div>
           ) : null}
         </section>
-        <aside className="ws-studio-right" aria-label="任务与历史">
+  )
+
+  return (
+    <main className="ws-page ws-studio-page is-fill">
+      {workspaceHeader}
+      <div className={`ws-studio-layout is-${creativeMode}${historyVisible ? '' : ' is-focused'}${seriesList ? ' is-list' : ''}`}>
+        <aside className="ws-studio-left" aria-label="图室配方">
+          {!recipe || !options ? (
+            <p className="ws-muted">正在读取配方选项…</p>
+          ) : (
+            <div className="ws-studio-form">
+              <div className="ws-studio-recipe-bar">
+                <span className="ws-studio-recipe-title">配方</span>
+                <div className="ws-studio-recipe-tools">
+                  <label className="ws-btn ws-btn-line">
+                    导入配方
+                    <input
+                      type="file"
+                      accept="application/json,.json"
+                      hidden
+                      onChange={(event) => {
+                        const file = event.target.files?.[0]
+                        event.target.value = ''
+                        if (file) void importRecipeFile(file)
+                      }}
+                    />
+                  </label>
+                  <button type="button" className="ws-btn ws-btn-line" disabled={!activeJob || busy === 'export'} onClick={() => void exportRecipe()}>导出配方</button>
+                </div>
+              </div>
+              <Field label="画风">
+                <SelectorButton kind="style" value={recipe.style} catalog={catalog} placeholder="不指定画风" onClick={() => packReady ? setPicker({ kind: 'style' }) : toast('资源包尚未就绪', true)} />
+              </Field>
+              <Field label="双画风融合">
+                <button
+                  type="button"
+                  className={`ws-studio-switch${recipe.fusion ? ' is-on' : ''}`}
+                  role="switch"
+                  aria-checked={recipe.fusion}
+                  onClick={() => patchRecipe({ fusion: !recipe.fusion, style2: !recipe.fusion ? recipe.style2 : '' })}
+                >{recipe.fusion ? '已开启' : '关闭'}</button>
+              </Field>
+              {recipe.fusion ? (
+                <Field label="第二画风">
+                  <SelectorButton kind="style" value={recipe.style2} catalog={catalog} placeholder="选择第二个画风" onClick={() => packReady ? setPicker({ kind: 'style' }) : toast('资源包尚未就绪', true)} />
+                </Field>
+              ) : null}
+              {isSingle ? (
+                <>
+                  <Field label="图型" hint="不套用版式可保持不指定">
+                    <SelectorButton kind="layout" value={recipe.layout} catalog={catalog} placeholder="不指定图型" onClick={() => packReady ? setPicker({ kind: 'layout' }) : toast('资源包尚未就绪', true)} />
+                  </Field>
+                  {recipe.layout === 'SC-021' ? (
+                    <Field label="构图变体" hint={layoutVariantLabel(recipe.layoutVariant)}>
+                      <Segmented
+                        options={layoutVariantOptions()}
+                        value={normalizeLayoutVariant(recipe.layoutVariant, 1)}
+                        label="构图变体"
+                        onChange={(value) => patchRecipe({ layoutVariant: Number(value) })}
+                      />
+                    </Field>
+                  ) : null}
+                </>
+              ) : null}
+              <Field label="主题色">
+                <SelectorButton kind="color" value={recipe.color} catalog={catalog} placeholder="自动配色" onClick={() => packReady ? setPicker({ kind: 'color' }) : toast('资源包尚未就绪', true)} />
+              </Field>
+              <Field label="影调">
+                <SelectorButton kind="tone" value={recipe.tone} catalog={catalog} placeholder="默认影调" onClick={() => packReady ? setPicker({ kind: 'tone' }) : toast('资源包尚未就绪', true)} />
+              </Field>
+              {isBook ? <Field label="绘本画幅"><span className="ws-muted ws-small">单页 3:4 · 跨页 3:2</span></Field> : <Field label="比例">
+                <select className="ws-studio-input" value={recipe.ratio} onChange={(event) => patchRecipe({ ratio: event.target.value })} aria-label="画面比例">
+                  {(options.ratios ?? []).map(r => <option key={r.id} value={r.id}>{r.label || r.id}</option>)}
+                </select>
+              </Field>}
+              {modeView !== 'comic' ? (
+                <Field label="模式">
+                  <Segmented options={options.modes ?? []} value={recipe.mode} label="生成模式" onChange={(value) => patchRecipe({ mode: value })} />
+                </Field>
+              ) : null}
+              <button type="button" className="ws-studio-advanced-toggle" aria-expanded={advanced} onClick={() => setAdvanced(v => !v)}>
+                {advanced ? '收起高级选项' : '展开高级选项'}
+              </button>
+              {advanced ? (
+                <div className="ws-studio-advanced">
+                  <Field label="清晰度">
+                    <Segmented options={options.resolutions ?? []} value={recipe.resolution} label="清晰度" onChange={(value) => patchRecipe({ resolution: value })} />
+                  </Field>
+                  <Field label="模型提供方">
+                    <select className="ws-studio-input" value={recipe.provider} onChange={(event) => changeProvider(event.target.value)} aria-label="模型提供方">
+                      {(options.providers ?? []).map(p => <option key={p.id} value={p.id}>{p.name || p.id}</option>)}
+                    </select>
+                  </Field>
+                  <Field label="模型">
+                    {providerModels.length ? (
+                      <select className="ws-studio-input" value={recipe.model} onChange={(event) => patchRecipe({ model: event.target.value })} aria-label="模型">
+                        {providerModels.map(m => <option key={m.id} value={m.id}>{m.name || m.id}</option>)}
+                      </select>
+                    ) : (
+                      <input
+                        className="ws-studio-input"
+                        type="text"
+                        value={recipe.model}
+                        maxLength={200}
+                        placeholder={configuredModel ? `留空使用设置中已保存的模型：${configuredModel}` : '填写模型名称（可在设置中配置自定义模型）'}
+                        aria-label="模型"
+                        onChange={(event) => patchRecipe({ model: event.target.value })}
+                      />
+                    )}
+                  </Field>
+                  <Field label="留白">
+                    <Segmented options={options.whitespaceModes ?? []} value={recipe.whitespace} label="留白" onChange={(value) => patchRecipe({ whitespace: value })} />
+                  </Field>
+                  <Field label="文字语言">
+                    <select className="ws-studio-input" value={recipe.language} onChange={(event) => patchRecipe({ language: event.target.value })} aria-label="文字语言">
+                      {(options.languages ?? []).map(l => <option key={l.id} value={l.id}>{l.label || l.id}</option>)}
+                    </select>
+                  </Field>
+                  <Field label="补充说明" wide>
+                    <textarea className="ws-studio-input ws-studio-textarea" value={recipe.extra} maxLength={1200} placeholder="补充构图、文字、情绪等要求（可选）" onChange={(event) => patchRecipe({ extra: event.target.value })} aria-label="补充说明" />
+                  </Field>
+                </div>
+              ) : null}
+            </div>
+          )}
+        </aside>
+        {isMulti ? (
+          <section className="ws-studio-work">
+            <div className="ws-studio-work-bar">
+              <div className="ws-studio-work-tabs" role="tablist" aria-label="工作区视图">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={multiTab === 'plan'}
+                  className={`ws-studio-work-tab${multiTab === 'plan' ? ' is-active' : ''}`}
+                  onClick={() => setMultiTab('plan')}
+                >
+                  {isSeries ? '套图编排' : isBook ? '绘本创作' : '漫画脚本'}<span className="ws-studio-work-count">{visibleCount} {isSeries ? '张' : isBook ? '幅' : '页'}</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={multiTab === 'preview'}
+                  className={`ws-studio-work-tab${multiTab === 'preview' ? ' is-active' : ''}`}
+                  onClick={() => setMultiTab('preview')}
+                >
+                  {activeJob && activeJob.mode !== modeView ? '上次作品' : '画面预览'}{activeJob ? <span className="ws-studio-work-count">{okCount}/{activeItems.length}</span> : null}
+                </button>
+              </div>
+              {multiTab === 'plan' ? (
+                <div className="ws-studio-work-actions" role="group" aria-label="分镜操作">
+                  {!needsPlan && <button type="button" className="ws-btn ws-btn-line" disabled={Boolean(busy)} onClick={() => void planDraft()}>重新规划</button>}
+                  {isSeries ? (
+                    <>
+                      {visibleCount > 1 && <button type="button" className="ws-btn ws-btn-line" onClick={() => setSeriesList(v => !v)}>{seriesList ? '并排对照' : '列表编辑'}</button>}
+                      <button type="button" className="ws-btn ws-btn-line" onClick={() => setCsvOpen(v => !v)}>
+                        {csvOpen ? '收起 CSV 导入' : 'CSV 导入'}
+                      </button>
+                      <button type="button" className="ws-btn ws-btn-line" onClick={() => addCard()}>添加一张</button>
+                    </>
+                  ) : (
+                    <button type="button" className="ws-btn ws-btn-line" onClick={addComicPage}>添加一页</button>
+                  )}
+                </div>
+              ) : null}
+            </div>
+            <div className="ws-studio-work-pane" role="tabpanel">
+              {multiTab === 'plan' ? storyboard : stage}
+            </div>
+          </section>
+        ) : stage}
+        <aside className="ws-studio-right" aria-label="任务与历史" hidden={!historyVisible}>
           <section className="ws-studio-panel">
             <h2>当前任务</h2>
             {activeJob ? (
@@ -2140,7 +2514,7 @@ export function StudioView({ data }) {
                   <strong>{activeJob.title}</strong>
                   <span className={`ws-studio-status is-${activeJob.status}`}>{studioStatusLabel(activeJob.status)}</span>
                 </div>
-                <p className="ws-muted ws-small">{jobModeLabel(activeJob.mode)} · 已完成 {okCount}/{activeItems.length} {itemUnit}</p>
+                <p className="ws-muted ws-small">{activeJob.recipe?.comic?.book ? '绘本' : jobModeLabel(activeJob.mode)} · 已完成 {okCount}/{activeItems.length} {itemUnit}</p>
                 <div className="ws-studio-job-actions">
                   {isActiveBusy ? (
                     <button type="button" className="ws-btn ws-btn-line" disabled={busy === 'cancel'} onClick={() => void jobAction('cancel')}>取消</button>
@@ -2186,7 +2560,7 @@ export function StudioView({ data }) {
                 <ul className="ws-studio-item-list">
                   {activeItems.map(item => (
                     <li key={item.id} className={stageItem?.id === item.id ? 'is-active' : ''}>
-                      <button type="button" className="ws-studio-item-main" onClick={() => { setSelectedItemId(item.id); setStageVersionId(''); setZoomed(false) }}>
+                      <button type="button" className="ws-studio-item-main" onClick={() => { setSelectedItemId(item.id); setStageVersionId(''); setZoomed(false); setMultiTab('preview') }}>
                         <span className="ws-studio-item-title">{item.index + 1}. {item.title || '未命名'}</span>
                         <span className={`ws-studio-status is-${item.status}`}>{studioStatusLabel(item.status)}</span>
                       </button>
@@ -2236,10 +2610,10 @@ export function StudioView({ data }) {
                         <button
                           type="button"
                           className={`ws-studio-history-btn${activeJobId === job.id && rowIndex === 0 ? ' is-active' : ''}`}
-                          onClick={() => void openJob(job.id)}
+                          onClick={() => { setMultiTab('preview'); void openJob(job.id) }}
                         >
                           <span className="ws-studio-history-title">{label}</span>
-                          <span className="ws-muted ws-small">{jobModeLabel(job.mode)} · {studioStatusLabel(job.status)} · {String(job.createdAt || '').slice(0, 16).replace('T', ' ')}</span>
+                          <span className="ws-muted ws-small">{job.book ? '绘本' : jobModeLabel(job.mode)} · {studioStatusLabel(job.status)} · {String(job.createdAt || '').slice(0, 16).replace('T', ' ')}</span>
                           <span className="ws-studio-history-prompt">{prompt || '还没有提示词'}</span>
                         </button>
                       </li>
@@ -2248,14 +2622,22 @@ export function StudioView({ data }) {
                 })}
               </ul>
             ) : (
-              <p className="ws-empty">还没有画室作品。</p>
+              <p className="ws-empty">还没有图室作品。</p>
             )}
           </section>
         </aside>
       </div>
-      {storyboard}
       {historyPreview ? (
-        <HistoryPreviewDialog preview={historyPreview} onClose={() => setHistoryPreview(null)} />
+        <HistoryPreviewDialog preview={historyPreview} onClose={() => setHistoryPreview(null)} onSave={(preview, prompt) => setPromptLibrary({ initial: { historyJobId: preview.jobId, historyItemId: preview.itemId, name: preview.title || preview.jobTitle || '图室历史提示词', content: prompt, type: 'full' } })} />
+      ) : null}
+      {promptLibrary ? (
+        <PromptLibrary
+          startItem={promptLibrary.startItem}
+          initial={promptLibrary.initial}
+          bindings={promptBindings}
+          onClose={() => setPromptLibrary(null)}
+          onPick={applyPromptPick}
+        />
       ) : null}
       {applyDialog?.kind === 'cover' && activeJob ? (
         <CoverApplyDialog
@@ -2296,10 +2678,11 @@ export function StudioView({ data }) {
           catalog={catalog}
           sbOnly={picker.sbOnly === true}
           hideSpecial={picker.scope === 'fixed' || picker.scope === 'comicFixed'}
+          hideAuto={picker.scope === 'card' || picker.scope === 'comicPage'}
           current={
             picker.scope === 'fixed' ? fixedLayout
               : picker.scope === 'comicFixed' ? comicFixedLayout
-                : picker.scope === 'comicPage' ? (comicPages.find(page => page.key === picker.key)?.layout || '')
+                : picker.scope === 'comicPage' ? (comicPages.find(page => page.key === picker.key)?.layout || 'none')
                   : picker.scope === 'card' ? (draftCards.find(card => card.key === picker.key)?.layout || 'none')
                     : (recipe?.[picker.kind] || '')
           }
@@ -2307,47 +2690,142 @@ export function StudioView({ data }) {
           onConfirm={(value) => {
             if (picker.scope === 'fixed') setFixedLayout(value === 'none' || value === 'auto' ? '' : value)
             else if (picker.scope === 'comicFixed') setComicFixedLayout(value === 'none' || value === 'auto' ? '' : value)
-            else if (picker.scope === 'comicPage') patchComicPage(picker.key, { layout: value === 'none' || value === 'auto' ? '' : value })
-            else if (picker.scope === 'card') patchCard(picker.key, { layout: value })
-            else patchRecipe({ [picker.kind]: value })
+            else if (picker.scope === 'comicPage' || picker.scope === 'card') {
+              const layout = !value || value === 'auto' ? 'none' : value
+              if (picker.scope === 'comicPage') patchComicPage(picker.key, { layout })
+              else patchCard(picker.key, { layout })
+            } else patchRecipe({ [picker.kind]: value })
             setPicker(null)
           }}
         />
       ) : null}
+      {sceneOpen && <SceneLibrary scenes={scenes} onChange={updateScenes} onClose={() => setSceneOpen(false)} />}
+      {storyCastOpen && <StoryCast source={topic.trim()} library={characterLibrary} members={comicCharacters} onClose={() => setStoryCastOpen(false)} onApply={applyStoryCast} />}
+      {characterManagerOpen && !editingCharacter ? (
+        <div className="ws-studio-modal-mask" role="presentation" onClick={(event) => { if (!loadingEditor && event.target === event.currentTarget) closeCharacters() }}>
+          <div className="ws-studio-modal ws-studio-character-library-modal" role="dialog" aria-modal="true" aria-label="角色库">
+            <header className="ws-studio-modal-head">
+              <div>
+                <h3>{resultSource ? '选择要更新的角色' : '角色库'}</h3>
+                <p className="ws-muted ws-small">{loadingEditor ? '正在读取角色与图片…' : resultSource ? '当前画面将作为标准形象，保存后才会生效。' : '按角色管理参考图和关系，加入漫图后可逐页指定出场。'}</p>
+              </div>
+              <button type="button" className="ws-btn is-primary" disabled={loadingEditor} onClick={() => void openCharacterEditor()}>新建角色</button>
+              <button type="button" className="ws-btn ws-btn-line" disabled={loadingEditor} onClick={closeCharacters}>关闭</button>
+            </header>
+            <div className="ws-studio-character-library-toolbar">
+              <input
+                className="ws-studio-input ws-studio-search"
+                type="search"
+                value={characterSearch}
+                placeholder="搜索角色名称、身份或特征…"
+                aria-label="搜索角色库"
+                onChange={event => setCharacterSearch(event.target.value)}
+              />
+              <select className="ws-studio-input ws-studio-character-filter" value={characterCategory} onChange={event => setCharacterCategory(event.target.value)} aria-label="角色分类">
+                <option value="全部">全部分类</option>
+                {[...new Set(characterLibrary.map(character => character.category || '未分类'))].map(category => <option key={category} value={category}>{category}</option>)}
+              </select>
+              <button type="button" className="ws-btn ws-btn-line" title="只导出角色文字资料，不包含图片与历史" onClick={async () => {
+                try {
+                  const data = await getJson('studio/characters/export')
+                  downloadJson('characters.json', data)
+                } catch (err) { toast(err.message, true) }
+              }}>导出文字设定</button>
+              <label className="ws-btn ws-btn-line">导入角色库<input type="file" accept="application/json,.json" hidden onChange={async event => {
+                const file = event.target.files?.[0]
+                event.target.value = ''
+                if (!file) return
+                try {
+                  const parsed = JSON.parse(await file.text())
+                  const result = await postJson('studio/character/import', parsed)
+                  setCharacterLibrary(result.characters)
+                  setCharacterSearch('')
+                  setCharacterCategory('全部')
+                  toast(`导入完成，角色库共 ${result.characters.length} 个角色`)
+                } catch (err) { toast(err?.message || '导入失败', true) }
+              }} /></label>
+              <span className="ws-muted ws-small">{characterLibrary.length} 个角色</span>
+            </div>
+            <div className="ws-studio-character-library">
+              {visibleCharacters.length ? visibleCharacters.map(character => (
+                <article key={character.id} className="ws-studio-character-library-card">
+                  {characterThumb(character) ? <img src={characterThumb(character)} loading="lazy" alt="" /> : <div className="ws-studio-character-library-placeholder">{character.name.slice(0, 1)}</div>}
+                  <div className="ws-studio-character-library-copy">
+                    <strong>{character.name}</strong>
+                    <small>{character.category || '未分类'} · {character.refCount || 0} 张参考图 · {character.versionCount || 0} 版历史</small>
+                    {character.identity ? <span>{character.identity}</span> : null}
+                    <span className="ws-studio-character-role">{character.role === 'protagonist' ? '主角' : character.role === 'background' ? '背景角色' : '配角'}</span>
+                    {character.tags?.length ? <small>{character.tags.join(' · ')}</small> : null}
+                    <p>{character.description}</p>
+                    {character.outfit || character.palette ? <small>{[character.outfit, character.palette].filter(Boolean).join(' · ')}</small> : null}
+                  </div>
+                  <div className="ws-studio-character-library-actions">
+                    {!resultSource && <button type="button" className="ws-btn is-primary" disabled={comicCharacters.length >= COMIC_CHARACTER_LIMIT || comicCharacters.some(item => item.id === character.id)} onClick={() => addLibraryCharacter(character)}>{comicCharacters.some(item => item.id === character.id) ? '已加入' : isBook ? '加入绘本' : '加入漫图'}</button>}
+                    <button type="button" className="ws-btn ws-btn-line" disabled={loadingEditor} onClick={() => void openCharacterEditor(character)}>{resultSource ? '使用此图' : '编辑'}</button>
+                    {!resultSource && <button type="button" className="ws-btn ws-btn-line is-danger" disabled={loadingEditor} onClick={() => void deleteLibraryCharacter(character.id)}>删除</button>}
+                  </div>
+                </article>
+              )) : <p className="ws-studio-board-hint">{characterLibrary.length ? '没有匹配的角色，换个关键词试试。' : '点击「新建角色」，手动填写或用 AI 从故事生成角色卡。'}</p>}
+            </div>
+          </div>
+        </div>
+      ) : null}
+      {editingCharacter ? (
+        <CharacterEditor initial={editingCharacter} library={characterLibrary} recipe={recipe} brief={topic}
+          onSave={saveLibraryCharacter} onClose={() => setEditingCharacter(null)} />
+      ) : null}
       {howtoOpen ? (
         <div className="ws-studio-modal-mask" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) setHowtoOpen(false) }}>
           <div className="ws-studio-modal ws-studio-howto-modal" role="dialog" aria-modal="true" aria-labelledby="ws-studio-howto-title">
-            <header className="ws-studio-modal-head">
-              <h3 id="ws-studio-howto-title">使用说明</h3>
+            <header className="ws-studio-modal-head ws-studio-howto-head">
+              <div className="ws-studio-howto-heading">
+                <h3 id="ws-studio-howto-title">使用说明</h3>
+                <span className="ws-muted ws-small">按创作方式查看步骤与示例，点「填入示例」可直接写进对应模式的输入框。</span>
+              </div>
               <button type="button" className="ws-btn ws-btn-line" onClick={() => setHowtoOpen(false)}>关闭</button>
             </header>
             <div className="ws-studio-howto-body">
-              <p className="ws-studio-howto-intro">单张画一张图；系列做一套统一风格的套图；漫图把故事拆成多格分镜。点「填入示例」可直接把示例主题写进输入框。</p>
-              <div className="ws-studio-howto-grid">
+              <nav className="ws-studio-howto-nav" aria-label="创作方式">
                 {STUDIO_MODE_GUIDES.map(guide => (
-                  <article key={guide.id} className={`ws-studio-howto-card${modeView === guide.id ? ' is-active' : ''}`}>
-                    <div className="ws-studio-howto-card-head">
-                      <h3>{guide.label}</h3>
-                      <span className="ws-muted ws-small">{guide.summary}</span>
-                    </div>
-                    <p className="ws-studio-howto-fit">适合：{guide.fit}</p>
-                    <ol className="ws-studio-howto-steps">
-                      {guide.steps.map((step, index) => <li key={index}>{step}</li>)}
-                    </ol>
-                    <div className="ws-studio-howto-examples">
-                      {guide.examples.map(example => (
-                        <div key={example.label} className="ws-studio-howto-example">
-                          <div className="ws-studio-howto-example-head">
-                            <span>{example.label}</span>
-                            <button type="button" className="ws-btn ws-btn-line" onClick={() => applyGuideExample(guide.id, example.topic)}>填入示例</button>
-                          </div>
-                          <p>{example.topic}</p>
-                        </div>
-                      ))}
-                    </div>
-                  </article>
+                  <button
+                    key={guide.id}
+                    type="button"
+                    className={`ws-studio-howto-nav-item${howtoGuide.id === guide.id ? ' is-active' : ''}`}
+                    aria-current={howtoGuide.id === guide.id ? 'true' : undefined}
+                    onClick={() => setHowtoMode(guide.id)}
+                  >
+                    <strong>{guide.label}</strong>
+                    <span>{guide.summary}</span>
+                  </button>
                 ))}
-              </div>
+              </nav>
+              <section className="ws-studio-howto-panel" aria-live="polite">
+                <div className="ws-studio-howto-panel-head">
+                  <h4>{howtoGuide.label}</h4>
+                  <p>{howtoGuide.summary}</p>
+                  <p className="ws-studio-howto-fit">适合：{howtoGuide.fit}</p>
+                </div>
+                <div className="ws-studio-howto-section">
+                  <span className="ws-studio-howto-section-title">操作步骤</span>
+                  <ol className="ws-studio-howto-steps">
+                    {howtoGuide.steps.map((step, index) => <li key={index}>{step}</li>)}
+                  </ol>
+                </div>
+                <div className="ws-studio-howto-section">
+                  <span className="ws-studio-howto-section-title">示例主题</span>
+                  <div className="ws-studio-howto-examples">
+                    {howtoGuide.examples.map(example => (
+                      <div key={example.label} className="ws-studio-howto-example">
+                        <div className="ws-studio-howto-example-head">
+                          <span>{example.label}</span>
+                          <button type="button" className="ws-btn ws-btn-line" onClick={() => applyGuideExample(howtoGuide.id, example.topic)}>填入示例</button>
+                        </div>
+                        <p>{example.topic}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </section>
             </div>
           </div>
         </div>

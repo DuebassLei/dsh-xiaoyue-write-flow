@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { buildDraftHome, canDeleteDraft, draftDotStates, draftFamilyKey, draftStatus, HOME_TABS, homeInsightsSource, isDraftReady, readinessHint, readMinutes, readsByDraft, resolveHeroPlan, scheduledLabel, shelfSections, shelfStep } from '../client/draft-home-model.js'
+import { buildDraftHome, canDeleteDraft, canRedraftDraft, draftDotStates, draftFamilyKey, draftStatus, HOME_TABS, homeInsightsSource, isDraftReady, readinessHint, readMinutes, readsByDraft, resolveHeroPlan, scheduledLabel, shelfSections, shelfStep } from '../client/draft-home-model.js'
 import { articleExcerpt, cleanDisplayTitle, createArticle, listMeta } from '../src/article.js'
 
 const makeReadiness = doneCount => ({
@@ -24,6 +24,15 @@ test('canDeleteDraft 仅允许已归档稿件删除', () => {
   assert.equal(canDeleteDraft({ id: 'a2', publishedAt: '2026-11-20T12:00:00Z' }), false)
   assert.equal(canDeleteDraft({ id: 'a3', scheduledFor: '2026-11-23T12:00:00Z' }), false)
   assert.equal(canDeleteDraft({ id: 'a4', archivedAt: '2026-11-19T08:00:00Z' }), true)
+})
+
+test('canRedraftDraft 仅允许未归档、未发布、还没正文且不在写作中的稿件重新开写', () => {
+  assert.equal(canRedraftDraft(null), false)
+  assert.equal(canRedraftDraft({ id: 'd1', chars: 0 }), true)
+  assert.equal(canRedraftDraft({ id: 'd2', chars: 500 }), false)
+  assert.equal(canRedraftDraft({ id: 'd3', chars: 0, archivedAt: '2026-12-18T08:00:00Z' }), false)
+  assert.equal(canRedraftDraft({ id: 'd4', chars: 0, publishedAt: '2026-12-18T08:00:00Z' }), false)
+  assert.equal(canRedraftDraft({ id: 'd5', chars: 0, writing: true }), false)
 })
 
 

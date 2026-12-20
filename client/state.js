@@ -114,7 +114,7 @@ export function confirmAction(message, { title = '请确认', confirmText = '确
   })
 }
 
-async function request(path, options) {
+export async function request(path, options) {
   const transport = getApiTransport()
   if (transport) return transport(path, options)
   const res = await fetch(apiUrl(path), options)

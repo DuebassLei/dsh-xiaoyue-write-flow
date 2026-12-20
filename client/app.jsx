@@ -20,7 +20,7 @@ import { CustomCoverStyleWizard, CustomCoverTestBanner } from './custom-cover-st
 import { CustomInlineStyleWizard } from './custom-inline-style.jsx'
 import { hasUnsavedDeriveDrafts, hasUnsavedPlatformDraft } from './derive-draft-model.js'
 import { DeriveView } from './derive.jsx'
-import { buildDraftHome, canDeleteDraft, HOME_TABS, readMinutes, resolveHeroPlan, shelfSections, shelfStep } from './draft-home-model.js'
+import { buildDraftHome, canDeleteDraft, canRedraftDraft, HOME_TABS, readMinutes, resolveHeroPlan, shelfSections, shelfStep } from './draft-home-model.js'
 import { FeedCardPreview } from './feed-preview.jsx'
 import { ArtTooltip, LayoutPanel, runSectionSubtitles, useArtTooltip } from './layout-panel.jsx'
 import { useMpAccounts } from './mp-account-picker.jsx'
@@ -40,6 +40,7 @@ import { CoverJobProgress, CoverProofPlate } from './cover-progress.jsx'
 import { resolveCoverProgress } from './cover-progress-model.js'
 import { SkillsView } from './skills-page.jsx'
 import { StudioView } from './studio.jsx'
+import { PromptLibrary } from './prompt-library.jsx'
 import { isSvgCardText, SvgCardBlock, SvgCardsPane } from './svg-cards.jsx'
 import { isVideoCardText, VideoCardBlock, VideoCardInsert } from './video-card.jsx'
 import { TodayStrip, useMinuteNow } from './today.jsx'
@@ -70,6 +71,7 @@ const ICONS = {
   scan: 'M2.5 5.5v-3h3M10.5 2.5h3v3M13.5 10.5v3h-3M5.5 13.5h-3v-3M5 8h6',
   key: 'M5.5 5a3 3 0 100 6 3 3 0 000-6zM8.5 8h5.5M11.5 8v2.2M14 8v2.2',
   search: 'M7 2.5a4.5 4.5 0 100 9 4.5 4.5 0 000-9zM10.4 10.4L13.5 13.5',
+  prompts: 'M2 2.5h12v11H2zM5 6l2 2-2 2m4 0h2.5',
   spark: 'M7 2l1.3 3.7L12 7l-3.7 1.3L7 12l-1.3-3.7L2 7l3.7-1.3zM12.5 10.5l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z',
   list: 'M6 4h7.5M6 8h7.5M6 12h7.5M2.5 4h.01M2.5 8h.01M2.5 12h.01',
   up: 'M4 10l4-4 4 4',
@@ -2013,7 +2015,21 @@ function PaperTitle({ article, busy, chars }) {
   )
 }
 
+function openRedraftDialog(article) {
+  setState({
+    dialog: 'new',
+    newDialogDraft: {
+      tab: 'write',
+      redraftId: article.id,
+      topic: article.topic || article.title || '',
+      reviewTopic: article.reviewTopic ?? '',
+      material: article.material ?? '',
+    },
+  })
+}
+
 function BlankDraftCard({ article, busy }) {
+  const hasDirectModel = useStudio(s => Boolean(s.data?.model))
   const [composing, setComposing] = React.useState(() => draftsFor(article.id).has(INSERT))
   const [text, setText, clear] = usePaperInput(article.id, INSERT, 'end')
   const cancel = async () => {
@@ -2023,9 +2039,12 @@ function BlankDraftCard({ article, busy }) {
   }
   const [saving, setSaving] = React.useState(false)
   const ref = React.useRef(null)
-  const reimportReason = article.publishedAt ? '已发布稿件不能覆盖正文。'
-    : article.job || article.coverJob || article.inlineDiagramJob || article.imageImport?.total
-      ? '请等当前任务完成后再导入。' : ''
+  const busyReason = article.job || article.coverJob || article.inlineDiagramJob || article.imageImport?.total
+    ? '请等当前任务完成后再导入。' : ''
+  const reimportReason = article.publishedAt ? '已发布稿件不能覆盖正文。' : busyReason
+  const redraftReason = article.publishedAt ? '已发布稿件不能重新开写。'
+    : busyReason ? '请等当前任务完成后再重新开写。'
+      : !hasDirectModel ? '还没有可用的模型，请先在 DeepSeek Harness 里配置好模型。' : ''
 
   React.useLayoutEffect(() => {
     if (!composing) return
@@ -2049,6 +2068,11 @@ function BlankDraftCard({ article, busy }) {
       clear()
       setComposing(false)
     }
+  }
+
+  const redraft = () => {
+    if (busy || redraftReason) return
+    openRedraftDialog(article)
   }
 
   if (composing) {
@@ -2097,12 +2121,21 @@ function BlankDraftCard({ article, busy }) {
       <p className="ws-blank-draft-title">这篇稿面已备好，等你落笔</p>
       <p className="ws-blank-draft-desc">
         {article.sourceBag
-          ? '右侧「原备料袋」已为你展开要点与攒好的想法——可以直接动笔写第一段、点击素材插入正文，或导入在外部写好的 Markdown。'
-          : '可以直接在纸面写下第一段，也可以导入写好的 Markdown 文件，或在左侧通过对话起草。'}
+          ? '右侧「原备料袋」已为你展开要点与攒好的想法——可以直接动笔写第一段、点击素材插入正文、导入在外部写好的 Markdown，或点「重新开写」让 AI 带上原选题和备料写一版。'
+          : '可以直接在纸面写下第一段，也可以导入写好的 Markdown 文件，或点「重新开写」让 AI 按原选题和素材重新起草。'}
       </p>
       <div className="ws-blank-draft-actions">
         <button type="button" className="ws-btn is-primary" disabled={busy} onClick={() => setComposing(true)}>
           开始写第一段
+        </button>
+        <button
+          type="button"
+          className="ws-btn"
+          disabled={busy || Boolean(redraftReason)}
+          title={redraftReason || '按这篇的选题和素材，选好写作选项与封面后让 AI 重新写一版正文'}
+          onClick={redraft}
+        >
+          <Icon name="spark" size={14} />重新开写
         </button>
         <button
           type="button"
@@ -4050,7 +4083,9 @@ export function NewDialog() {
   const hasDirectModel = useStudio(s => Boolean(s.data?.model))
   const insights = useStudio(s => s.insights)
   const savedDraft = React.useMemo(() => getState().newDialogDraft, [])
-  const [tab, setTab] = React.useState(savedDraft?.tab ?? 'paste')
+  const redraftId = savedDraft?.redraftId ?? ''
+  const inRedraft = Boolean(redraftId)
+  const [tab, setTab] = React.useState(inRedraft ? 'write' : savedDraft?.tab ?? 'paste')
   const [topic, setTopic] = React.useState(savedDraft?.topic ?? '')
   const [reviewTopic, setReviewTopic] = React.useState(savedDraft?.reviewTopic ?? '')
   const [attemptId, setAttemptId] = React.useState(savedDraft?.attemptId ?? '')
@@ -4098,13 +4133,13 @@ export function NewDialog() {
   }, [close])
 
   const openStyleFromNew = () => {
-    setState({ newDialogDraft: { tab, topic, reviewTopic, attemptId, attemptNote, material, markdown, draftPlaceholders, screenshotPlaceholders, autoCover, autoCoverStyle, autoCoverCount, autoInline, autoInlineStyle } })
+    setState({ newDialogDraft: { tab, redraftId, topic, reviewTopic, attemptId, attemptNote, material, markdown, draftPlaceholders, screenshotPlaceholders, autoCover, autoCoverStyle, autoCoverCount, autoInline, autoInlineStyle } })
     openStyleWizard(1, { returnTo: 'new' })
   }
   const staleAttemptSelected = Boolean(attemptId && !unlinkedAttempts.some(e => e.id === attemptId))
   // 「从选题写」需要模型生成正文；没配模型时先禁用，避免建出空壳稿件再失败。
-  const needsModel = tab === 'write' && !hasDirectModel
-  const canSubmit = !locked && !needsModel && (tab === 'paste' ? Boolean(markdown.trim()) : Boolean(topic.trim()) && !staleAttemptSelected)
+  const needsModel = (inRedraft || tab === 'write') && !hasDirectModel
+  const canSubmit = !locked && !needsModel && (inRedraft || tab !== 'paste' ? Boolean(topic.trim()) && !staleAttemptSelected : Boolean(markdown.trim()))
   const materialChars = Array.from(material.trim().replace(/\s/g, '')).length
 
   const submit = async event => {
@@ -4116,26 +4151,37 @@ export function NewDialog() {
     if (autoCover) auto.cover = { style: autoCoverStyle, count: Number(autoCoverCount) || 1 }
     if (autoInline && resolvedInlineStyleId) auto.inline = { style: resolvedInlineStyleId }
     setBusy(true)
-    const ok = await act('articles/new', {
-      id: undefined,
-      ...(Object.keys(auto).length ? { auto } : {}),
-      ...(tab === 'paste'
-        ? { markdown }
-        : {
-          topic,
-          material,
-          ...(draftPlaceholders ? { draftPlaceholders: true } : {}),
-          ...(screenshotPlaceholders ? { screenshotPlaceholders: true } : {}),
-          ...(reviewTopic.trim() ? { reviewTopic: reviewTopic.trim() } : {}),
-          ...(attemptId ? { attemptId } : {}),
-          ...(resolvedAttemptNote ? { attemptNote: resolvedAttemptNote } : {}),
-        }),
-    })
+    const ok = inRedraft
+      ? await act('articles/redraft', {
+        id: redraftId,
+        ...(Object.keys(auto).length ? { auto } : {}),
+        topic,
+        material,
+        ...(draftPlaceholders ? { draftPlaceholders: true } : {}),
+        ...(screenshotPlaceholders ? { screenshotPlaceholders: true } : {}),
+        ...(reviewTopic.trim() ? { reviewTopic: reviewTopic.trim() } : {}),
+      })
+      : await act('articles/new', {
+        id: undefined,
+        ...(Object.keys(auto).length ? { auto } : {}),
+        ...(tab === 'paste'
+          ? { markdown }
+          : {
+            topic,
+            material,
+            ...(draftPlaceholders ? { draftPlaceholders: true } : {}),
+            ...(screenshotPlaceholders ? { screenshotPlaceholders: true } : {}),
+            ...(reviewTopic.trim() ? { reviewTopic: reviewTopic.trim() } : {}),
+            ...(attemptId ? { attemptId } : {}),
+            ...(resolvedAttemptNote ? { attemptNote: resolvedAttemptNote } : {}),
+          }),
+      })
     setBusy(false)
     if (ok) {
-      if (attemptId || reviewTopic.trim()) void loadInsights()
+      if (inRedraft) toast('已重新开写，正在写正文')
+      if (!inRedraft && (attemptId || reviewTopic.trim())) void loadInsights()
       setState({ dialog: null, newDialogDraft: null, module: 'paper', paperHome: false, view: 'paper', editing: null })
-    } else if (attemptId) {
+    } else if (!inRedraft && attemptId) {
       void loadInsights()
     }
   }
@@ -4146,7 +4192,7 @@ export function NewDialog() {
         className="ws-dialog ws-ccw ws-new-dialog"
         role="dialog"
         aria-modal="true"
-        aria-label="新建文章"
+        aria-label={inRedraft ? '重新开写' : '新建文章'}
         onSubmit={submit}
         onKeyDown={e => {
           if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229 && canSubmit) {
@@ -4157,11 +4203,15 @@ export function NewDialog() {
       >
         <header className="ws-ccw-head">
           <div className="ws-ccw-head-main">
-            <h2 className="ws-ccw-title">新建文章</h2>
-            <SlidingTabs activeKey={tab} className="ws-tabs ws-new-tabs" role="tablist" aria-label="新建文章方式">
-              <button type="button" role="tab" disabled={locked} aria-selected={tab === 'paste'} className={tab === 'paste' ? 'is-on' : ''} onClick={() => setTab('paste')}>贴入已有文章</button>
-              <button type="button" role="tab" disabled={locked} aria-selected={tab === 'write'} className={tab === 'write' ? 'is-on' : ''} onClick={() => setTab('write')}>从选题写</button>
-            </SlidingTabs>
+            <h2 className="ws-ccw-title">{inRedraft ? '重新开写' : '新建文章'}</h2>
+            {inRedraft ? (
+              <span className="ws-muted ws-small">沿用原稿选题与素材，选好写作选项和封面后再开写</span>
+            ) : (
+              <SlidingTabs activeKey={tab} className="ws-tabs ws-new-tabs" role="tablist" aria-label="新建文章方式">
+                <button type="button" role="tab" disabled={locked} aria-selected={tab === 'paste'} className={tab === 'paste' ? 'is-on' : ''} onClick={() => setTab('paste')}>贴入已有文章</button>
+                <button type="button" role="tab" disabled={locked} aria-selected={tab === 'write'} className={tab === 'write' ? 'is-on' : ''} onClick={() => setTab('write')}>从选题写</button>
+              </SlidingTabs>
+            )}
           </div>
           <button type="button" className="ws-icon-btn ws-ccw-close" aria-label="关闭" disabled={locked} onClick={close}>
             <Icon name="close" />
@@ -4169,7 +4219,7 @@ export function NewDialog() {
         </header>
 
         <div className="ws-ccw-step2">
-          {tab === 'paste' ? (
+          {!inRedraft && tab === 'paste' ? (
             <MarkdownImportFields
               Icon={Icon}
               value={markdown}
@@ -4219,7 +4269,7 @@ export function NewDialog() {
                         {topicOptions.map(t => <option key={t} value={t} />)}
                       </datalist>
                     </label>
-                    {unlinkedAttempts.length || staleAttemptSelected ? (
+                    {!inRedraft && (unlinkedAttempts.length || staleAttemptSelected) ? (
                       <label className="ws-ccw-field">
                         <span className="ws-ccw-field-head"><span>带上待试改法（可选，默认不带入）</span></span>
                         <select
@@ -4239,7 +4289,7 @@ export function NewDialog() {
                       </label>
                     ) : null}
                   </div>
-                  {attemptId ? (
+                  {!inRedraft && attemptId ? (
                     <label className="ws-ccw-field ws-new-attempt-edit">
                       <span className="ws-ccw-field-head">
                         <span>带入本篇的改法（提交前可微调，建稿后自动关联为本篇重点尝试）</span>
@@ -4402,17 +4452,19 @@ export function NewDialog() {
               <span className="ws-ccw-foot-note">
                 {needsModel
                   ? '还没有可用的模型，先在左下角「模型」里配置，再开始起草。'
-                  : tab === 'paste'
+                  : !inRedraft && tab === 'paste'
                     ? (markdown.trim() ? '⌘ / Ctrl + Enter 放上稿面' : '支持粘贴 Markdown 或直接拖入 .md 文件')
-                    : (topic.trim() ? '⌘ / Ctrl + Enter 开始起草' : '填写选题后即可开始起草')}
+                    : inRedraft
+                      ? (topic.trim() ? '⌘ / Ctrl + Enter 重新开写' : '填写选题后即可重新开写')
+                      : (topic.trim() ? '⌘ / Ctrl + Enter 开始起草' : '填写选题后即可开始起草')}
               </span>
             </div>
             <div className="ws-ccw-foot-right">
               <button type="button" className="ws-btn" disabled={locked} onClick={close}>取消</button>
               <button type="submit" className="ws-btn is-primary" disabled={!canSubmit}>
                 {busy
-                  ? (tab === 'paste' ? '正在导入…' : '正在创建…')
-                  : (tab === 'paste' ? '放上稿面' : '开始写')}
+                  ? (inRedraft ? '正在开写…' : tab === 'paste' ? '正在导入…' : '正在创建…')
+                  : (inRedraft ? '重新开写' : tab === 'paste' ? '放上稿面' : '开始写')}
               </button>
             </div>
           </footer>
@@ -4758,10 +4810,11 @@ export function WelcomeDialog({ model }) {
 const MODULES = [
   { id: 'prep', label: '备稿', icon: 'materials' },
   { id: 'paper', label: '稿面', icon: 'doc' },
-  { id: 'images', label: '图库', icon: 'images' },
-  { id: 'studio', label: '画室', icon: 'spark' },
+  { id: 'studio', label: '图室', icon: 'spark' },
+  { id: 'prompts', label: '提示词库', icon: 'prompts' },
   { id: 'schedule', label: '排期', icon: 'schedule' },
   { id: 'insights', label: '复盘', icon: 'insights', title: '复盘', lead: '导入公众号后台导出的数据，看哪种写法读的人更多。', points: ['单篇阅读、账号每日趋势按篇对比', '成稿时记下的标题套路、横幅和皮肤，可以拿来比较', '从数据里提炼出的规则，确认后写进写作 skill'] },
+  { id: 'images', label: '图库', icon: 'images' },
   { id: 'skills', label: '技能', icon: 'skills' },
 ]
 
@@ -5426,6 +5479,12 @@ function DraftHome({ data }) {
       toast(hasUnsaved ? '已创建副本（原稿有未保存的修改，未包含在副本中）' : '已创建副本')
     }
   }
+  const redraft = async draft => {
+    if (pending) return
+    if (draft.id !== data.current?.id && !await act('articles/select', { id: draft.id })) return
+    const current = getState().data?.current
+    openRedraftDialog(current?.id === draft.id ? current : draft)
+  }
   const confirmDelete = async () => {
     const target = deleteTarget
     if (!target || pending || !canDeleteDraft(target)) return
@@ -5485,6 +5544,7 @@ function DraftHome({ data }) {
     const moveLabel = draft.archivedAt ? '恢复' : '归档'
     const actions = [
       ...(draft.publishedAt && !draft.archivedAt ? [{ label: '出刊小票', onSelect: () => openColophonSlip({ articleId: draft.id, mode: 'published' }) }] : []),
+      ...(canRedraftDraft(draft) ? [{ label: '重新开写', onSelect: () => redraft(draft) }] : []),
       { label: '创建副本', onSelect: () => duplicate(draft) },
       { label: moveLabel, onSelect: () => move(draft) },
     ]
@@ -5880,6 +5940,8 @@ export function Studio({ onOpenPlugin }) {
       setState({ dialog: null, reimportArticleId: null })
     }
   }, [dialog, data?.current?.id, reimportArticleId])
+  const [promptItem, setPromptItem] = React.useState(null)
+  React.useEffect(() => { if (item.id !== 'studio') setPromptItem(null) }, [item.id])
   let content
   let surfaceKey = item.id
   if (!data) { content = <div className="ws-center">{error ? <><p className="ws-muted" role="alert">加载失败：{error}，4 秒后自动重试。</p><button type="button" className="ws-btn" onClick={() => { setState({ error: null }); void refresh() }}>立即重试</button></> : <span className="ws-shimmer">正在打开稿面…</span>}</div>; surfaceKey = 'loading' }
@@ -5889,7 +5951,8 @@ export function Studio({ onOpenPlugin }) {
     surfaceKey = paperHome ? 'paper-home' : `paper-doc:${data.current?.id ?? 'empty'}`
   }
   else if (item.id === 'images') content = <LibraryView />
-  else if (item.id === 'studio') content = <StudioView data={data} />
+  else if (item.id === 'studio') content = <StudioView data={data} promptItem={promptItem} />
+  else if (item.id === 'prompts') content = <PromptLibrary onStudio={entry => { setPromptItem(entry); setState({ module: 'studio' }) }} />
   else if (item.id === 'insights') content = <InsightsView />
   else if (item.id === 'schedule') content = <ScheduleView data={data} />
   else if (item.id === 'skills') content = <SkillsView />

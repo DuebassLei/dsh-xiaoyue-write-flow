@@ -4,7 +4,7 @@ import { readSettings } from './settings.js'
 import { importPackZip, loadCatalog, readPackImage, studioCatalogView, syncPack } from './studio-catalog.js'
 import { MAX_STUDIO_ITEMS, normalizeStudioRecipe, studioOptionsView, studioTrim } from './studio-options.js'
 import {
-  buildStudioItem, buildStudioJob, deleteStudioJob, listStudioJobs, readStudioItemImage, readStudioJob,
+  buildStudioItem, buildStudioJob, deleteStudioJob, listStudioJobs, parseStudioImageDataUrl, readStudioItemImage, readStudioJob,
   readStudioVersionImage, removeStudioItemHistory, removeStudioItemImage, saveStudioJob, writeStudioRefImage,
 } from './studio-store.js'
 import {
@@ -14,6 +14,17 @@ import { buildSeriesOutline, parseStudioCsv, planComic, planSeries, replanComicP
 import { applyStudioItem } from './studio-apply.js'
 import { editStudioItem } from './studio-edit.js'
 import { stitchStudioJob } from './studio-stitch.js'
+import { generatePromptPreview, promptHistory } from './prompt-preview.js'
+import { inferPromptFromImage } from './prompt-infer.js'
+import { characterDetail, characterImageDataUrl, deleteStudioCharacter, exportStudioCharacters, importStudioCharacters, listStudioCharacters, readCharacterImage, saveStoryCast, saveStudioCharacter } from './studio-characters.js'
+import { extractStoryCast, generateCharacterAsset } from './studio-character-ai.js'
+import { checkConsistency } from './studio-consistency.js'
+import { deleteScene, listScenes, saveScene, sceneDetail, snapshotScene } from './studio-scenes.js'
+import { comicCharacterNotes } from './studio-prompt.js'
+import {
+  deleteStudioPrompt, favoriteStudioPrompt, getStudioPrompt, listStudioPrompts,
+  saveStudioPrompt, updateStudioPromptCategory, useStudioPrompt,
+} from './prompt-library.js'
 import { createZip } from './zip.js'
 
 export function isStudioPath(path) {
@@ -38,6 +49,7 @@ function jobSummary(job) {
   const previews = items.map(jobPreview).filter(Boolean).slice(0, 6)
   return {
     id: job.id, mode: job.mode, title: job.title, status: job.status, stage: job.stage,
+    ...(job.recipe?.comic?.book ? { book: true } : {}),
     summary: job.summary, createdAt: job.createdAt, updatedAt: job.updatedAt,
     anchorItemId: job.anchorItemId ?? null, sampleOnly: job.sampleOnly === true,
     previews,
@@ -68,7 +80,7 @@ function sanitizeForExport(value) {
     const lower = k.toLowerCase()
     if (SECRET_KEYS.has(lower)) continue
     if (k === 'refs') { out.refs = sanitizeRefsForExport(v); continue }
-    if (k === 'path') continue
+    if (k === 'path' || k === 'extraRefs' || k === 'refDataUrl') continue
     out[k] = sanitizeForExport(v)
   }
   return out
@@ -90,6 +102,9 @@ async function buildStudioZip(root, job, itemId = null, options = {}) {
     if (it.layoutVariant !== undefined) meta.layoutVariant = it.layoutVariant
     if (it.narration !== undefined) meta.narration = it.narration === true
     if (it.bubble !== undefined) meta.bubble = it.bubble === true
+    if (Array.isArray(it.characterIds)) meta.characterIds = it.characterIds
+    if (it.sceneId) meta.sceneId = it.sceneId
+    if (it.spread) meta.spread = true
     if (it.status === 'succeeded' && it.file) {
       try {
         const img = await readStudioItemImage(root, job.id, it.id, job)
@@ -132,6 +147,9 @@ export function exportStudioRecipe(job) {
       const item = {
         title: it.title, theme: it.theme, text: it.text, layout: it.layout,
         ratio: it.ratio, mode: it.mode, extra: it.extra,
+        ...(Array.isArray(it.characterIds) ? { characterIds: it.characterIds } : {}),
+        ...(it.sceneId ? { sceneId: it.sceneId } : {}),
+        ...(typeof it.spread === 'boolean' ? { spread: it.spread } : {}),
         refs: sanitizeRefsForExport(it.refs),
       }
       if (it.layoutVariant !== undefined) item.layoutVariant = it.layoutVariant
@@ -140,7 +158,11 @@ export function exportStudioRecipe(job) {
   }
 }
 
-const EDITABLE_ITEM_KEYS = ['title', 'theme', 'text', 'layout', 'layoutVariant', 'ratio', 'mode', 'extra', 'refs']
+const EDITABLE_ITEM_KEYS = ['title', 'theme', 'text', 'layout', 'layoutVariant', 'ratio', 'mode', 'extra', 'refs', 'characterIds', 'sceneId', 'spread']
+
+function characterSummary({ image, references, versions, ...fields }) {
+  return { ...fields, hasImage: Boolean(image), refCount: references?.length ?? 0, versionCount: versions?.length ?? 0 }
+}
 
 function itemFieldsChanged(a, b) {
   return EDITABLE_ITEM_KEYS.some((key) => JSON.stringify(a[key] ?? null) !== JSON.stringify(b[key] ?? null))
@@ -169,58 +191,123 @@ function mergeExistingItem(existing, raw, recipe) {
   return merged
 }
 
-const CHAR_REF_DATA_URL_RE = /^data:image\/(png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=\s]+)$/i
-
-/** 把创建时随配方提交的角色参考图 data URL 落盘成 job refs 资源，只保留 assetId。 */
+/** 创建任务时复制角色图片，后续重试不受角色库改动影响。 */
 async function persistCharacterRefData(root, job, rawRecipe) {
-  const refs = job.recipe?.comic?.characterRefs
-  if (!Array.isArray(refs) || !refs.length) return
-  const rawList = Array.isArray(rawRecipe?.comic?.characterRefs) ? rawRecipe.comic.characterRefs : []
-  if (!rawList.length) return
-  let changed = false
-  for (let i = 0; i < refs.length; i += 1) {
-    const ref = refs[i]
-    if (!ref || ref.assetId) continue
-    const raw = rawList.find((r) => r && typeof r === 'object' && String(r.name ?? '').trim() === ref.name) ?? rawList[i]
-    const dataUrl = raw && typeof raw.refDataUrl === 'string' ? raw.refDataUrl.trim() : ''
-    if (!dataUrl) continue
-    const match = CHAR_REF_DATA_URL_RE.exec(dataUrl)
-    if (!match) throw httpError('角色参考图仅支持 PNG、JPEG 或 WebP 图片。', 400)
-    const buffer = Buffer.from(match[2].replace(/\s+/g, ''), 'base64')
-    if (!buffer.length) throw httpError('角色参考图内容为空。', 400)
-    const subtype = match[1].toLowerCase() === 'jpg' ? 'jpeg' : match[1].toLowerCase()
-    try {
-      const stored = await writeStudioRefImage(root, job.id, buffer, `image/${subtype}`)
-      ref.assetId = stored.assetId
-      changed = true
-    } catch (err) {
-      throw httpError(err?.message || '角色参考图保存失败。', 400)
+  const refs = job.recipe?.comic?.characterRefs ?? []
+  const rawList = rawRecipe?.comic?.characterRefs ?? []
+  const library = refs.some(c => c.libraryId) ? await listStudioCharacters(root) : []
+  const copy = async data => {
+    if (typeof data !== 'string' || !/^data:image\/(png|jpeg|jpg|webp);base64,/i.test(data)) throw httpError('角色参考图仅支持 PNG、JPEG 或 WebP 图片。')
+    const { buffer, mimeType } = parseStudioImageDataUrl(data.replace(/^data:image\/jpg;/i, 'data:image/jpeg;'))
+    return (await writeStudioRefImage(root, job.id, buffer, mimeType)).assetId
+  }
+  for (const [index, ref] of refs.entries()) {
+    const raw = ref.characterId ? rawList.find(c => (c?.characterId || c?.id || c?.key || c?.libraryId) === ref.characterId) : rawList[index]
+    if (ref.useReferences === false || raw?.useReferences === false) {
+      delete ref.assetId
+      delete ref.extraRefs
+      continue
+    }
+    const entry = library.find(c => c.id === ref.libraryId)
+    if (ref.libraryId && !entry && !ref.assetId) throw httpError(`角色「${ref.name}」已失效，请重新绑定。`, 409)
+    const standard = raw?.refDataUrl || (!ref.assetId && entry && !raw?.omitStandard ? await characterImageDataUrl(root, entry) : '')
+    if (standard) ref.assetId = await copy(standard)
+    if (!entry?.references?.length || ref.extraRefs?.length) continue
+    ref.extraRefs = []
+    for (const image of entry.references) {
+      const data = await characterImageDataUrl(root, { ...entry, image })
+      if (data && data !== standard) ref.extraRefs.push({ type: image.type, assetId: await copy(data) })
     }
   }
-  if (changed) await saveStudioJob(root, job)
+}
+
+async function planningScenes(root, ids) {
+  if (!Array.isArray(ids) || !ids.length) return []
+  const selected = new Set(ids.slice(0, MAX_STUDIO_ITEMS))
+  return (await listScenes(root)).filter(scene => selected.has(scene.id))
+}
+
+async function bindScenes(root, job, items) {
+  const snapshots = new Map(job.items.filter(item => item.scene).map(item => [item.scene.id, item.scene]))
+  for (const item of items) {
+    if (!item.sceneId) continue
+    if (!snapshots.has(item.sceneId)) snapshots.set(item.sceneId, await snapshotScene(root, job.id, item.sceneId))
+    item.scene = snapshots.get(item.sceneId)
+  }
 }
 
 async function handleStudio(deps, req, res, path, url, helpers) {
+  if (req.method === 'POST' && path === 'studio/prompts/infer') {
+    const { imageDataUrl, mode } = await helpers.readJson(req, 18 * 1024 * 1024) ?? {}
+    const prompt = await inferPromptFromImage({ ctx: deps.ctx, imageDataUrl, mode })
+    return helpers.json(res, 200, { prompt, mode })
+  }
   const { store } = deps
   const root = store.root
   const env = deps.env ?? null
   const fetchImpl = deps.fetchImpl
+  if (req.method === 'GET' && path === 'studio/prompts/history') {
+    const jobId = url.searchParams.get('job')
+    if (!jobId) return helpers.json(res, 200, await promptHistory(root))
+    const itemId = url.searchParams.get('item')
+    const job = await readStudioJob(root, jobId)
+    const { mimeType, buffer } = await readStudioItemImage(root, jobId, itemId, job)
+    const entry = job.items.find(item => item.id === itemId)
+    const { provider, model, ratio, resolution } = job.recipe || {}
+    return helpers.json(res, 200, {
+      exampleDataUrl: `data:${mimeType};base64,${buffer.toString('base64')}`,
+      exampleSource: 'history', content: entry.prompt, ratio: entry.ratio || ratio,
+      model: provider && model ? `${provider}:${model}` : model, quality: resolution,
+    })
+  }
+  if (req.method === 'POST' && path === 'studio/prompts/generate') {
+    const body = await helpers.readJson(req, 128 * 1024)
+    return helpers.json(res, 200, await generatePromptPreview(root, body, fetchImpl, env))
+  }
   const runnerOpts = () => ({
     root, fetchImpl, ownerId: deps.ownerId ?? null, hostLabel: deps.hostLabel || 'dsh', env,
   })
 
   if (req.method === 'GET') {
+    if (path === 'studio/prompts') return helpers.json(res, 200, await listStudioPrompts(root))
+    if (path === 'studio/prompts/detail') {
+      return helpers.json(res, 200, { item: await getStudioPrompt(root, String(url.searchParams.get('id') ?? '')) })
+    }
     if (path === 'studio/state') {
       const settings = await readSettings(root)
       const view = await studioCatalogView({ root, settings, env })
       const catalog = await loadCatalog({ root, settings, env })
-      const jobs = await listStudioJobs(root)
+      const [jobs, characters, scenes] = await Promise.all([listStudioJobs(root), listStudioCharacters(root), listScenes(root)])
       return helpers.json(res, 200, {
         options: studioOptionsView({ settings, catalog }),
         pack: view,
+        characters: characters.map(characterSummary), scenes,
         jobs: jobs.slice(0, 30).map(jobSummary),
         running: jobs.filter((j) => j.status === 'running' || j.status === 'queued'),
       })
+    }
+    if (path === 'studio/character/image') {
+      const entry = (await listStudioCharacters(root)).find(c => c.id === url.searchParams.get('id'))
+      const image = await readCharacterImage(root, entry)
+      if (!image) throw httpError('标准形象不存在。', 404)
+      res.setHeader('content-type', image.mimeType)
+      res.setHeader('cache-control', 'private, no-cache')
+      res.setHeader('x-content-type-options', 'nosniff')
+      return res.end(image.buffer)
+    }
+    if (path === 'studio/character/detail') {
+      return helpers.json(res, 200, { character: await characterDetail(root, url.searchParams.get('id')) })
+    }
+    if (path === 'studio/character/result') {
+      const job = await readStudioJob(root, url.searchParams.get('job'))
+      const item = job.items.find(entry => entry.id === url.searchParams.get('item'))
+      const version = url.searchParams.get('version')
+      if (!item || (version && !item.history?.some(entry => entry.versionId === version))) throw httpError('找不到所选图片。', 404)
+      const image = version ? await readStudioVersionImage(root, job.id, version) : await readStudioItemImage(root, job.id, item.id, job)
+      return helpers.json(res, 200, { refDataUrl: `data:${image.mimeType};base64,${image.buffer.toString('base64')}` })
+    }
+    if (path === 'studio/characters/export') {
+      return helpers.json(res, 200, await exportStudioCharacters(root))
     }
     if (path === 'studio/catalog') {
       const settings = await readSettings(root)
@@ -309,7 +396,59 @@ async function handleStudio(deps, req, res, path, url, helpers) {
     return helpers.json(res, 200, result)
   }
 
-  const body = await helpers.readJson(req, 12 * 1024 * 1024).catch((err) => { throw err })
+  const limitMB = path === 'studio/character/save' ? 225
+    : ['studio/create', 'studio/update'].includes(path) ? 97
+      : ['studio/prompts/save', 'studio/character/generate', 'studio/scene/save'].includes(path) ? 34 : 12
+  const body = await helpers.readJson(req, limitMB * 1024 * 1024)
+
+  if (path === 'studio/prompts/save') {
+    return helpers.json(res, 200, { item: await saveStudioPrompt(root, body) })
+  }
+  if (path === 'studio/prompts/delete') {
+    await deleteStudioPrompt(root, String(body?.id ?? ''))
+    return helpers.json(res, 200, { ok: true })
+  }
+  if (path === 'studio/prompts/use') {
+    return helpers.json(res, 200, { item: await useStudioPrompt(root, String(body?.id ?? '')) })
+  }
+  if (path === 'studio/prompts/favorite') {
+    return helpers.json(res, 200, { item: await favoriteStudioPrompt(root, String(body?.id ?? '')) })
+  }
+  if (path === 'studio/prompts/categories') {
+    return helpers.json(res, 200, await updateStudioPromptCategory(root, body?.action, body?.name, body?.newName))
+  }
+
+  if (path === 'studio/consistency') return helpers.json(res, 200, await checkConsistency(deps, body))
+  if (path === 'studio/scene/detail') return helpers.json(res, 200, { scene: await sceneDetail(root, body?.id) })
+  if (path === 'studio/scene/save' || path === 'studio/scene/delete') {
+    if (path === 'studio/scene/save') await saveScene(root, body)
+    else await deleteScene(root, body?.id)
+    return helpers.json(res, 200, { scenes: await listScenes(root) })
+  }
+  if (path === 'studio/character/extract') {
+    return helpers.json(res, 200, { characters: await extractStoryCast(deps.ctx, body?.source) })
+  }
+  if (path === 'studio/character/confirm') {
+    const cast = await saveStoryCast(root, body?.characters)
+    return helpers.json(res, 200, { cast: cast.map(characterSummary), characters: (await listStudioCharacters(root)).map(characterSummary) })
+  }
+  if (path === 'studio/character/generate') {
+    return helpers.json(res, 200, await generateCharacterAsset(deps, body))
+  }
+  if (path === 'studio/character/save') {
+    const saved = await saveStudioCharacter(root, body)
+    return helpers.json(res, 200, { character: characterSummary(saved) })
+  }
+
+  if (path === 'studio/character/delete') {
+    await deleteStudioCharacter(root, String(body?.id ?? ''))
+    return helpers.json(res, 200, { ok: true })
+  }
+
+  if (path === 'studio/character/import') {
+    const characters = await importStudioCharacters(root, body)
+    return helpers.json(res, 200, { characters: characters.map(characterSummary) })
+  }
 
   if (path === 'studio/sync-pack') {
     const source = body?.source === undefined ? 'auto' : String(body.source)
@@ -335,10 +474,10 @@ async function handleStudio(deps, req, res, path, url, helpers) {
       }, runtime)
       return helpers.json(res, 200, result)
     }
-    const characterNotes = (recipe.comic?.characterRefs ?? []).map((c) => `${c.name}：${c.description}`)
+    const characterNotes = comicCharacterNotes(recipe.comic?.characterRefs ?? [])
     const result = await planComic({
       source: body?.source ?? body?.topic ?? '', count: body?.count ?? body?.pages, layoutMode,
-      fixedLayout, recipe, characterNotes, catalog,
+      fixedLayout, recipe, characterNotes, catalog, scenes: await planningScenes(root, body.sceneIds),
     }, runtime)
     return helpers.json(res, 200, result)
   }
@@ -360,12 +499,13 @@ async function handleStudio(deps, req, res, path, url, helpers) {
       const characterRefs = Array.isArray(recipe.comic?.characterRefs) && recipe.comic.characterRefs.length
         ? recipe.comic.characterRefs
         : (job.recipe?.comic?.characterRefs ?? [])
-      const characterNotes = characterRefs.map((c) => `${c.name}：${c.description}`)
+      const characterNotes = comicCharacterNotes(characterRefs, item.characterIds)
       const result = await replanComicPage({
         source: job.topic || body?.source || '', pages: job.items, pageIndex: item.index,
         outline: job.seriesOutline || body?.outline || '', layoutMode, fixedLayout, recipe,
-        characterNotes, catalog,
+        characterNotes, catalog, scenes: item.scene ? [item.scene] : [],
       }, runtime)
+      if (Array.isArray(result.page.characterIds)) item.characterIds = result.page.characterIds
       item.title = result.page.title
       item.theme = result.page.theme
       item.text = result.page.text
@@ -387,11 +527,11 @@ async function handleStudio(deps, req, res, path, url, helpers) {
     if (body?.pages !== undefined && !pages) throw httpError('分镜页格式不正确。', 400)
     if (pages && pages.length > MAX_STUDIO_ITEMS) throw httpError(`画室最多支持 ${MAX_STUDIO_ITEMS} 张。`, 400)
     const recipe = await normalizeStudioRecipe(body?.recipe ?? {}, { root, catalog, settings })
-    const characterNotes = (recipe.comic?.characterRefs ?? []).map((c) => `${c.name}：${c.description}`)
+    const characterNotes = comicCharacterNotes(recipe.comic?.characterRefs ?? [], pages?.[body.pageIndex]?.characterIds)
     const result = await replanComicPage({
       source: body?.source ?? body?.topic ?? '', pages: pages ?? undefined, pageIndex: body?.pageIndex,
       outline: body?.outline ?? body?.seriesOutline ?? '', layoutMode, fixedLayout, recipe,
-      characterNotes, catalog,
+      characterNotes, catalog, scenes: await planningScenes(root, [pages?.[body.pageIndex]?.sceneId].filter(Boolean)),
     }, runtime)
     return helpers.json(res, 200, result)
   }
@@ -437,8 +577,16 @@ async function handleStudio(deps, req, res, path, url, helpers) {
     if (mode === 'series' && !job.seriesOutline) {
       job.seriesOutline = buildSeriesOutline({ topic: job.topic || job.title || '', cards: job.items, max: 420 })
     }
-    if (mode === 'comic') await persistCharacterRefData(root, job, body?.recipe ?? {})
-    await saveStudioJob(root, job)
+    try {
+      if (mode === 'comic') {
+        await bindScenes(root, job, job.items)
+        await persistCharacterRefData(root, job, body?.recipe ?? {})
+      }
+      await saveStudioJob(root, job)
+    } catch (error) {
+      await deleteStudioJob(root, job.id).catch(() => {})
+      throw error
+    }
     return helpers.json(res, 200, { job })
   }
 
@@ -452,11 +600,15 @@ async function handleStudio(deps, req, res, path, url, helpers) {
     if (body?.recipe !== undefined) {
       const settings = await readSettings(root)
       const catalog = await loadCatalog({ root, settings, env })
+      const previous = job.recipe.comic?.characterRefs
       job.recipe = await normalizeStudioRecipe(body.recipe, { root, catalog, settings, base: job.recipe })
-      if (job.mode === 'comic') await persistCharacterRefData(root, job, body.recipe)
+      if (job.mode === 'comic') {
+        if (body.recipe?.comic?.characterRefs === undefined && previous) job.recipe.comic.characterRefs = previous
+        else await persistCharacterRefData(root, job, body.recipe)
+      }
     }
     if (body?.title !== undefined) job.title = studioTrim(body.title, 120) || job.title
-    if (body?.topic !== undefined) job.topic = studioTrim(body.topic, 4000)
+    if (body?.topic !== undefined) job.topic = studioTrim(body.topic, job.mode === 'comic' ? 8000 : 4000)
     if (body?.seriesOutline !== undefined) job.seriesOutline = studioTrim(body.seriesOutline, 4000)
     if (body?.items !== undefined) {
       if (!Array.isArray(body.items)) throw httpError('画室条目格式不正确。', 400)
@@ -493,6 +645,7 @@ async function handleStudio(deps, req, res, path, url, helpers) {
           nextItems.push(created)
         }
       }
+      if (job.mode === 'comic') await bindScenes(root, job, nextItems)
       for (const old of job.items) {
         if (!seen.has(old.id)) {
           if (old.status === 'running') throw httpError('正在生成的条目不能删除。', 409)

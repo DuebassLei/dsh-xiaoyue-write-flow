@@ -437,6 +437,47 @@ test('出标题：每个候选带钩子，自动选第一条时记下钩子', as
   assert.equal(saved.titles[0].recommended, true)
 })
 
+test('出标题：兼容 title 字段，首次输出纯文本时重试一次', async () => {
+  const article = createArticle({ markdown: '# 草稿\n\n正文' })
+  article.title = ''
+  const { store } = await createTestWorkspace({ articles: [article], setCurrentId: true })
+  const prompts = []
+  const replies = [
+    '【主推标题】纯文本标题\n（钩子 C / 22 字）',
+    JSON.stringify({ titles: [{ title: '兼容标题甲', hook: 'B' }, { title: '兼容标题乙' }], summary: '摘要', recommendationReason: '理由' }),
+  ]
+  const llm = { prepareCall: async () => ({ config: {}, async *stream({ system, messages }) {
+    prompts.push({ system, user: messages[0].content[0].text })
+    yield { type: 'text-delta', text: replies.shift() }
+    yield { type: 'finish', reason: { kind: 'stop' } }
+  } }) }
+  const pipeline = new Pipeline({ ctx: { get: name => ({ llm, agentDefaultModel: { currentSelection: () => ({ provider: 'p', model: 'm' }) } })[name] }, store })
+  await pipeline.titles(article.id)
+  const saved = (await store.read()).articles[0]
+  assert.deepEqual(saved.titles.map(t => t.text), ['兼容标题甲', '兼容标题乙'])
+  assert.equal(saved.titles[0].hook, 'B')
+  assert.equal(saved.title, '兼容标题甲')
+  assert.match(prompts[0].system, /一律以本节的 JSON 契约为准/)
+  assert.equal(prompts.length, 2)
+  assert.match(prompts[1].user, /上一次输出不合格/)
+})
+
+test('写正文后的出标题失败：提示标明出标题失败，正文保留', async () => {
+  const article = createArticle({ topic: '选题' })
+  const { store } = await createTestWorkspace({ articles: [article], setCurrentId: true })
+  const llm = { prepareCall: async () => ({ config: {}, async *stream({ messages }) {
+    const task = messages[0].source.task
+    yield { type: 'text-delta', text: task === 'draft' ? '# 草稿标题\n\n正文内容' : '{"titles":[]}' }
+    yield { type: 'finish', reason: { kind: 'stop' } }
+  } }) }
+  const pipeline = new Pipeline({ ctx: { get: name => ({ llm, agentDefaultModel: { currentSelection: () => ({ provider: 'p', model: 'm' }) } })[name] }, store })
+  await pipeline.draft(article.id)
+  const saved = (await store.read()).articles[0]
+  assert.match(saved.notice.text, /^出标题失败：模型没有给出可用的标题（模型返回的 JSON/)
+  assert.equal(saved.title, '草稿标题')
+  assert.equal(saved.blocks.length, 1)
+})
+
 test('换标题：把候选的钩子带到稿件上', async () => {
   const { route } = await import('../src/host.js')
   const article = createArticle({ markdown: '# 旧标题\n\n正文' })

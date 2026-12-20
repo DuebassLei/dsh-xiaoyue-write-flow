@@ -1,25 +1,26 @@
 // client/studio-model.js
 // 画室页的纯逻辑：画风/图型/主题色/影调分组筛选、进度文案、状态标签。无 DOM 依赖，可在 node:test 中直接测。
 export const STUDIO_MODES_VIEW = [
-  { id: 'single', label: '单张' },
+  { id: 'single', label: '图片' },
   { id: 'series', label: '系列' },
   { id: 'comic', label: '漫图' },
+  { id: 'book', label: '绘本' },
 ]
 
 export const STUDIO_MODE_GUIDES = [
   {
     id: 'single',
-    label: '单张',
+    label: '图片',
     summary: '一个画面主题出一张图。',
     fit: '封面、正文单图、临时灵感草图。',
     steps: [
       '在上方「画面主题」里描述看得见的画面、动作与环境。',
       '左侧配方可选画风、图型、主题色、比例与补充说明。',
-      '点击「生成单张」，完成后在结果区改图、放大或导出。',
+      '点击「生成图片」，完成后在结果区改图、放大或导出。',
     ],
     examples: [
-      { label: '氛围场景', topic: '清晨窗边喝咖啡的橘猫，阳光斜照在木桌和翻开的书上' },
-      { label: '极简图标', topic: '极简线条的咖啡杯图标，米白背景，居中构图' },
+      { label: '氛围场景', topic: '清晨的老式咖啡馆靠窗木桌，一只橘猫蜷在翻开的书旁打盹，阳光穿过木格窗在桌面投下斜长光影，白瓷杯口升起细细热气，窗外街道虚化成暖色光斑。写实摄影质感，浅景深，暖色调，画面右侧留出放标题的空白' },
+      { label: '极简图标', topic: '极简线条风格的咖啡杯图标，杯身用一笔圆弧概括，把手和上升的热气各用两笔细线，米白纯色背景，主体居中，四周留出均匀边距，墨绿单色线条，无阴影无渐变，适合做应用图标' },
     ],
   },
   {
@@ -29,13 +30,13 @@ export const STUDIO_MODE_GUIDES = [
     fit: '封面系列、知识卡片合集、同一主题的多场景配图。',
     steps: [
       '填写整套图共同的「系列母题」，并设置张数（1–12 张）。',
-      '点击「AI 规划分镜」生成分镜草稿，也可用 CSV 批量导入或手动添加。',
-      '逐张修改标题、画面主题、文案与图型；「系列总纲」会注入每张提示词保持统一。',
+      '点击「AI 规划套图」生成套图草稿，也可用 CSV 批量导入或手动添加。',
+      '逐张修改标题、画面主题、文案与图型；「全套统一要求」会注入每张提示词保持统一。',
       '建议先点「先出样张」，确认风格后再点「生成全套」。',
     ],
     examples: [
-      { label: '四季系列', topic: '山间咖啡馆的四季，同一扇木窗外的春樱、夏雨、秋叶、冬雪' },
-      { label: '教程卡片', topic: '新手整理读书笔记的五个步骤，每张一个步骤，配扁平插画与短标题' },
+      { label: '四季系列', topic: '山间咖啡馆的四季套图，共四张：同一扇木格窗、同一张靠窗木桌和一杯热咖啡，只换窗外景色。春天是盛开的樱花与飘落花瓣，夏天是雷雨敲打玻璃与水雾，秋天是红叶落在窗台与暖橘天光，冬天是白雪覆盖屋檐与屋内暖灯。四张构图和机位完全一致，写实插画风格，色调随季节变化' },
+      { label: '教程卡片', topic: '新手整理读书笔记的五步法套图，共五张，每张只讲一步：划重点、写摘要、做标签、建索引、定期回顾。统一竖版卡片版式，左上角大号步骤序号，中间一幅扁平插画演示动作，底部两行短标题说明要点，米白底色配墨绿与橙黄点缀，整体简洁易读' },
     ],
   },
   {
@@ -45,13 +46,26 @@ export const STUDIO_MODE_GUIDES = [
     fit: '四格漫画、小说漫画推文、连续剧情的科普。',
     steps: [
       '粘贴故事梗概或原文（不超过 8000 字），并设置页数（2–12 页）。',
-      '在「漫图分镜」里按需添加角色设定与参考图（最多 3 个），设置旁白与对话气泡开关。',
-      '点击「AI 规划分镜」生成每页草稿，可逐页编辑或对单页重新规划。',
+      '点击「AI 提取角色」核对人物和关系，或从角色库添加，每篇最多 3 位。',
+      '点击「AI 规划分镜」自动安排出场；逐页点击角色名调整，也可以选择全员或空镜。',
       '同样建议先出第 1 页样张，确认后再生成全套。',
     ],
     examples: [
-      { label: '四格寓言', topic: '一只小狐狸在雪夜里寻找走丢的月亮，先后遇到猫头鹰、兔子和一盏路灯，最后发现月亮倒映在湖里' },
-      { label: '干货解说', topic: '用四格漫画解释为什么手机中午就掉电：后台应用偷跑电量、屏幕常亮、信号弱频繁搜索网络' },
+      { label: '四格寓言', topic: '雪夜里，小狐狸发现天上的月亮不见了，提着一盏小灯笼出门寻找。第一格它抬头望着空荡荡的夜空发愁；第二格它先后问树上的猫头鹰和雪地里的兔子，大家都摇头；第三格它走过一盏昏黄的路灯，低头看见湖面；第四格湖水里静静浮着一轮圆月，小狐狸恍然大悟地笑了。温暖绘本风，暗蓝夜色配暖黄灯光，每格一句简短旁白' },
+      { label: '干货解说', topic: '用四格漫画解释为什么手机到中午就掉电：第一格主角盯着只剩三成电量的手机发愁；第二格一群后台应用像小偷一样偷偷搬走电池里的电；第三格屏幕常亮、信号弱时手机不停搜索基站，电量快速往下掉；第四格主角关闭后台刷新、调低亮度、打开省电模式，电量曲线变得平缓。扁平科普漫画风，每格配一句通俗旁白' },
+    ],
+  },
+  {
+    id: 'book', label: '绘本', summary: '把故事排成单页与跨页插画，文字独立排版。',
+    fit: '睡前故事、科普绘本、原创角色连载。',
+    steps: [
+      '填写书名和故事，提取角色，勾选本篇可以使用的场景。',
+      '规划 2–12 幅画面，逐幅调整出场人物、场景和朗读文字，勾选跨页可将一幅横图排成两页。',
+      '生成后在画面预览中检查一致性，确认图文排版后导出 PDF。',
+    ],
+    examples: [
+      { label: '雨天邮局', topic: '下雨了，蜗牛邮差小慢背着邮包，沿着湿漉漉的石板路慢慢送信。屋檐下的小雀看它没有伞，啄下一片大叶子帮它撑在头顶。他们一起走过满是水洼的广场，雨点在水面溅起一圈圈涟漪，终于把信送到树洞邮局。收信的松鼠拆开信封，里面只有一句话：谢谢你们一路照顾彼此。' },
+      { label: '月亮灯', topic: '一只怕黑的小狐狸在溪边捡到一枚会发光的月亮碎片，它把碎片挂在树枝上，照亮了回家的路。萤火虫绕着碎片飞舞，迷路的小刺猬和小鹿也循着光跟了上来。大家坐在山坡上，看着碎片慢慢升回夜空，重新拼成一轮圆圆的月亮。温暖水彩绘本风，柔和夜色与暖光对比，适合睡前朗读。' },
     ],
   },
 ]
@@ -75,7 +89,7 @@ export function jobModeLabel(mode) {
   if (mode === 'series') return '系列'
   if (mode === 'comic') return '漫图'
   if (mode === 'edit') return '改图'
-  return '单张'
+  return '图片'
 }
 
 const LOCAL_GROUP_LABEL = '我的画风'
@@ -205,11 +219,16 @@ export function parseImportedRecipe(doc, max = 12) {
   const src = doc.recipe && typeof doc.recipe === 'object' && !Array.isArray(doc.recipe) ? doc.recipe : doc
   const fields = pickRecipeImportFields(src)
   const items = Array.isArray(doc.items) ? doc.items : (Array.isArray(src.items) ? src.items : [])
-  const cards = items.slice(0, max).map(item => createDraftCard(item))
+  const comic = doc.mode === 'comic' || (Boolean(src.comic) && !['single', 'series', 'edit'].includes(doc.mode))
+  const cards = items.slice(0, max).map(item => comic ? createComicPage(item) : createDraftCard(item))
+  const refs = Array.isArray(src.comic?.characterRefs) ? src.comic.characterRefs : []
+  const characters = refs.filter(c => c?.name && c.description).slice(0, COMIC_CHARACTER_LIMIT)
+    .map((c, i) => createComicCharacter({ ...c, assetId: '', refDataUrl: '', references: [] }, c.id || c.key || `import-${i}`))
   const outlineRaw = typeof doc.seriesOutline === 'string' ? doc.seriesOutline : (typeof src.seriesOutline === 'string' ? src.seriesOutline : '')
   return {
     fields,
     cards,
+    ...(comic ? { characters } : {}),
     outline: outlineRaw.trim().slice(0, 420),
     topic: typeof doc.topic === 'string' ? doc.topic : '',
     title: typeof doc.title === 'string' ? doc.title : '',
@@ -231,6 +250,8 @@ export function createDraftCard(raw = {}, key = '') {
     title: String(src.title ?? '').trim().slice(0, 60),
     theme: String(src.theme ?? '').trim().slice(0, 300),
     text: String(src.text ?? '').trim().slice(0, 600),
+    promptLibraryText: String(src.promptLibraryText ?? '').trim(),
+    promptLibraryMode: src.promptLibraryMode === 'raw' ? 'raw' : (src.promptLibraryText ? 'merge' : ''),
     layout: typeof src.layout === 'string' ? src.layout.trim() : '',
   }
   if (src.layoutVariant !== undefined && src.layoutVariant !== null && src.layoutVariant !== '') {
@@ -245,6 +266,7 @@ export function draftCardPayload(card) {
     title: String(card?.title ?? '').trim(),
     theme: String(card?.theme ?? '').trim(),
     text: String(card?.text ?? '').trim(),
+    ...(card?.promptLibraryText ? { promptLibraryText: String(card.promptLibraryText).trim(), promptLibraryMode: card.promptLibraryMode === 'raw' ? 'raw' : 'merge' } : {}),
     layout: typeof card?.layout === 'string' ? card.layout.trim() : '',
   }
   if (card?.layoutVariant !== undefined && card?.layoutVariant !== null && card?.layoutVariant !== '') {
@@ -354,9 +376,14 @@ export function createComicPage(raw = {}, key = '') {
     key: String(key || ''),
     title: String(src.title ?? '').trim().slice(0, 60),
     theme: String(src.theme ?? '').trim().slice(0, 300),
-    text: String(src.text ?? '').trim().slice(0, 400),
+    text: String(src.text ?? '').trim().slice(0, typeof src.spread === 'boolean' ? 1600 : 400),
+    promptLibraryText: String(src.promptLibraryText ?? '').trim(),
+    promptLibraryMode: src.promptLibraryMode === 'raw' ? 'raw' : (src.promptLibraryText ? 'merge' : ''),
     layout: typeof src.layout === 'string' ? src.layout.trim() : '',
   }
+  if (typeof src.sceneId === 'string' && src.sceneId) page.sceneId = src.sceneId.slice(0, 80)
+  if (typeof src.spread === 'boolean') page.spread = src.spread
+  if (Array.isArray(src.characterIds)) page.characterIds = src.characterIds.filter(value => typeof value === 'string').slice(0, 3)
   if (typeof src.narration === 'boolean') page.narration = src.narration
   if (typeof src.bubble === 'boolean') page.bubble = src.bubble
   if (src.layoutVariant !== undefined && src.layoutVariant !== null && src.layoutVariant !== '') {
@@ -371,8 +398,12 @@ export function comicPagePayload(page) {
     title: String(page?.title ?? '').trim(),
     theme: String(page?.theme ?? '').trim(),
     text: String(page?.text ?? '').trim(),
+    ...(page?.promptLibraryText ? { promptLibraryText: String(page.promptLibraryText).trim(), promptLibraryMode: page.promptLibraryMode === 'raw' ? 'raw' : 'merge' } : {}),
     layout: typeof page?.layout === 'string' ? page.layout.trim() : '',
+    ...(Array.isArray(page?.characterIds) ? { characterIds: page.characterIds.filter(value => typeof value === 'string').slice(0, 3) } : {}),
   }
+  if (page?.sceneId) out.sceneId = page.sceneId
+  if (typeof page?.spread === 'boolean') out.spread = page.spread
   if (typeof page?.narration === 'boolean') out.narration = page.narration
   if (typeof page?.bubble === 'boolean') out.bubble = page.bubble
   if (page?.layoutVariant !== undefined && page?.layoutVariant !== null && page?.layoutVariant !== '') {
@@ -397,9 +428,23 @@ export function validateComicPages(pages, max = 12) {
 export function createComicCharacter(raw = {}, key = '') {
   const src = raw && typeof raw === 'object' ? raw : {}
   return {
-    key: String(key || ''),
+    key: String(src.characterId || key || src.key || src.id || ''),
+    id: String(src.libraryId || src.id || ''),
+    useReferences: src.useReferences !== false,
+    personality: String(src.personality ?? '').trim().slice(0, 300),
     name: String(src.name ?? '').trim().slice(0, 60),
+    identity: String(src.identity ?? '').trim().slice(0, 120),
     description: String(src.description ?? '').trim().slice(0, 400),
+    outfit: String(src.outfit ?? '').trim().slice(0, 300),
+    palette: String(src.palette ?? '').trim().slice(0, 120),
+    notes: String(src.notes ?? '').trim().slice(0, 300),
+    role: ['protagonist', 'supporting', 'background'].includes(src.role) ? src.role : 'supporting',
+    tags: Array.isArray(src.tags) ? [...new Set(src.tags.map(tag => String(tag ?? '').trim()).filter(Boolean))].slice(0, 12) : [],
+    category: String(src.category ?? '未分类').trim() || '未分类',
+    locks: { appearance: src.locks?.appearance !== false, outfit: src.locks?.outfit !== false, palette: src.locks?.palette !== false, personality: src.locks?.personality === true },
+    relations: Array.isArray(src.relations) ? src.relations : [],
+    references: Array.isArray(src.references) ? src.references : [],
+    versions: Array.isArray(src.versions) ? src.versions : [],
     refDataUrl: typeof src.refDataUrl === 'string' ? src.refDataUrl : '',
   }
 }
@@ -423,8 +468,15 @@ export function comicCharacterPayloads(list) {
     .map(item => ({
       name: String(item?.name ?? '').trim(),
       description: String(item?.description ?? '').trim(),
-      ...(typeof item?.assetId === 'string' && item.assetId ? { assetId: item.assetId } : {}),
-      ...(typeof item?.refDataUrl === 'string' && item.refDataUrl ? { refDataUrl: item.refDataUrl } : {}),
+      ...Object.fromEntries(['identity', 'outfit', 'palette', 'personality', 'notes', 'role']
+        .filter(key => typeof item?.[key] === 'string').map(key => [key, item[key].trim()])),
+      ...(item?.id || item?.key ? { characterId: item.id || item.key } : {}),
+      ...(item?.id ? { libraryId: item.id } : {}),
+      ...(item?.locks ? { locks: item.locks } : {}),
+      ...(Array.isArray(item?.relations) ? { relations: item.relations.filter(r => r?.targetId && r.label).map(({ targetId, label }) => ({ targetId, label })) } : {}),
+      ...(item?.useReferences !== undefined || item?.id || item?.key ? { useReferences: item.useReferences !== false } : {}),
+      ...(item?.useReferences !== false && typeof item?.assetId === 'string' && item.assetId ? { assetId: item.assetId } : {}),
+      ...(item?.useReferences !== false && typeof item?.refDataUrl === 'string' && item.refDataUrl ? { refDataUrl: item.refDataUrl } : {}),
     }))
     .filter(item => item.name && item.description)
 }

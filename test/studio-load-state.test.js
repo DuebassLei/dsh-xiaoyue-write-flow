@@ -31,6 +31,12 @@ test('画室首屏渲染：读取中只显示打开提示，不带资源包状�
         import React from 'react'
         import { renderToStaticMarkup } from 'react-dom/server'
         import { StudioView } from './client/studio.jsx'
+        import { CharacterEditor } from './client/character-editor.jsx'
+        import { createComicCharacter } from './client/studio-model.js'
+        export function renderEditor() {
+          const initial = createComicCharacter({ id: 'first', name: '阿橘', description: '短毛', references: [{ type: 'side', label: '侧面图' }], versions: [{ at: '2026-12-01' }], relations: [{ targetId: 'second', label: '搭档' }] })
+          return renderToStaticMarkup(<CharacterEditor initial={initial} library={[{ id: 'second', name: '阿青' }]} />)
+        }
         export function render() { return renderToStaticMarkup(<StudioView data={{ articles: [] }} />) }
       `,
       resolveDir: process.cwd(), loader: 'jsx',
@@ -40,9 +46,11 @@ test('画室首屏渲染：读取中只显示打开提示，不带资源包状�
     define: { 'process.env.NODE_ENV': '"production"' },
     loader: { '.css': 'empty' },
   })
-  const { render } = await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
+  const { render, renderEditor } = await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
+  const editor = renderEditor()
+  for (const label of ['阿橘', '阿青', '搭档', '侧面图', '对比历史版本', '生成AI 角色卡', '生成三视图', '生成表情图', '设为标准']) assert.ok(editor.includes(label), label)
   const html = render()
-  assert.match(html, /正在打开画室…/)
+  assert.match(html, /正在打开图室…/)
   assert.doesNotMatch(html, /正在读取资源包…/)
   assert.doesNotMatch(html, /ws-studio-pack-line/)
 })

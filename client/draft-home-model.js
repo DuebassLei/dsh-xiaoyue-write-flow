@@ -17,6 +17,11 @@ export function canDeleteDraft(draft) {
   return Boolean(draft?.archivedAt)
 }
 
+/** 还没写正文、也没归档或发布的稿件，可以带着原选题和素材让 AI 重新开写。 */
+export function canRedraftDraft(draft) {
+  return Boolean(draft && !draft.archivedAt && !draft.publishedAt && !draft.chars && !draft.writing)
+}
+
 export const HOME_TABS = [['active', '进行中'], ['published', '已发布'], ['archived', '已归档']]
 
 const MONTHS = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月']

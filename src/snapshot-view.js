@@ -43,7 +43,7 @@ export function view(article, pipeline, store, inlineStyles = [], inlineStyleWar
   const activeDraft = activeDraftJob(store, article.id, ownerId)
   const activeNewspic = activeNewspicJob(store, article.id, ownerId)
   return {
-    id: article.id, topic: article.topic, reviewTopic: article.reviewTopic ?? '', title: article.title, titles: article.titles, summary: article.summary,
+    id: article.id, topic: article.topic, reviewTopic: article.reviewTopic ?? '', material: article.material ?? '', title: article.title, titles: article.titles, summary: article.summary,
     publishedAt: article.publishedAt ?? null,
     blocks: article.blocks.map(block => ({
       id: block.id, text: block.text, kind: blockKind(block.text), checkable: isCheckable(block.text), check: block.check,
@@ -142,7 +142,7 @@ export async function snapshotState(ctx, store, pipeline, prepStore, { selection
     cloudinaryReady: Boolean(imageHost(settings)),
     hasPersonalStyle: styleState.active,
     personalStyleScopes: styleState.scopes,
-    articles: state.articles.map(listMeta).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+    articles: state.articles.map(a => ({ ...listMeta(a), writing: Boolean(pipeline.job(a.id)) })).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
     current: view(current, pipeline, store, inlineCatalog.styles.map(withInlineStylePreviewUrl), inlineCatalog.warnings, settings, prepStore ? prepState : PREP_EMPTY, state.articles, ownerId),
     prepPlaceholders: buildPrepPlaceholders(prepState),
     model: info ? info.model : null, modelPinned: Boolean(modelOverride()), modelSlots: modelSlotOverrides(), modelOk: modelStatus.ok, modelError: modelStatus.error, modelSupportsImages,

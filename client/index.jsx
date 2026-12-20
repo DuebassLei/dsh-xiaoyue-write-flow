@@ -4,6 +4,8 @@ import iconUrl from '../icon.png'
 import { Studio } from './app.jsx'
 import { refresh, useStudio } from './state.js'
 import css from './styles.css'
+import libraryCss from './prompt-library.css'
+import editorCss from './prompt-editor.css'
 
 const PANEL_ID = 'dsh-xiaoyue-write-flow'
 const LABEL = '小钥工作台'
@@ -14,7 +16,7 @@ function Panel({ onOpenPlugin }) {
   React.useEffect(() => { refresh() }, [])
   return (
     <div className="ws-root" data-ui-skin={uiSkin} data-ui-palette={uiPalette}>
-      <style>{css}</style>
+      <style>{css}{libraryCss}{editorCss}</style>
       <Studio onOpenPlugin={onOpenPlugin} />
     </div>
   )

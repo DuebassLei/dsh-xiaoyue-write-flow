@@ -3,13 +3,14 @@ import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { routeStudio } from '../src/studio-routes.js'
 import { updateSettings } from '../src/settings.js'
-import { readStudioJob, readStudioRefImage, saveStudioJob, studioJobFile } from '../src/studio-store.js'
+import { normalizeComicCharacters } from '../src/studio-options.js'
+import { readStudioJob, readStudioRefImage, saveStudioJob, studioJobFile, writeStudioRefImage } from '../src/studio-store.js'
 import { waitForStudioIdle } from '../src/studio-runner.js'
-import { SERIES_ANCHOR_PREFIX, comicTags, composeStudioPrompt, graphicSuffix, pureSuffix } from '../src/studio-prompt.js'
-import { replanComicPage } from '../src/studio-planner.js'
+import { SERIES_ANCHOR_PREFIX, comicCharacterNotes, comicTags, composeStudioPrompt, graphicSuffix, pureSuffix } from '../src/studio-prompt.js'
+import { planComic, replanComicPage } from '../src/studio-planner.js'
 import {
   COMIC_CHARACTER_LIMIT, COMIC_LAYOUT_RECOMMENDATIONS, clampComicCount, comicCharacterPayloads,
-  comicPagePayload, createComicCharacter, createComicPage, validateComicCharacters, validateComicPages,
+  comicPagePayload, createComicCharacter, createComicPage, parseImportedRecipe, validateComicCharacters, validateComicPages,
 } from '../client/studio-model.js'
 import { makeTempDir, makeTempRoot, TINY_PNG, writeFixturePack } from './studio-fixtures.mjs'
 
@@ -188,6 +189,23 @@ test('comicTags 四组合与 composeStudioPrompt 漫画分支：旁白关闭不�
   assert.ok(!pure.promptZh.includes(graphicSuffix))
 })
 
+test('planComic：角色 cast 映射、空镜与画面名称推断', async () => {
+  const recipe = { comic: { characterRefs: [{ characterId: 'c1', name: '小狐狸' }, { characterId: 'c2', name: '小熊' }] } }
+  const result = await planComic({ source: '故事', count: 3, recipe }, { callModelFn: async () => JSON.stringify({ outline: '总纲', pages: [
+    { theme: '小狐狸出发', cast: ['1'] },
+    { theme: '森林空镜', cast: [] },
+    { theme: '小熊等待' },
+  ] }) })
+  assert.deepEqual(result.pages.map(page => page.characterIds), [['c1'], [], ['c2']])
+
+  const invalid = await planComic({ source: '故事', count: 2, recipe }, { callModelFn: async () => JSON.stringify({ pages: [
+    { theme: '小狐狸', cast: ['不存在'] },
+    { theme: '未知画面', cast: ['?'] },
+  ] }) })
+  assert.deepEqual(invalid.pages[0].characterIds, ['c1'])
+  assert.equal('characterIds' in invalid.pages[1], false)
+})
+
 test('replanComicPage：参数校验、占位回退、图型收紧与上下页/总纲/角色截断注入', async () => {
   await assert.rejects(replanComicPage({ source: '   ', pageIndex: 0 }, {}), /请提供故事梗概或原文。/)
   await assert.rejects(replanComicPage({ source: '故事', pages: [{ theme: 'a' }, { theme: 'b' }], pageIndex: 2 }, {}), /页码不正确。/)
@@ -236,6 +254,14 @@ test('replanComicPage：参数校验、占位回退、图型收紧与上下页/�
   assert.ok(seen[0].user.includes('下一页画面（本页需做好铺垫）：回家'))
   assert.ok(seen[0].user.includes('角色设定：小狐狸：红色围巾'))
   assert.ok(seen[0].user.includes('SB-001=四格漫画') || seen[0].user.includes('SB-002'))
+
+  const selectedSeen = []
+  const selected = await replanComicPage({
+    source: '故事', pages: [{ theme: '一', characterIds: [] }, { theme: '二' }], pageIndex: 0,
+    recipe: { comic: { characterRefs: [{ characterId: 'c1', name: '小狐狸' }] } },
+  }, { callModelFn: async (request) => { selectedSeen.push(request); return JSON.stringify({ theme: '小狐狸出现', cast: ['1'] }) } })
+  assert.deepEqual(selected.page.characterIds, [])
+  assert.ok(selectedSeen[0].user.includes('必须严格遵守'))
 
   const validRuntime = { callModelFn: async () => JSON.stringify({ title: '月夜', theme: '月下', layout: 'SB-001' }) }
   const valid = await replanComicPage({
@@ -380,6 +406,48 @@ test('漫图路由：规划回退与 SB 图型收紧、单页重规划草稿与�
   assert.equal(upd.json.job.recipe.comic.bubble, true)
   assert.equal(upd.json.job.items[0].title, '改写')
   assert.equal(upd.json.job.items[0].status, 'pending')
+})
+
+test('角色库：AI 角色卡、标准形象、附图、关系和按页出场贯穿生成与回存', async () => {
+  const fetchImpl = imageFetch()
+  const ctx = makeMockCtx(JSON.stringify({ name: '小白', description: '白色短毛', tags: ['猫', '猫'] }))
+  const { deps, root } = await setup({ fetchImpl, ctx })
+  const post = async (path, body) => {
+    const response = await call(deps, 'POST', `studio/${path}`, body)
+    assert.equal(response.status, 200, response.json?.error)
+    return response.json
+  }
+  const { character } = await post('character/generate', { kind: 'card', brief: '猫咪兄弟' })
+  assert.deepEqual(character.tags, ['猫'])
+  const first = `data:image/png;base64,${Buffer.concat([TINY_PNG, Buffer.from('1')]).toString('base64')}`
+  const second = `data:image/png;base64,${TINY_PNG.toString('base64')}`
+  const { character: a } = await post('character/save', { ...character, refDataUrl: first, references: [{ type: 'side', label: '侧面', refDataUrl: second }] })
+  const { character: b } = await post('character/save', { name: '小黑', description: '黑色短毛', relations: [{ targetId: a.id, label: '双胞胎兄弟' }] })
+  const refs = comicCharacterPayloads([a, b].map(c => createComicCharacter(c, c.id)))
+  const { job } = await post('create', { mode: 'comic', recipe: { ...BASE_RECIPE, comic: { characterRefs: refs } }, items: [[a.id, b.id], [a.id], []].map(characterIds => ({ characterIds, theme: '窗边', layout: 'SB-001' })) })
+  const saved = job.recipe.comic.characterRefs[0]
+  assert.equal(saved.characterId, a.id)
+  assert.ok(saved.assetId)
+  assert.equal(saved.extraRefs[0].type, 'side')
+  assert.deepEqual((await readStudioRefImage(root, job.id, saved.extraRefs[0].assetId)).buffer, TINY_PNG)
+  await post('start', { id: job.id })
+  await waitForStudioIdle(root)
+  const done = await readStudioJob(root, job.id)
+  assert.equal(done.status, 'succeeded')
+  assert.match(done.items[0].prompt, /双胞胎兄弟/)
+  assert.doesNotMatch(done.items[1].prompt, /黑色短毛|双胞胎兄弟/)
+  assert.doesNotMatch(done.items[2].prompt, /白色短毛|黑色短毛/)
+  const image = await call(deps, 'GET', `studio/character/result?job=${job.id}&item=${done.items[0].id}`)
+  assert.equal(image.json.refDataUrl, second)
+  await post('character/save', { ...a, refDataUrl: image.json.refDataUrl })
+  const detail = await call(deps, 'GET', `studio/character/detail?id=${a.id}`)
+  assert.equal(detail.json.character.versions[0].refDataUrl, first)
+  assert.equal(detail.json.character.references[0].refDataUrl, second)
+  const thumbnail = await call(deps, 'GET', `studio/character/image?id=${a.id}`)
+  assert.deepEqual(thumbnail.body, TINY_PNG)
+  const state = await call(deps, 'GET', 'studio/state')
+  assert.equal(state.json.characters.find(c => c.id === a.id).versionCount, 1)
+  assert.ok(!JSON.stringify(state.json.characters).includes('base64'))
 })
 
 test('漫图角色参考落盘、旁白关闭提示词、角色/锚点参考注入与单页 ZIP', async () => {
@@ -538,4 +606,62 @@ test('客户端漫图模型：页数/分镜页/角色设定校验与引用上限
   const payloads = comicCharacterPayloads([{ name: '甲', description: '乙' }])
   assert.equal('assetId' in payloads[0], false)
   assert.equal('refDataUrl' in payloads[0], false)
+})
+
+test('漫图配方往返保留临时角色、库 ID、出场选择和独立的锁定字段', async () => {
+  const a = createComicCharacter({
+    name: '阿茶', description: '短发', identity: '画家', outfit: '白裙', palette: '湖蓝', personality: '腼腆', notes: '左撇子', role: 'protagonist',
+    locks: { appearance: false, outfit: false, palette: true, personality: true },
+    relations: [{ targetId: 'b', label: '同窗', other: '忽略' }], references: [{ file: 'local' }], refDataUrl: 'data:image/png;base64,AA',
+  }, 'temp')
+  const b = createComicCharacter({ id: 'b', name: '阿冬', description: '长发', useReferences: false, refDataUrl: a.refDataUrl }, 'key')
+  const payload = comicCharacterPayloads([a, b])
+  assert.equal(payload[0].description, '短发')
+  assert.equal(payload[0].refDataUrl, a.refDataUrl)
+  assert.equal(payload[0].useReferences, true)
+  assert.equal(payload[0].references, undefined)
+  assert.equal(payload[0].libraryId, undefined)
+  assert.deepEqual(payload[0].relations, [{ targetId: 'b', label: '同窗' }])
+  assert.equal(payload[1].libraryId, 'b')
+  assert.equal(payload[1].refDataUrl, undefined)
+  const refs = normalizeComicCharacters(payload)
+  const recipe = { ...BASE_RECIPE, comic: { characterRefs: refs } }
+  const parsed = parseImportedRecipe({ mode: 'comic', recipe, items: [{ characterIds: ['temp'] }, { characterIds: [] }] })
+  assert.deepEqual(parsed.cards.map(p => comicPagePayload(p).characterIds), [['temp'], []])
+  assert.deepEqual(normalizeComicCharacters(comicCharacterPayloads(parsed.characters)), refs)
+  assert.deepEqual(refs.map(c => c.characterId), ['temp', 'b'])
+  const notes = comicCharacterNotes(refs, ['temp', 'b']).join('')
+  assert.match(notes, /画家.*主角.*湖蓝.*腼腆.*左撇子.*阿冬.*同窗/)
+  assert.doesNotMatch(notes, /短发|白裙/)
+  assert.doesNotMatch(comicCharacterNotes(refs, ['temp']).join(''), /阿冬|同窗/)
+  assert.deepEqual(comicCharacterNotes(refs, []), [])
+  for (const ids of [[], ['missing']]) {
+    const result = await composeStudioPrompt(recipe, { characterIds: ids }, { mode: 'comic' })
+    assert.doesNotMatch(result.promptZh, /角色设定|阿茶|阿冬/)
+  }
+  const empty = await composeStudioPrompt(recipe, {}, { mode: 'comic', characters: [] })
+  assert.doesNotMatch(empty.promptZh, /角色设定/)
+})
+
+test('漫图按页分配角色参考图：主图优先、禁用全部图片并限制数量', async () => {
+  const fetchImpl = imageFetch()
+  const { deps, root } = await setup({ fetchImpl })
+  const characterRefs = ['甲', '乙', '丙'].map(name => ({ name, characterId: name, description: '旅人', useReferences: name !== '丙' }))
+  const created = await call(deps, 'POST', 'studio/create', {
+    mode: 'comic', topic: '旅行', recipe: { ...BASE_RECIPE, comic: { characterRefs } },
+    items: [{ theme: '出发', characterIds: ['甲', '乙', '丙'] }, { theme: '空镜', characterIds: [] }],
+  })
+  const job = await readStudioJob(root, created.json.job.id)
+  for (const c of job.recipe.comic.characterRefs) {
+    c.assetId = (await writeStudioRefImage(root, job.id, TINY_PNG, 'image/png')).assetId
+    c.extraRefs = ['pose', 'outfit', 'excess'].map(type => ({ type, assetId: c.assetId }))
+  }
+  await saveStudioJob(root, job)
+  await call(deps, 'POST', 'studio/start', { id: job.id })
+  assert.equal(await waitForStudioIdle(root), true)
+  const [first, second] = fetchImpl.calls.map(c => c.body)
+  assert.equal(first.image.length, 4)
+  assert.match(first.prompt, /图 1：.*甲.*主图）\n图 2：.*乙.*主图）\n图 3：.*甲.*pose）\n图 4：.*甲.*outfit）/)
+  assert.doesNotMatch(first.prompt, /丙 ·|excess/)
+  assert.doesNotMatch(second.prompt, /角色设定|甲 ·|乙 ·|丙 ·/)
 })

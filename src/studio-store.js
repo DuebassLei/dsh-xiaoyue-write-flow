@@ -89,7 +89,8 @@ export function buildStudioItem(raw = {}, index = 0, recipe = {}) {
   const input = raw && typeof raw === 'object' ? raw : {}
   const id = isStudioId(input.id) ? input.id : randomUUID()
   const theme = studioTrim(input.theme ?? input.title ?? '', 800)
-  const layout = normalizeItemLayout(input.layout, recipe)
+  const book = recipe?.comic?.book === true
+  const layout = book ? 'none' : normalizeItemLayout(input.layout, recipe)
   const variantRaw = Number(input.layoutVariant !== undefined && input.layoutVariant !== null && input.layoutVariant !== ''
     ? input.layoutVariant
     : recipe?.layoutVariant)
@@ -100,10 +101,16 @@ export function buildStudioItem(raw = {}, index = 0, recipe = {}) {
     title: studioTrim(input.title ?? theme, 120) || `第 ${index + 1} 张`,
     theme,
     text: studioTrim(input.text ?? '', 1600),
+    ...(input.promptLibraryText ? {
+      promptLibraryText: studioTrim(input.promptLibraryText, 100000),
+      promptLibraryMode: input.promptLibraryMode === 'raw' ? 'raw' : 'merge',
+    } : {}),
     layout,
     ...(layout === 'SC-021' ? { layoutVariant } : {}),
-    ratio: normalizeItemRatio(input.ratio, recipe),
-    mode: input.mode === 'pure-image' || input.mode === 'graphic-text'
+    ...(input.sceneId ? { sceneId: studioTrim(input.sceneId, 80) } : {}),
+    ...(book ? { spread: input.spread === true } : {}),
+    ratio: book ? (input.spread ? '3:2' : '3:4') : normalizeItemRatio(input.ratio, recipe),
+    mode: book ? 'pure-image' : input.mode === 'pure-image' || input.mode === 'graphic-text'
       ? input.mode
       : (recipe?.mode === 'pure-image' ? 'pure-image' : 'graphic-text'),
     extra: input.extra !== undefined && input.extra !== null
@@ -114,6 +121,7 @@ export function buildStudioItem(raw = {}, index = 0, recipe = {}) {
       : normalizeStudioRefs(recipe?.refs ?? []),
     ...(input.narration !== undefined ? { narration: input.narration !== false } : {}),
     ...(input.bubble !== undefined ? { bubble: input.bubble !== false } : {}),
+    ...(Array.isArray(input.characterIds) ? { characterIds: [...new Set(input.characterIds.map(value => studioTrim(value, 80)).filter(Boolean))].slice(0, 3) } : {}),
     status: 'pending',
     attempts: 0,
     error: '',
@@ -137,7 +145,7 @@ export function buildStudioJob({
   if (items.length > MAX_STUDIO_ITEMS) throw storeError(`画室最多支持 ${MAX_STUDIO_ITEMS} 张。`, 400)
   const now = new Date().toISOString()
   const jobId = isStudioId(id) ? id : randomUUID()
-  const cleanTopic = studioTrim(topic, 4000)
+  const cleanTopic = studioTrim(topic, mode === 'comic' ? 8000 : 4000)
   const job = {
     id: jobId,
     mode,

@@ -241,8 +241,24 @@ export function normalizeComicCharacters(input) {
     const description = studioTrim(raw?.description, 400)
     if (!name || !description) continue
     const entry = { name, description }
-    const assetId = studioTrim(raw?.assetId, 160)
-    if (assetId) entry.assetId = assetId
+    const characterId = studioTrim(raw.characterId || raw.id || raw.key || raw.libraryId, 80)
+    if (characterId) entry.characterId = characterId
+    for (const [field, max] of Object.entries({ libraryId: 80, identity: 120, outfit: 300, palette: 120, personality: 300, notes: 300, assetId: 160 })) {
+      const value = studioTrim(raw[field], max)
+      if (value) entry[field] = value
+    }
+    if (characterId || raw.useReferences !== undefined) entry.useReferences = raw.useReferences !== false
+    if (['protagonist', 'supporting', 'background'].includes(raw.role)) entry.role = raw.role
+    if (raw.locks && typeof raw.locks === 'object') {
+      entry.locks = {
+        appearance: raw.locks.appearance !== false, outfit: raw.locks.outfit !== false,
+        palette: raw.locks.palette !== false, personality: raw.locks.personality === true,
+      }
+    }
+    if (Array.isArray(raw.relations)) {
+      entry.relations = raw.relations.slice(0, 20).map(r => ({ targetId: studioTrim(r?.targetId, 80), label: studioTrim(r?.label, 80) }))
+        .filter(r => r.targetId && r.label && r.targetId !== characterId)
+    }
     list.push(entry)
     if (list.length >= 3) break
   }
@@ -263,6 +279,8 @@ export async function normalizeStudioRecipe(input = {}, { root = '', catalog = n
   if (input !== null && input !== undefined && !isObject(input)) throw badRequest('画室配方格式不正确。')
   const fallback = base ?? defaultStudioRecipe(settings)
   const raw = { ...fallback, ...(input ?? {}) }
+  const libraryText = typeof raw.promptLibraryText === 'string' ? raw.promptLibraryText.trim() : ''
+  if (libraryText.length > 16000) throw badRequest('图室提示词不能超过 16000 字，请精简后再试。')
   const rawComic = { ...(isObject(fallback.comic) ? fallback.comic : {}), ...(isObject(raw.comic) ? raw.comic : {}) }
 
   const provider = COVER_PROVIDERS.some(p => p.id === raw.provider) ? raw.provider : fallback.provider
@@ -276,6 +294,10 @@ export async function normalizeStudioRecipe(input = {}, { root = '', catalog = n
 
   let mode = STUDIO_MODES.some(item => item.id === raw.mode) ? raw.mode : 'graphic-text'
   let layout = typeof raw.layout === 'string' ? raw.layout.trim() : 'none'
+  if (rawComic.book === true) {
+    mode = 'pure-image'
+    layout = 'none'
+  }
   if (!layout) layout = 'none'
   if (layout === 'none' || layout === 'auto') {
     layout = layout.toLowerCase()
@@ -344,7 +366,9 @@ export async function normalizeStudioRecipe(input = {}, { root = '', catalog = n
     whitespace,
     language,
     extra: studioTrim(raw.extra, STUDIO_EXTRA_MAX),
+    ...(libraryText ? { promptLibraryText: libraryText, promptLibraryMode: raw.promptLibraryMode === 'raw' ? 'raw' : 'merge' } : {}),
     comic: {
+      ...(rawComic.book === true ? { book: true } : {}),
       narration: rawComic.narration !== false,
       bubble: rawComic.bubble !== false,
       characterRefs: normalizeComicCharacters(rawComic.characterRefs),

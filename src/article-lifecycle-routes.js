@@ -197,6 +197,30 @@ export async function routeArticleLifecycle(deps, req, res, path, url, helpers, 
       if (autoIntent) startAutoGenerate(deps, article.id)
       return ok()
     }
+    case 'articles/redraft': {
+      const article = mustFind(await store.read(), body.id)
+      mustActive(article, '归档稿件不能重新开写，请先恢复。')
+      if (article.publishedAt) throw importConflict('已发布稿件不能重新开写。')
+      notBusy(pipeline, article.id)
+      if (article.blocks.length) throw importConflict('这篇已经有正文了，不用重新开写。')
+      const topic = body.topic !== undefined ? String(body.topic ?? '') : String(article.topic ?? '')
+      const material = body.material !== undefined ? String(body.material ?? '') : String(article.material ?? '')
+      if (!topic.trim() && !material.trim()) throw Object.assign(new Error('写一句选题，或者贴入已有的素材。'), { status: 400 })
+      if (!modelInfo(deps.ctx)) throw Object.assign(new Error('还没有可用的模型，请先在 DeepSeek Harness 里配置好模型。'), { status: 400 })
+      const reviewTopic = body.reviewTopic !== undefined ? normalizeReviewTopic(body.reviewTopic) : article.reviewTopic
+      const autoIntent = await normalizeAutoGenerate(store.root, body.auto)
+      await store.update(state => {
+        const target = mustFind(state, article.id)
+        if (body.topic !== undefined) target.topic = topic
+        if (body.material !== undefined) target.material = material
+        if (body.reviewTopic !== undefined) target.reviewTopic = reviewTopic
+        target.autoGenerate = autoIntent
+        touch(target)
+      })
+      pipeline.draft(article.id, { draftPlaceholders: body.draftPlaceholders === true, screenshotPlaceholders: body.screenshotPlaceholders === true })
+      if (autoIntent) startAutoGenerate(deps, article.id)
+      return ok()
+    }
     case 'images/retry': {
       const article = mustFind(await store.read(), body.id)
       const urls = feishuImageUrls(article.blocks)

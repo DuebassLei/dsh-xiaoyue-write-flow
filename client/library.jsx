@@ -1053,11 +1053,9 @@ function LibraryLightbox({ card, catalogNo, onClose, onRefine, onImg2Img, img2im
   const isRemoteBody = kind === 'body' && /^https?:/.test(lead.url)
   const title = cardTitle(card)
   const confirmOpen = Boolean(useStudio(s => s.confirmDialog))
-  const [promptOpen, setPromptOpen] = React.useState(false)
   const [copiedPrompt, setCopiedPrompt] = React.useState(false)
   const dialogRef = React.useRef(null)
   const promptText = String(lead.prompt ?? '').trim()
-  const isLongPrompt = promptText.length > 110 || promptText.includes('\n')
 
   React.useEffect(() => {
     const previous = document.activeElement
@@ -1120,7 +1118,7 @@ function LibraryLightbox({ card, catalogNo, onClose, onRefine, onImg2Img, img2im
 
   return (
     <div className="ws-lib-lightbox" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
-      <div ref={dialogRef} tabIndex={-1} className="ws-lib-lb-inner" role="dialog" aria-modal="true" aria-label={title}>
+      <div ref={dialogRef} tabIndex={-1} className={`ws-lib-lb-inner${promptText ? ' has-prompt' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
         <header className="ws-lib-lb-head">
           <div className="ws-lib-lb-title">
             <span className="ws-lib-cap-k">{KIND_LABELS[kind]}</span>
@@ -1139,10 +1137,36 @@ function LibraryLightbox({ card, catalogNo, onClose, onRefine, onImg2Img, img2im
             <button type="button" className="ws-lib-lb-close" aria-label="关闭预览" onClick={onClose}>×</button>
           </div>
         </header>
-        <div className="ws-lib-lb-stage">
-          <div className="ws-lib-lb-board">
-            <img src={apiUrl(lead.url)} alt={title} />
+        <div className="ws-lib-lb-body">
+          <div className="ws-lib-lb-stage">
+            <div className="ws-lib-lb-board">
+              <img src={apiUrl(lead.url)} alt={title} />
+            </div>
           </div>
+          {promptText ? (
+            <aside className="ws-lib-lb-side" aria-label="生成提示词">
+              <div className="ws-lib-lb-side-head">
+                <span className="ws-lib-lb-side-title">生成提示词</span>
+                <div className="ws-lib-lb-meta-ops">
+                  <span className="ws-lib-lb-chars">{promptText.length.toLocaleString('en-US')} 字</span>
+                  <button
+                    type="button"
+                    className={`ws-lib-ulink${copiedPrompt ? ' is-copied' : ''}`}
+                    onClick={() => {
+                      copyText(promptText, '已复制提示词')
+                      setCopiedPrompt(true)
+                      setTimeout(() => setCopiedPrompt(false), 1600)
+                    }}
+                  >
+                    {copiedPrompt ? '已复制 ✓' : '复制提示词'}
+                  </button>
+                </div>
+              </div>
+              <div className="ws-lib-lb-prompt-box">
+                <p className="ws-lib-lb-prompt">{promptText}</p>
+              </div>
+            </aside>
+          ) : null}
         </div>
         <footer className="ws-lib-lb-foot">
           <div className="ws-lib-lb-meta">
@@ -1151,49 +1175,7 @@ function LibraryLightbox({ card, catalogNo, onClose, onRefine, onImg2Img, img2im
               {lead.createdAt ? ` · ${shortDateTime(lead.createdAt)}` : ''}
               {lead.model ? ` · ${lead.model}` : ''}
             </span>
-            {promptText ? (
-              <div className="ws-lib-lb-meta-ops">
-                <span className="ws-lib-lb-chars">{promptText.length.toLocaleString('en-US')} 字</span>
-                {isLongPrompt ? (
-                  <button
-                    type="button"
-                    className="ws-lib-ulink"
-                    aria-expanded={promptOpen}
-                    onClick={() => setPromptOpen(v => !v)}
-                  >
-                    {promptOpen ? '收起提示词 ↑' : '展开提示词 ↓'}
-                  </button>
-                ) : null}
-                <button
-                  type="button"
-                  className={`ws-lib-ulink${copiedPrompt ? ' is-copied' : ''}`}
-                  onClick={() => {
-                    copyText(promptText, '已复制提示词')
-                    setCopiedPrompt(true)
-                    setTimeout(() => setCopiedPrompt(false), 1600)
-                  }}
-                >
-                  {copiedPrompt ? '已复制 ✓' : '复制提示词'}
-                </button>
-              </div>
-            ) : null}
           </div>
-          {promptText ? (
-            isLongPrompt && !promptOpen ? (
-              <button
-                type="button"
-                className="ws-lib-lb-prompt-box is-clamped"
-                onClick={() => setPromptOpen(true)}
-                title="点击展开完整提示词"
-              >
-                <span className="ws-lib-lb-prompt">{promptText}</span>
-              </button>
-            ) : (
-              <div className={`ws-lib-lb-prompt-box${isLongPrompt ? ' is-open' : ''}`}>
-                <p className="ws-lib-lb-prompt">{promptText}</p>
-              </div>
-            )
-          ) : null}
         </footer>
       </div>
     </div>

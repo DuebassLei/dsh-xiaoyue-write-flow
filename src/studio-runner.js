@@ -6,7 +6,7 @@ import { acquireJobLeaseSync } from './job-lease.js'
 import { hasImageProviderAuth, imageProviderConfig, readSettings } from './settings.js'
 import { loadCatalog, readPackImage } from './studio-catalog.js'
 import { resolveProviderModel, studioAspectFor, studioCapabilities, studioSize } from './studio-options.js'
-import { composeStudioPrompt, shouldAttachStyleReference } from './studio-prompt.js'
+import { comicPageCharacters, composeStudioPrompt, shouldAttachStyleReference } from './studio-prompt.js'
 import {
   listStudioJobs, readStudioItemImage, readStudioJob, readStudioRefImage,
   removeStudioItemImage, saveStudioJob, writeStudioItemImage,
@@ -73,7 +73,7 @@ async function patchJob(root, jobId, mutate) {
   return { job, result }
 }
 
-async function collectItemAttachments({ root, job, item, recipe, settings, env, catalog, fetchImpl, model, limit }) {
+async function collectItemAttachments({ root, job, item, recipe, characters, settings, env, catalog, fetchImpl, model, limit }) {
   const attachments = []
   let dropped = 0
   const add = (role, image) => { if (image && typeof image === 'string') attachments.push({ role, image }) }
@@ -111,15 +111,21 @@ async function collectItemAttachments({ root, job, item, recipe, settings, env, 
   }
 
   // 2) 漫画角色参考图（受参考图名额限制；排在首图锚点之前，单参考图模型优先保留角色参考图）。
-  const comic = recipe.comic && typeof recipe.comic === 'object' ? recipe.comic : null
-  if (job.mode === 'comic' && comic && Array.isArray(comic.characterRefs)) {
-    for (const cref of comic.characterRefs.slice(0, 3)) {
-      if (!cref || typeof cref !== 'object' || !cref.assetId) continue
-      try {
-        const file = await readStudioRefImage(root, job.id, cref.assetId)
-        add('subject', toDataUrl(file.mimeType, file.buffer))
-      } catch { /* 跳过缺失角色参考图 */ }
+  const enabled = characters.filter(c => c && c.useReferences !== false)
+  const characterRefs = enabled.map(c => ({ characterName: c.name, assetId: c.assetId }))
+  if (job.mode === 'comic' && item.scene?.assetId) characterRefs.push({ role: 'scene', assetId: item.scene.assetId })
+  for (const c of enabled) {
+    for (const ref of Array.isArray(c.extraRefs) ? c.extraRefs : []) {
+      if (ref?.assetId) characterRefs.push({ characterName: c.name, assetId: ref.assetId, type: ref.type })
     }
+  }
+  for (const { role = 'subject', characterName, assetId, type } of characterRefs) {
+    if (!assetId) continue
+    if (attachments.length >= limit) { dropped++; continue }
+    try {
+      const file = await readStudioRefImage(root, job.id, assetId)
+      attachments.push({ role, characterName, type, image: toDataUrl(file.mimeType, file.buffer) })
+    } catch { /* 跳过缺失角色参考图 */ }
   }
 
   // 3) 首图锚点（已成功的样张）用于系列/漫图其余页保持统一；锚点张自身不附。
@@ -136,7 +142,8 @@ async function collectItemAttachments({ root, job, item, recipe, settings, env, 
   }
 
   // 4) 自动附加画风参考图（仅本地/缓存资源包，懒下载失败则跳过）。
-  if (recipe.style && limit > 0) {
+  const promptMode = item.promptLibraryText ? item.promptLibraryMode : recipe.promptLibraryMode
+  if (recipe.style && limit > 0 && promptMode !== 'raw') {
     let attach = false
     try { attach = shouldAttachStyleReference(recipe.style, model, catalog) } catch { attach = false }
     if (attach) {
@@ -149,7 +156,7 @@ async function collectItemAttachments({ root, job, item, recipe, settings, env, 
   }
 
   const capped = limit > 0 ? attachments.slice(0, limit) : []
-  dropped = Math.max(0, attachments.length - capped.length)
+  dropped += Math.max(0, attachments.length - capped.length)
   const anchorIndex = capped.findIndex((a) => a.role === 'anchor')
   return {
     attachments: capped,
@@ -161,10 +168,8 @@ async function collectItemAttachments({ root, job, item, recipe, settings, env, 
 
 async function buildItemPrompt({ root, job, item, settings, env, catalog, fetchImpl, model, limit }) {
   const recipe = job.recipe && typeof job.recipe === 'object' ? job.recipe : {}
-  const collected = await collectItemAttachments({ root, job, item, recipe, settings, env, catalog, fetchImpl, model, limit })
-
-  const comic = recipe.comic && typeof recipe.comic === 'object' ? recipe.comic : null
-  const characters = job.mode === 'comic' && Array.isArray(comic?.characterRefs) ? comic.characterRefs.slice(0, 3) : []
+  const characters = job.mode === 'comic' ? comicPageCharacters(recipe.comic?.characterRefs, item.characterIds) : []
+  const collected = await collectItemAttachments({ root, job, item, recipe, characters, settings, env, catalog, fetchImpl, model, limit })
 
   let prevTheme = ''
   if (job.mode === 'comic' && item.index > 0) {
@@ -183,7 +188,7 @@ async function buildItemPrompt({ root, job, item, settings, env, catalog, fetchI
     outline: typeof job.seriesOutline === 'string' ? job.seriesOutline : '',
     anchor,
     anchorNumber: collected.anchorNumber,
-    attachments: collected.attachments.map((a) => ({ role: a.role })),
+    attachments: collected.attachments.map(({ role, characterName, type }) => ({ role, characterName, type })),
     characters,
     prevTheme,
     redraw: mode === 'edit' || job.redraw === true || item.redraw === true,

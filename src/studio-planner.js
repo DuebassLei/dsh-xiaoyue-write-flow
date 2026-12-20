@@ -462,22 +462,120 @@ function comicFallbackLayout(recipe) {
   return LAYOUT_FORMAT_RE.test(id) && id.startsWith('SB-') ? id : 'SB-002'
 }
 
-function normalizeComicPage(raw, index, { source, layoutMode, fixedLayout, baseLayout, catalog }) {
+function comicCharacterRefs(recipe) {
+  return Array.isArray(recipe?.comic?.characterRefs)
+    ? recipe.comic.characterRefs.filter(ref => isObject(ref) && typeof ref.characterId === 'string' && ref.characterId.trim() && typeof ref.name === 'string' && ref.name.trim())
+    : []
+}
+
+function resolveComicCast(rawCast, refs, visibleText) {
+  if (!refs.length) return undefined
+  if (Array.isArray(rawCast) && rawCast.length === 0) return []
+  const byValue = value => {
+    const text = typeof value === 'string' || typeof value === 'number' ? String(value).trim() : ''
+    if (!text) return ''
+    const lower = text.toLowerCase()
+    const numeric = /^#?(\d+)$/.exec(lower)
+    if (numeric) return refs[Number(numeric[1]) - 1]?.characterId || ''
+    const ref = refs.find(item => item.characterId.toLowerCase() === lower || item.name.toLowerCase() === lower)
+    return ref?.characterId || ''
+  }
+  if (Array.isArray(rawCast)) {
+    const ids = [...new Set(rawCast.map(value => byValue(value)).filter(Boolean))]
+    if (ids.length) return ids
+  }
+  const text = String(visibleText || '').toLowerCase()
+  const inferred = refs.filter(ref => text.includes(ref.name.toLowerCase())).map(ref => ref.characterId)
+  return inferred.length ? [...new Set(inferred)] : undefined
+}
+
+// 优先在句末、其次在分句处切开；短梗概不足分页时按码点均分，不循环填充。
+function bookSegments(source, count) {
+  let parts = source.split(/(?<=[。！？!?；;\n])/u).filter(s => s.trim())
+  if (parts.length < count) parts = parts.flatMap(s => s.split(/(?<=[，、,：:])/u)).filter(s => s.trim())
+  while (parts.length < count) {
+    const longest = parts.reduce((a, b) => a.length >= b.length ? a : b)
+    const chars = Array.from(longest)
+    const split = Math.ceil(chars.length / 2)
+    if (split >= chars.length || /^[。！？!?；;，、,：:\s]+$/u.test(chars.slice(split).join(''))) break
+    parts.splice(parts.indexOf(longest), 1, chars.slice(0, split).join(''), chars.slice(split).join(''))
+  }
+  return Array.from({ length: count }, (_, i) => {
+    const start = Math.ceil(parts.length * i / count)
+    const end = Math.ceil(parts.length * (i + 1) / count)
+    return parts.slice(start, end).join('').trim()
+  })
+}
+
+function comicPlanContext(options, source, count) {
+  const recipe = options.recipe
+  const book = recipe?.comic?.book === true
+  const catalog = options.catalog ?? null
+  const layoutMode = book ? 'none' : resolveLayoutMode(options.layoutMode)
+  const fixedLayout = layoutMode === 'fixed'
+    ? normalizeLayoutId(catalog, options.fixedLayout, { allowEmpty: false, label: '固定图型编号' }) : ''
+  const baseLayout = book ? 'none' : fixedLayout || comicFallbackLayout(recipe)
+  const scenes = (Array.isArray(options.scenes) ? options.scenes : [])
+    .filter(s => typeof s?.id === 'string' && s.id.trim())
+    .map(s => ({ id: s.id, name: compact(s.name, 80), description: compact(s.description, 600) }))
+  return { book, source, catalog, layoutMode, fixedLayout, baseLayout, scenes,
+    characterRefs: comicCharacterRefs(recipe), segments: book ? bookSegments(source, count) : [] }
+}
+
+function pageInstructions({ book, layoutMode, fixedLayout, catalog, scenes }, current = {}) {
+  const lines = book ? [
+    '每页是一幅连续的绘本插画。title 为短标题；theme 描述一个可见的场景、动作和情绪，不要分格、气泡或画面文字。',
+    'text 仅写适合朗读的纯旁白，独立于插画，不含标题、对白、标签或绘画指令。按原文顺序推进故事，避免重复，注意翻页节奏。',
+    typeof current.spread === 'boolean' ? `本页固定 spread=${current.spread}。` : 'spread 必须是布尔值，只有需要全景展开的重要场面才用跨页 true，其余为 false。',
+  ] : [
+    layoutMode === 'fixed' ? `图型固定为 ${fixedLayout}，layout 一律填 "${fixedLayout}"。`
+      : `每页的 layout 从以下漫画分镜图型编号中选择：${comicLayoutPromptList(catalog) || 'SB-002'}`,
+    '每页 theme 必须是看得见的动作与画面（不要抽象概括）；text 为页内文字（旁白/对话/标题），长度受限；title 为短标题。',
+  ]
+  if (scenes.length) {
+    lines.push(`可选场景：${JSON.stringify(scenes)}。每页 sceneId 只能填匹配的场景 id 或空字符串。`)
+    if (typeof current.sceneId === 'string') lines.push(`本页固定 sceneId=${JSON.stringify(scenes.find(s => s.id === current.sceneId)?.id || '')}，不得更换。`)
+  }
+  return lines
+}
+
+function pageExample({ book, characterRefs, scenes }, selectedNames) {
+  return { title: '...', theme: '...', text: '...', ...(book ? { spread: false } : { layout: 'SB-002' }),
+    cast: characterRefs.length ? selectedNames ?? [1] : undefined, sceneId: scenes.length ? '' : undefined }
+}
+
+function normalizeComicPage(raw, index, { source, layoutMode, fixedLayout, baseLayout, catalog, characterRefs, book, segments, scenes }, current = {}) {
+  const selectedCharacterIds = current.characterIds
   const n = index + 1
   if (typeof raw === 'string') raw = { theme: raw }
   const src = isObject(raw) ? raw : {}
   let title = studioTrim(compact(src.title), STUDIO_CARD_TITLE_MAX) || `第 ${n} 页`
   let theme = studioTrim(compact(src.theme ?? src.scene ?? src.topic ?? src.desc), STUDIO_COMIC_THEME_MAX)
-  if (!theme) theme = studioTrim(placeholderComicPage(source, index, baseLayout).theme, STUDIO_COMIC_THEME_MAX)
-  const text = studioTrim(compact(src.text ?? src.copy ?? src.caption), STUDIO_COMIC_TEXT_MAX)
+  const text = compact(src.text ?? src.copy ?? src.caption, STUDIO_COMIC_TEXT_MAX)
+    || (book ? compact(src.narration, STUDIO_COMIC_TEXT_MAX) || segments[index] : '')
+  if (!theme && book) theme = compact(text, STUDIO_COMIC_THEME_MAX)
+  if (!theme) theme = placeholderComicPage(source, index, baseLayout).theme
   let layout = ''
-  if (layoutMode === 'none') layout = fixedLayout && fixedLayout !== 'none' ? fixedLayout : 'SB-002'
+  if (book) layout = 'none'
+  else if (layoutMode === 'none') layout = fixedLayout && fixedLayout !== 'none' ? fixedLayout : 'SB-002'
   else if (layoutMode === 'fixed') layout = fixedLayout
   else {
     const candidate = validComicAiLayout(catalog, src.layout)
     layout = candidate || baseLayout
   }
   const page = { title, theme, text, layout }
+  if (Array.isArray(selectedCharacterIds)) {
+    page.characterIds = [...selectedCharacterIds]
+  } else {
+    const cast = resolveComicCast(src.cast, characterRefs, `${title} ${theme} ${text}`)
+    if (cast !== undefined) page.characterIds = cast
+  }
+  const sceneId = typeof current.sceneId === 'string' ? current.sceneId : src.sceneId
+  if (scenes.some(s => s.id === sceneId)) page.sceneId = sceneId
+  if (book) {
+    page.spread = typeof current.spread === 'boolean' ? current.spread : src.spread === true
+    return page
+  }
   const narration = studioTrim(compact(src.narration), STUDIO_COMIC_TEXT_MAX)
   const dialogue = studioTrim(compact(src.dialogue), STUDIO_COMIC_TEXT_MAX)
   if (narration) page.narration = narration
@@ -492,36 +590,27 @@ export async function planComic(options = {}, runtime = {}) {
   const source = studioTrim(typeof (options.source ?? options.topic) === 'string' ? (options.source ?? options.topic) : '', 8000)
   if (!source) throw planError('请提供故事梗概或原文。')
   const count = parseCount(options.count ?? options.pages, 2, MAX_STUDIO_ITEMS, '漫图页数')
-  const layoutMode = resolveLayoutMode(options.layoutMode)
-  const catalog = options.catalog ?? null
-  const recipe = isObject(options.recipe) ? options.recipe : {}
-  const baseLayout = layoutMode === 'fixed'
-    ? normalizeLayoutId(catalog, options.fixedLayout, { allowEmpty: false, label: '固定图型编号' })
-    : comicFallbackLayout(recipe)
-  let fixedLayout = ''
-  if (layoutMode === 'fixed') fixedLayout = baseLayout
-
-  const fallbackPages = () => Array.from({ length: count }, (_, index) => placeholderComicPage(source, index, baseLayout))
+  const context = comicPlanContext(options, source, count)
+  const { book, characterRefs, baseLayout } = context
+  const fallbackPage = index => book ? normalizeComicPage({}, index, context) : placeholderComicPage(source, index, baseLayout)
   const outlineFallback = () => compressSeriesOutline(source, STUDIO_OUTLINE_MAX)
 
   let parsed = null
   try {
     const lines = [
-      `请把下面的故事素材规划为恰好 ${count} 页的漫画分镜。`,
+      `请把下面的故事素材规划为恰好 ${count} 页的${book ? '绘本故事' : '漫画分镜'}。`,
       `故事素材：${source}`,
-      layoutMode === 'fixed'
-        ? `本套图型固定为 ${fixedLayout}，所有页面的 layout 一律填 "${fixedLayout}"。`
-        : `每页的 layout 从以下漫画分镜图型编号中选择：${comicLayoutPromptList(catalog) || 'SB-002'}`,
-      '每页 theme 必须是看得见的动作与画面（不要抽象概括）；text 为页内文字（旁白/对话/标题），长度受限；title 为短标题。',
+      ...pageInstructions(context),
       '请保持故事连贯，并给出整组 outline 总纲。',
-      '只输出 JSON 对象：{"outline":"...","pages":[{"title":"...","theme":"...","text":"...","layout":"SB-002"}]}',
+      ...(characterRefs.length ? [`角色出场 cast：每页必须输出 cast 数组，只填角色短编号（1 起）或名字；cast=[] 明确表示空镜，不得臆造角色。角色清单：${characterRefs.map((ref, i) => `${i + 1}=${ref.name}`).join('；')}`] : []),
+      `只输出 JSON 对象：${JSON.stringify({ outline: '...', pages: [pageExample(context)] })}`,
     ]
     if (Array.isArray(options.characterNotes) && options.characterNotes.length) {
       lines.push(`角色设定：${options.characterNotes.join('；')}`)
     }
     const rawText = await invokeTextModel(runtime, {
       task: 'studio-comic-plan',
-      system: '你是漫画分镜规划助手。严格按要求只输出 JSON，不要输出解释或多余文字。',
+      system: `你是${book ? '绘本故事分页' : '漫画分镜'}规划助手。严格按要求只输出 JSON，不要输出解释或多余文字。`,
       user: lines.join('\n'),
       maxTokens: Math.min(8000, 800 + count * 360),
     })
@@ -541,17 +630,15 @@ export async function planComic(options = {}, runtime = {}) {
       source: 'fallback',
       count,
       outline: compressSeriesOutline(outlineRaw || outlineFallback(), STUDIO_OUTLINE_MAX),
-      pages: fallbackPages(),
+      pages: Array.from({ length: count }, (_, index) => fallbackPage(index)),
     }
   }
   const pages = []
   for (let index = 0; index < count; index += 1) {
     if (index < rawPages.length) {
-      pages.push(normalizeComicPage(rawPages[index], index, {
-        source, layoutMode, fixedLayout, baseLayout, catalog,
-      }))
+      pages.push(normalizeComicPage(rawPages[index], index, context))
     } else {
-      pages.push(placeholderComicPage(source, index, baseLayout))
+      pages.push(fallbackPage(index))
     }
   }
   return {
@@ -577,24 +664,22 @@ export async function replanComicPage(options = {}, runtime = {}) {
   if (rawPages && rawPages.length && pageIndex >= rawPages.length) throw planError('页码不正确。')
   if (!rawPages && pageIndex >= MAX_STUDIO_ITEMS) throw planError('页码不正确。')
   const total = rawPages && rawPages.length ? rawPages.length : Math.max(pageIndex + 1, 2)
-  const layoutMode = resolveLayoutMode(options.layoutMode)
-  const catalog = options.catalog ?? null
-  const recipe = isObject(options.recipe) ? options.recipe : {}
-  const baseLayout = layoutMode === 'fixed'
-    ? normalizeLayoutId(catalog, options.fixedLayout, { allowEmpty: false, label: '固定图型编号' })
-    : comicFallbackLayout(recipe)
-  const fixedLayout = layoutMode === 'fixed' ? baseLayout : ''
+  const context = comicPlanContext(options, source, total)
+  const { book, characterRefs } = context
   const pageAt = (i) => (rawPages && rawPages[i] && typeof rawPages[i] === 'object' ? rawPages[i] : {})
   const prevTheme = studioTrim(compact(pageAt(pageIndex - 1).theme ?? options.prevTheme), 120)
   const nextTheme = studioTrim(compact(pageAt(pageIndex + 1).theme ?? options.nextTheme), 120)
   const currentTheme = studioTrim(compact(pageAt(pageIndex).theme ?? options.currentTheme), STUDIO_COMIC_THEME_MAX)
   const outline = studioTrim(compact(options.outline ?? options.seriesOutline), STUDIO_OUTLINE_MAX)
-  const fallbackPage = () => placeholderComicPage(source, pageIndex, baseLayout)
+  const selectedCharacterIds = Array.isArray(pageAt(pageIndex).characterIds) ? pageAt(pageIndex).characterIds : undefined
+  const selectedNames = selectedCharacterIds?.map(id => characterRefs.find(ref => ref.characterId === id)?.name).filter(Boolean)
+  const current = pageAt(pageIndex)
+  const fallbackPage = () => normalizeComicPage(book ? current : {}, pageIndex, context, current)
 
   let parsed = null
   try {
     const lines = [
-      `请只重新规划下面这套 ${total} 页漫画分镜中的第 ${pageIndex + 1} 页。`,
+      `请只重新规划下面这套 ${total} 页${book ? '绘本故事' : '漫画分镜'}中的第 ${pageIndex + 1} 页。`,
       `故事素材：${source}`,
     ]
     if (outline) lines.push(`全组总纲：${outline}`)
@@ -602,18 +687,16 @@ export async function replanComicPage(options = {}, runtime = {}) {
     if (currentTheme) lines.push(`本页原画面：${currentTheme}`)
     if (nextTheme) lines.push(`下一页画面（本页需做好铺垫）：${nextTheme}`)
     lines.push(
-      layoutMode === 'fixed'
-        ? `本页图型固定为 ${fixedLayout}，layout 一律填 "${fixedLayout}"。`
-        : `本页的 layout 从以下漫画分镜图型编号中选择：${comicLayoutPromptList(catalog) || 'SB-002'}`,
-      'theme 必须是看得见的动作与画面（不要抽象概括）；text 为页内文字（旁白/对话/标题），长度受限；title 为短标题。',
-      '只输出 JSON 对象：{"title":"...","theme":"...","text":"...","layout":"SB-002"}',
+      ...pageInstructions(context, current),
+      ...(characterRefs.length ? [selectedCharacterIds ? `本页已有明确出场选择：${selectedNames.join('、') || '空镜，不出现人物'}，必须严格遵守。` : `本页必须输出 cast 数组，只填角色短编号（1 起）或名字；cast=[] 明确表示空镜。角色清单：${characterRefs.map((ref, i) => `${i + 1}=${ref.name}`).join('；')}`] : []),
+      `只输出 JSON 对象：${JSON.stringify(pageExample(context, selectedNames))}`,
     )
     if (Array.isArray(options.characterNotes) && options.characterNotes.length) {
       lines.push(`角色设定：${options.characterNotes.join('；')}`)
     }
     const rawText = await invokeTextModel(runtime, {
       task: 'studio-comic-plan-page',
-      system: '你是漫画分镜规划助手。严格按要求只输出 JSON，不要输出解释或多余文字。',
+      system: `你是${book ? '绘本故事分页' : '漫画分镜'}规划助手。严格按要求只输出 JSON，不要输出解释或多余文字。`,
       user: lines.join('\n'),
       maxTokens: 1400,
     })
@@ -632,8 +715,6 @@ export async function replanComicPage(options = {}, runtime = {}) {
   if (!hasContent) {
     return { mode: 'comic', source: 'fallback', pageIndex, total, page: fallbackPage() }
   }
-  const page = normalizeComicPage(candidate, pageIndex, {
-    source, layoutMode, fixedLayout, baseLayout, catalog,
-  })
+  const page = normalizeComicPage(candidate, pageIndex, context, current)
   return { mode: 'comic', source: 'ai', pageIndex, total, page }
 }

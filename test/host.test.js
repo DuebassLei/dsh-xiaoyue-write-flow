@@ -1265,6 +1265,77 @@ test('articles/new 忽略请求体携带的旧稿件 id，始终生成新 ID 且
   assert.equal(reloaded.articles.find(a => a.id === created.current.id)?.title, '新导入文章')
 })
 
+test('articles/redraft 让待写正文的稿件按原选题和素材重新开写，并拦住有正文、已归档或没有模型的稿件', async () => {
+  const { route } = await import('../src/host.js')
+  const store = new Store(createTestRoot())
+  const blank = createArticle({ topic: 'OpenAI 刚发布的 Skydive 是什么', material: '- 备料想法' })
+  const written = createArticle({ markdown: '# 已有正文\n\n正文。' })
+  const archived = createArticle({ topic: '已归档空稿' })
+  archived.archivedAt = '2026-12-18T08:00:00.000Z'
+  await store.update(state => {
+    state.articles.push(blank, written, archived)
+    state.currentId = blank.id
+  })
+  const calls = []
+  const ctxWithModel = { get: name => name === 'llm' ? {} : { currentSelection: () => ({ provider: 'p', model: 'm' }) } }
+  const deps = {
+    ctx: ctxWithModel,
+    store,
+    pipeline: { job: () => null, draft: (...args) => calls.push(args), titles() {} },
+  }
+  const call = async (path, payload) => {
+    const req = {
+      url: '/dsh-xiaoyue-write-flow/' + path,
+      method: 'POST',
+      async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(payload)) },
+    }
+    const res = { statusCode: 200, setHeader() {}, end(value) { this.body = JSON.parse(value) } }
+    try {
+      await route(deps, req, res)
+      return res
+    } catch (error) {
+      return { statusCode: error.status ?? 500, body: { error: error.message } }
+    }
+  }
+
+  const badAuto = await call('articles/redraft', { id: blank.id, auto: { cover: { style: '不存在的风格', count: 1 } } })
+  assert.equal(badAuto.statusCode, 400)
+  assert.match(badAuto.body.error, /封面风格不存在/)
+  assert.equal(calls.length, 0)
+
+  const ok = await call('articles/redraft', {
+    id: blank.id,
+    topic: '改过的选题',
+    material: '改过的素材',
+    reviewTopic: '工具实测',
+    draftPlaceholders: true,
+    screenshotPlaceholders: true,
+    auto: { cover: { style: 'classic', count: 2 } },
+  })
+  assert.equal(ok.statusCode, 200)
+  assert.deepEqual(calls, [[blank.id, { draftPlaceholders: true, screenshotPlaceholders: true }]])
+  const stored = (await store.read()).articles.find(a => a.id === blank.id)
+  assert.equal(stored.topic, '改过的选题')
+  assert.equal(stored.material, '改过的素材')
+  assert.equal(stored.reviewTopic, '工具实测')
+  assert.deepEqual(stored.autoGenerate, { cover: { style: 'classic', count: 2 } })
+
+  calls.length = 0
+  const withBody = await call('articles/redraft', { id: written.id })
+  assert.equal(withBody.statusCode, 409)
+  assert.match(withBody.body.error, /已经有正文/)
+  const archivedRes = await call('articles/redraft', { id: archived.id })
+  assert.equal(archivedRes.statusCode, 409)
+  assert.match(archivedRes.body.error, /归档/)
+  assert.equal(calls.length, 0)
+
+  deps.ctx = { get: () => null }
+  const noModel = await call('articles/redraft', { id: blank.id })
+  assert.equal(noModel.statusCode, 400)
+  assert.match(noModel.body.error, /还没有可用的模型/)
+  assert.equal(calls.length, 0)
+})
+
 test('cover/square-focus 持久化 1:1 裁切焦点，并在 state.current 与列表元数据中同步回显', async () => {
   const { route } = await import('../src/host.js')
   const store = new Store(createTestRoot())

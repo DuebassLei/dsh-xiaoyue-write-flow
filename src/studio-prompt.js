@@ -184,19 +184,46 @@ function styleBlock(entry, english, labelZh = '画风：', labelEn = 'Visual sty
   return lines.join('\n')
 }
 
+function characterId(c) {
+  return typeof c === 'string' ? c : c?.characterId || c?.id || c?.key || c?.libraryId || c?.name
+}
+
+export function comicPageCharacters(characters, characterIds) {
+  const all = Array.isArray(characters) ? characters.slice(0, 3) : []
+  return Array.isArray(characterIds) ? all.filter(c => characterIds.includes(characterId(c))) : all
+}
+
+export function comicCharacterNotes(characters, characterIds) {
+  const page = comicPageCharacters(characters, characterIds)
+  const roles = { protagonist: '主角', supporting: '配角', background: '背景角色' }
+  return page.map(c => {
+    if (typeof c === 'string') return c.trim()
+    if (!c) return ''
+    const locks = c.locks ?? {}
+    const details = [
+      locks.appearance !== false && c.description && (c.locks ? `固定外貌：${c.description}` : c.description),
+      c.identity && `身份：${c.identity}`, roles[c.role],
+      locks.outfit !== false && c.outfit && `固定服装：${c.outfit}`,
+      locks.palette !== false && c.palette && `固定配色：${c.palette}`,
+      locks.personality === true && c.personality && `固定性格：${c.personality}`,
+      c.notes && `备注：${c.notes}`,
+    ]
+    for (const relation of Array.isArray(c.relations) ? c.relations : []) {
+      if (!relation?.targetId || !relation.label) continue
+      const target = page.find(other => other !== c && characterId(other) === relation.targetId)
+      if (target?.name) details.push(`与${target.name}的关系：${relation.label}`)
+    }
+    return [c.name, details.filter(Boolean).join('；')].filter(Boolean).join('：')
+  }).filter(Boolean)
+}
+
 function characterLines(chars, english) {
-  const list = []
-  for (const raw of chars) {
-    if (typeof raw === 'string' && raw.trim()) { list.push(`- ${raw.trim()}`); continue }
-    if (!raw || typeof raw !== 'object') continue
-    const name = String(raw.name ?? '').trim()
-    const desc = String(raw.description ?? '').trim()
-    if (!name && !desc) continue
-    list.push(name && desc ? `- ${name}：${desc}` : `- ${name || desc}`)
-  }
+  const list = comicCharacterNotes(chars)
   if (!list.length) return ''
-  const head = english ? '[Characters] (keep appearance and outfit consistent across pages)' : '【角色设定】（跨页保持外貌与服装一致）'
-  return `${head}\n${list.join('\n')}`
+  const head = chars.some(c => c?.locks)
+    ? (english ? '[Characters] (keep only locked traits consistent across pages)' : '【角色设定】（跨页仅保持标为固定的特征一致）')
+    : (english ? '[Characters] (keep appearance and outfit consistent across pages)' : '【角色设定】（跨页保持外貌与服装一致）')
+  return `${head}\n- ${list.join('\n- ')}`
 }
 
 function promptAttachments(recipe, item, ctx) {
@@ -218,6 +245,21 @@ export async function composeStudioPrompt(recipe = {}, item = {}, ctx = {}) {
   const catalog = ctx.catalog ?? null
   const r = recipe && typeof recipe === 'object' ? recipe : {}
   const it = item && typeof item === 'object' ? item : {}
+  const libraryText = typeof it.promptLibraryText === 'string' && it.promptLibraryText.trim()
+    ? it.promptLibraryText.trim()
+    : (typeof r.promptLibraryText === 'string' ? r.promptLibraryText.trim() : '')
+  const libraryMode = libraryText && (it.promptLibraryText?.trim() ? it.promptLibraryMode : r.promptLibraryMode)
+  if (libraryText.length > STUDIO_PROMPT_MAX_CHARS) throw Object.assign(new Error('提示词超过 16000 字，无法提交，请删减后重试。'), { status: 400 })
+  const isComic = ctx.mode === 'comic'
+  const book = isComic && r.comic?.book === true
+  const scene = isComic && it.scene ? [cleanText(it.scene.name, 80), cleanText(it.scene.description, 600)].filter(Boolean).join('：') : ''
+  if (libraryMode === 'raw' && !book && !scene) {
+    let terms = Array.isArray(ctx.blocklist) ? ctx.blocklist : null
+    if (!terms) { try { terms = await loadCoverBlocklist() } catch { terms = [] } }
+    const blocked = terms.filter(term => term && libraryText.toLowerCase().includes(String(term).toLowerCase()))
+    if (blocked.length) throw Object.assign(new Error(`原始提示词命中禁词：${blocked.join('、')}，请修改后重试。`), { status: 400, blocked })
+    return { prompt: libraryText, promptZh: libraryText, promptEn: libraryText, language: 'zh', mode: 'raw', refs: {}, blocked: [] }
+  }
 
   const styleId = typeof r.style === 'string' ? r.style.trim() : ''
   const style2Id = typeof r.style2 === 'string' ? r.style2.trim() : ''
@@ -226,7 +268,7 @@ export async function composeStudioPrompt(recipe = {}, item = {}, ctx = {}) {
   const style2Entry = fusion ? await resolveOptionalStyle(root, catalog, style2Id) : null
 
   let layoutId = it.layout !== undefined && it.layout !== null ? String(it.layout).trim() : String(r.layout ?? 'none').trim()
-  if (!layoutId) layoutId = 'none'
+  if (book || !layoutId) layoutId = 'none'
   if (layoutId !== 'none' && layoutId !== 'auto') layoutId = layoutId.toUpperCase()
   let layoutEntry = null
   if (layoutId !== 'none' && layoutId !== 'auto') {
@@ -258,8 +300,8 @@ export async function composeStudioPrompt(recipe = {}, item = {}, ctx = {}) {
   let mode = it.mode === 'pure-image' || it.mode === 'graphic-text' ? it.mode : (r.mode === 'pure-image' ? 'pure-image' : 'graphic-text')
   const ecommerce = Boolean(layoutId.startsWith('EC-'))
   if (ecommerce) mode = 'graphic-text'
+  if (book) mode = 'pure-image'
 
-  const isComic = ctx.mode === 'comic'
   const comicCfg = r.comic && typeof r.comic === 'object' ? r.comic : {}
   const narration = it.narration !== undefined ? it.narration !== false : comicCfg.narration !== false
   const bubble = it.bubble !== undefined ? it.bubble !== false : comicCfg.bubble !== false
@@ -278,8 +320,8 @@ export async function composeStudioPrompt(recipe = {}, item = {}, ctx = {}) {
   const scenario = cleanText(it.scenario, 200)
   const audience = cleanText(it.audience, 200)
   const prevTheme = cleanText(ctx.prevTheme, 120)
-  const rawCharacters = Array.isArray(ctx.characters) && ctx.characters.length ? ctx.characters : (comicCfg.characterRefs ?? [])
-  const characters = Array.isArray(rawCharacters) ? rawCharacters.slice(0, 3) : []
+  const rawCharacters = Array.isArray(ctx.characters) ? ctx.characters : comicCfg.characterRefs
+  const characters = comicPageCharacters(rawCharacters, it.characterIds)
   const charsBlock = (isComic || characters.length) ? characterLines(characters, false) : ''
   const charsBlockEn = (isComic || characters.length) ? characterLines(characters, true) : ''
   const redraw = ctx.redraw === true || it.redraw === true || it.mode === 'edit'
@@ -295,12 +337,17 @@ export async function composeStudioPrompt(recipe = {}, item = {}, ctx = {}) {
       const head = english
         ? '[Reference images] The attached images are numbered in order. Use each strictly for its marked role and never copy their text or unrelated subjects:'
         : '【参考图使用说明】所附图片按顺序编号，请严格按各自用途使用，不得照抄参考图中的文字与无关主体：'
-      const list = attachments.map((a, i) => `${english ? 'Image' : '图'} ${i + 1}${english ? ': ' : '：'}${refRoleLabel(a.role, english)}`)
+      const list = attachments.map((a, i) => {
+        const owner = a.characterName ? `（${a.characterName} · ${a.type || (english ? 'primary' : '主图')}）` : ''
+        return `${english ? 'Image' : '图'} ${i + 1}${english ? ': ' : '：'}${refRoleLabel(a.role, english)}${owner}`
+      })
       blocks.push(`${head}\n${list.join('\n')}`)
       const hasStyleRef = attachments.some(a => a.role === 'style' || a.role === 'anchor')
       if (hasStyleRef) blocks.push(english ? STYLE_ISOLATION_EN : STYLE_ISOLATION_ZH)
       attachments.forEach((a, i) => {
-        if (['style', 'anchor', 'subject', 'pose', 'composition', 'outfit', 'scene'].includes(a.role)) {
+        if (a.characterName) {
+          blocks.push(english ? `Image ${i + 1} applies only to ${a.characterName}; follow the character's locked traits.` : `图 ${i + 1} 仅供${a.characterName}参考，按角色设定中的锁定项使用。`)
+        } else if (['style', 'anchor', 'subject', 'pose', 'composition', 'outfit', 'scene'].includes(a.role)) {
           blocks.push(refRoleDirective(a.role, i + 1, english))
         }
       })
@@ -322,9 +369,15 @@ export async function composeStudioPrompt(recipe = {}, item = {}, ctx = {}) {
     }
 
     if (theme) push(`主题：${theme}`, `Theme: ${theme}`)
+    if (scene) push(`【固定场景】${scene}。保持空间布局、地标、光线与色调一致，可随剧情改变视角。`,
+      `[Fixed scene] ${scene}. Keep spatial layout, landmarks, lighting and palette consistent across viewpoints.`)
     if (scenario) push(`业务场景：${scenario}`, `Scenario: ${scenario}`)
     if (audience) push(`目标受众：${audience}`, `Audience: ${audience}`)
     if (charsBlock) push(charsBlock, charsBlockEn)
+    if (isComic && Array.isArray(it.characterIds)) {
+      if (!it.characterIds.length) push('【空镜】只画环境与物件，不出现故事角色，忽略上下文中提到的人物。', '[Empty shot] Show only the setting and objects. No characters, even if mentioned in the story context.')
+      else if (characters.length) push('本页仅绘制上述出场角色，不从总纲、上一页或参考图引入其他人物。', 'Only show the listed cast. Do not add characters from the outline, previous page or reference images.')
+    }
     if (prevTheme) push(`【上一页剧情摘要】${prevTheme}`, `[Previous page summary] ${prevTheme}`)
 
     push(`画幅比例：${ratio}`, `Aspect ratio: ${ratio}`)
@@ -371,12 +424,18 @@ export async function composeStudioPrompt(recipe = {}, item = {}, ctx = {}) {
       push(graphicSuffix, graphicSuffixEn)
     }
 
-    if (isComic) {
+    if (book) {
+      if (outline) push(`故事背景（仅供理解）：${outline}`, `Story context only: ${outline}`)
+      push('【绘本插画】只画本页的一幅完整插画，禁止漫画分格、气泡、旁白框及任何文字。',
+        '[Picture book] One continuous illustration of this page only. No panels, speech bubbles, captions or lettering.')
+      if (it.spread === true) push('【跨页】左右画面自然贯通，中心装订线仅保留连续背景，人物、面部与关键物件避开中缝，不画折痕。',
+        '[Double-page spread] Continuous background across the center gutter. Keep characters, faces and key objects away from the center. No visible seam.')
+    } else if (isComic) {
       const tags = comicTags(narration, bubble)
       push(tags.zh, tags.en)
     }
 
-    if (outline) {
+    if (outline && !book) {
       push(`${SERIES_ANCHOR_PREFIX}${outline}`, `${SERIES_ANCHOR_PREFIX_EN} ${outline}`)
     }
     if (ctx.mode === 'series') push(SERIES_SINGLE_FRAME_RULE_ZH, SERIES_SINGLE_FRAME_RULE_EN)
@@ -385,8 +444,11 @@ export async function composeStudioPrompt(recipe = {}, item = {}, ctx = {}) {
     return blocks.join('\n\n')
   }
 
-  const promptZhRaw = build(false)
-  const promptEnRaw = build(true)
+  const promptZhRaw = [build(false), libraryText].filter(Boolean).join('\n\n')
+  const promptEnRaw = [build(true), libraryText].filter(Boolean).join('\n\n')
+  if (libraryText && (promptZhRaw.length > STUDIO_PROMPT_MAX_CHARS || promptEnRaw.length > STUDIO_PROMPT_MAX_CHARS)) {
+    throw Object.assign(new Error('融合后的提示词超过 16000 字，无法提交，请删减后重试。'), { status: 400 })
+  }
 
   let terms = Array.isArray(ctx.blocklist) ? ctx.blocklist : null
   if (!terms) {
