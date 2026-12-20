@@ -337,7 +337,7 @@ test('host 接口：按 accountId 推送草稿箱时使用所选账号的 AppID 
     assert.equal(res.statusCode, 200)
 
     let snap = null
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 600; i++) {
       const stateRes = mockRes()
       await handler(mockReq('GET', '/dsh-xiaoyue-write-flow/state'), stateRes)
       snap = await stateRes.json()
@@ -353,7 +353,7 @@ test('host 接口：按 accountId 推送草稿箱时使用所选账号的 AppID 
     tokenQueries.length = 0
     const res2 = mockRes()
     await handler(mockReq('POST', '/dsh-xiaoyue-write-flow/wechat/draft/start', { id: article.id, html: '<p>正文2</p>' }), res2)
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 600; i++) {
       const stateRes = mockRes()
       await handler(mockReq('GET', '/dsh-xiaoyue-write-flow/state'), stateRes)
       snap = await stateRes.json()

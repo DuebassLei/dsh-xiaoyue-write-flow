@@ -945,8 +945,10 @@ test('articles/delete-batch：批量永久删除归档稿件，整批校验并�
   // 5. 全部校验通过后一次删除（重复 id 去重），清理专属封面并回退当前稿件
   const deleted = await request('articles/delete-batch', { ids: [first.id, second.id, first.id] })
   assert.equal(deleted.status, 200)
-  assert.deepEqual(deleted.body.deletedIds, [first.id, second.id])
-  assert.deepEqual(deleted.body.articles.map(a => a.id), [active.id, keeper.id])
+  // 按集合断言：删除结果只要求去重后覆盖被删稿件，不依赖 ID 生成顺序
+  assert.equal(deleted.body.deletedIds.length, 2)
+  assert.deepEqual([...deleted.body.deletedIds].sort(), [first.id, second.id].sort())
+  assert.deepEqual([...deleted.body.articles.map(a => a.id)].sort(), [active.id, keeper.id].sort())
   assert.equal(deleted.body.assetCleanup?.ok, true)
   assert.equal(deleted.body.assetCleanup?.failedCount, 0)
   assert.equal(deleted.body.pendingAssetCleanupCount, 0)

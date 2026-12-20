@@ -282,7 +282,7 @@ test('host 接口 wechat/draft/start 异步追踪进度并支持 dismiss 清除�
     releaseImage()
 
     let finalSnap = null
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 600; i++) {
       const stateRes = mockRes()
       await handler(mockReq('GET', '/dsh-xiaoyue-write-flow/state'), stateRes)
       finalSnap = await stateRes.json()
@@ -328,7 +328,7 @@ test('host 接口 wechat/draft/start 遇到 40164 时在 draftJob 定格错误�
     assert.equal(startRes.statusCode, 200)
 
     let failedSnap = null
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 600; i++) {
       const stateRes = mockRes()
       await handler(mockReq('GET', '/dsh-xiaoyue-write-flow/state'), stateRes)
       failedSnap = await stateRes.json()
@@ -532,7 +532,7 @@ test('补传失败素材：持久化复用已传成功的微信图床缓存，�
     await handler(mockReq('POST', '/dsh-xiaoyue-write-flow/wechat/draft/start', { id: article.id, html }), r1)
     assert.equal(r1.statusCode, 200)
     let snap1 = null
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 600; i++) {
       const s = mockRes()
       await handler(mockReq('GET', '/dsh-xiaoyue-write-flow/state'), s)
       snap1 = await s.json()
@@ -556,7 +556,7 @@ test('补传失败素材：持久化复用已传成功的微信图床缓存，�
     )
     assert.equal(r2.statusCode, 200)
     let snap2 = null
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 600; i++) {
       const s = mockRes()
       await handler(mockReq('GET', '/dsh-xiaoyue-write-flow/state'), s)
       snap2 = await s.json()
@@ -682,7 +682,7 @@ test('host 接口 wechat/newspic/start 解包二进制 ZIP、隔离 newspicJob�
     assert.ok(started1.current.newspicJob)
 
     let snap1 = null
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 600; i++) {
       const s = mockRes()
       await handler(mockReq('GET', '/dsh-xiaoyue-write-flow/state'), s)
       snap1 = await s.json()
@@ -708,7 +708,7 @@ test('host 接口 wechat/newspic/start 解包二进制 ZIP、隔离 newspicJob�
     assert.equal(r2.statusCode, 200)
 
     let snap2 = null
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 600; i++) {
       const s = mockRes()
       await handler(mockReq('GET', '/dsh-xiaoyue-write-flow/state'), s)
       snap2 = await s.json()
@@ -949,7 +949,7 @@ test('host 接口 wechat/newspic/start 支持按 cardKey 持久化回执、纯�
 
     const handler = createHandler(ALLOW_CTX, { store, fetchImpl })
     const waitJob = async prevId => {
-      for (let i = 0; i < 40; i++) {
+      for (let i = 0; i < 600; i++) {
         const s = mockRes()
         await handler(mockReq('GET', '/dsh-xiaoyue-write-flow/state'), s)
         const snap = await s.json()

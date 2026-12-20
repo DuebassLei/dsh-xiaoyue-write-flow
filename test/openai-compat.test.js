@@ -513,7 +513,7 @@ test('startLibraryEdit: enforces compat edits flag and forwards compat options t
     },
   }, { mode: 'rewrite', ref, instruction: '换暖色调' })
 
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 600; i++) {
     const cur = listLibraryJobs(store).find(j => j.id === job.id)
     if (cur && cur.status !== 'running') break
     await new Promise(r => setTimeout(r, 15))

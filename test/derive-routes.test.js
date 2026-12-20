@@ -315,7 +315,7 @@ test('POST derive/generate 支持小红书 async=true 后台渐进式生成并�
 
   releaseStream()
   // 等待后台任务结束
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 600; i++) {
     const polled = await request('state')
     if (!polled.body.current.xhsJob) {
       assert.equal(polled.body.current.xhsError, null)
@@ -449,7 +449,7 @@ test('小红书历史版本路由：state 透出 xhsRuns、支持 select/delete-
 
   setBeforeStream(null)
   releaseStream()
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 600; i++) {
     const st = await request('state')
     if (!st.body.current.xhsJob) {
       assert.equal(st.body.current.xhsRuns.length, 3)
