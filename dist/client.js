@@ -2986,9 +2986,9 @@ ${l}endstream`),i(`<< /Type /XObject /Subtype /Image /Width 1200 /Height 1500 /C
 stream
 `,o,`
 endstream`)}t.push(`xref
-0 ${n.length}
-0000000000 65535 f 
-`);for(let o of n.slice(1))t.push(`${String(o).padStart(10,"0")} 00000 n 
+0 `+n.length+`
+0000000000 65535 f\r
+`);for(let o of n.slice(1))t.push(String(o).padStart(10,"0")+` 00000 n\r
 `);return t.push(`trailer
 << /Size ${n.length} /Root 1 0 R >>
 startxref

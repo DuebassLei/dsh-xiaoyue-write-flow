@@ -69,8 +69,9 @@ export function bookPdf(images) {
     object(`<< /Length ${draw.length} >>\nstream\n${draw}endstream`)
     object(`<< /Type /XObject /Subtype /Image /Width ${PAGE_WIDTH} /Height ${PAGE_HEIGHT} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${image.size} >>\nstream\n`, image, '\nendstream')
   }
-  parts.push(`xref\n0 ${offsets.length}\n0000000000 65535 f \n`)
-  for (const address of offsets.slice(1)) parts.push(`${String(address).padStart(10, '0')} 00000 n \n`)
+  // PDF 规范要求每条 xref 恰好 20 字节；用 \r\n 作为两字节行尾，避免行尾空格在源码和打包产物里留下尾随空白。
+  parts.push('xref\n0 ' + offsets.length + '\n0000000000 65535 f\r\n')
+  for (const address of offsets.slice(1)) parts.push(String(address).padStart(10, '0') + ' 00000 n\r\n')
   parts.push(`trailer\n<< /Size ${offsets.length} /Root 1 0 R >>\nstartxref\n${offset}\n%%EOF\n`)
   return new Blob(parts, { type: 'application/pdf' })
 }
