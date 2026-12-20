@@ -51,6 +51,7 @@ import { QualityMoment } from './quality-moment.jsx'
 import { sectionSubtitleStats } from './layout-panel-model.js'
 import { WritingStyleWizard } from './writing-style.jsx'
 import { LibraryView } from './library.jsx'
+import { KnowledgeView, confirmLeaveKnowledge } from './knowledge.jsx'
 
 const ICONS = {
   images: 'M2.5 3h11v10h-11zM2.5 10.5l3-3 2.5 2.5 2-2 3.5 3.5M10.5 6.2h.01',
@@ -84,6 +85,7 @@ const ICONS = {
   model: 'M8 2L13.5 8 8 14 2.5 8zM8 5.2L10.8 8 8 10.8 5.2 8z',
   coffee: 'M2.8 6.5h8.2v3.6a3.4 3.4 0 01-3.4 3.4H6.2a3.4 3.4 0 01-3.4-3.4V6.5zM11 7.5h1.2a1.6 1.6 0 010 3.2H11M5 3.6v1.3M7.4 3v1.9M9.8 3.6v1.3',
   openTab: 'M2.5 3.5h11v10h-11zM6.5 10.5l4-4M7.5 6.5h3v3',
+  knowledge: 'M3 3h10v10H3zM5.5 6h5M5.5 8.5h5M5.5 11h3',
 }
 
 export function Icon({ name, size = 16 }) {
@@ -4815,6 +4817,7 @@ const MODULES = [
   { id: 'schedule', label: '排期', icon: 'schedule' },
   { id: 'insights', label: '复盘', icon: 'insights', title: '复盘', lead: '导入公众号后台导出的数据，看哪种写法读的人更多。', points: ['单篇阅读、账号每日趋势按篇对比', '成稿时记下的标题套路、横幅和皮肤，可以拿来比较', '从数据里提炼出的规则，确认后写进写作 skill'] },
   { id: 'images', label: '图库', icon: 'images' },
+  { id: 'knowledge', label: '知识库', icon: 'knowledge' },
   { id: 'skills', label: '技能', icon: 'skills' },
 ]
 
@@ -4836,7 +4839,10 @@ function Rail({ module }) {
     <nav ref={containerRef} className={`ws-rail ws-seg-host${hasThumb ? ' has-thumb' : ''}`} aria-label="模块" data-window-drag="">
       <span {...thumbProps} className={`${thumbProps.className} ws-rail-thumb`} />
       {MODULES.map(item => (
-        <button type="button" key={item.id} className={module === item.id ? 'is-on' : ''} aria-current={module === item.id ? 'page' : undefined} onClick={() => setState({ module: item.id, ...(item.id === 'paper' ? { paperHome: true } : {}) })}>
+        <button type="button" key={item.id} className={module === item.id ? 'is-on' : ''} aria-current={module === item.id ? 'page' : undefined} onClick={async () => {
+          if (item.id !== module && !(await confirmLeaveKnowledge())) return
+          setState({ module: item.id, ...(item.id === 'paper' ? { paperHome: true } : {}) })
+        }}>
           <Icon name={item.icon} size={20} />
           <span>{item.label}</span>
           {item.soon ? <small>即将</small> : null}
@@ -5951,6 +5957,7 @@ export function Studio({ onOpenPlugin }) {
     surfaceKey = paperHome ? 'paper-home' : `paper-doc:${data.current?.id ?? 'empty'}`
   }
   else if (item.id === 'images') content = <LibraryView />
+  else if (item.id === 'knowledge') content = <KnowledgeView />
   else if (item.id === 'studio') content = <StudioView data={data} promptItem={promptItem} />
   else if (item.id === 'prompts') content = <PromptLibrary onStudio={entry => { setPromptItem(entry); setState({ module: 'studio' }) }} />
   else if (item.id === 'insights') content = <InsightsView />

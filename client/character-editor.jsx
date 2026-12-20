@@ -114,7 +114,7 @@ export function CharacterEditor({ initial, library = [], recipe, onSave, onClose
           <h3>{draft.id ? '编辑角色' : '新建角色'}</h3>
           <button type="button" className="ws-btn ws-btn-line" disabled={!!busy} onClick={onClose}>关闭</button>
         </header>
-        <fieldset className="ws-character-scroll" disabled={!!busy}>
+        <div className={`ws-character-scroll${busy ? ' is-busy' : ''}`} aria-busy={!!busy}>
           <div className="ws-character-tools">
             <input autoFocus className="ws-studio-input" aria-label="角色创意" value={prompt} placeholder="描述角色或故事背景，辅助 AI 生成" onChange={event => setPrompt(event.target.value)} />
             {Object.entries(generationNames).map(([kind, title]) => <button type="button" key={kind} className="ws-btn ws-btn-line" disabled={kind !== 'card' && full} onClick={() => generate(kind)}>生成{title}</button>)}
@@ -190,7 +190,7 @@ export function CharacterEditor({ initial, library = [], recipe, onSave, onClose
               </div>)}
             </section>
           </div>
-        </fieldset>
+        </div>
         <footer className="ws-studio-modal-foot">
           {error ? <span role="alert">{error}</span> : <span className="ws-muted ws-small" role="status">{busy || '生成和恢复仅更新草稿，保存角色后生效。'}</span>}
           <div>

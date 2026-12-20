@@ -6,6 +6,7 @@ import { setModelOverride, setModelSlotOverrides } from './ai.js'
 import { removeOrphanInlineImages } from './inline-assets.js'
 
 import { isLibraryPath, routeLibrary } from './library-routes.js'
+import { isKnowledgePath, routeKnowledge } from './knowledge-routes.js'
 import { isStudioPath, routeStudio } from './studio-routes.js'
 import { isArticlePath, routeArticle } from './article-routes.js'
 import { isBackupPath, routeBackup } from './backup-routes.js'
@@ -77,6 +78,10 @@ export async function route(deps, req, res) {
         isDiagramBusy: articleId => Boolean(activeDiagramJob(store, articleId, ownerId)),
       },
     })
+  }
+
+  if (isKnowledgePath(path)) {
+    return routeKnowledge(deps, req, res, path, url, { json, readBuffer, readJson })
   }
 
   if (isStudioPath(path)) {

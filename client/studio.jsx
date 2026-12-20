@@ -377,7 +377,7 @@ function HistoryPreviewDialog({ preview, onClose, onSave }) {
   )
 }
 
-function StagePreview({ job, item, zoomed, onToggleZoom, versionId = '' }) {
+function StagePreview({ job, item, zoomed, onToggleZoom, versionId = '', onRetry, retryDisabled = false }) {
   if (!item) {
     return (
       <div className="ws-studio-stage-empty">
@@ -407,16 +407,26 @@ function StagePreview({ job, item, zoomed, onToggleZoom, versionId = '' }) {
         />
       ) : developing ? (
         <div className="ws-studio-stage-dev" role="status" aria-live="polite" aria-busy="true">
+          <div className="ws-studio-stage-dev-orb" aria-hidden="true"><i /><i /><i /></div>
           <div className="ws-studio-stage-dev-note">
-            <strong>{studioStatusLabel(item.status)}</strong>
-            <p className="ws-muted">{item.status === 'pending' ? '等待开始生成…' : '正在绘制，请稍候…'}</p>
-          </div>
-          <div className="ws-studio-stage-dev-label">
-            <b>显影中</b>
-            <span>{doneCount} / {jobItems.length} 张</span>
+            <strong className="ws-studio-stage-dev-shine">{item.status === 'pending' ? '待生成' : '生成中'}</strong>
+            <p>{item.status === 'pending' ? '排队等待，即将开始…' : '正在绘制，请稍候…'}</p>
+            <span className="ws-studio-stage-dev-count"><i aria-hidden="true" />{doneCount} / {jobItems.length} 张</span>
           </div>
           <div className="ws-studio-stage-dev-bar" />
         </div>
+      ) : item.status === 'failed' ? (
+        <button
+          type="button"
+          className="ws-studio-stage-pending is-retryable"
+          disabled={retryDisabled}
+          onClick={onRetry}
+          title="点击重试"
+        >
+          <strong>{studioStatusLabel(item.status)}</strong>
+          {item.error ? <p role="alert">{item.error}</p> : null}
+          <span className="ws-studio-stage-retry">点击重试</span>
+        </button>
       ) : (
         <div className="ws-studio-stage-pending">
           <strong>{studioStatusLabel(item.status)}</strong>
@@ -2299,7 +2309,15 @@ export function StudioView({ data, promptItem = null }) {
               ) : null}
             </div>
           ) : null}
-          <StagePreview job={activeJob} item={stageItem} zoomed={zoomed} onToggleZoom={() => setZoomed(v => !v)} versionId={stageVersionId} />
+          <StagePreview
+            job={activeJob}
+            item={stageItem}
+            zoomed={zoomed}
+            onToggleZoom={() => setZoomed(v => !v)}
+            versionId={stageVersionId}
+            onRetry={() => { if (stageItem && busy !== 'retry' && !activeBusy) void retryItem(stageItem) }}
+            retryDisabled={busy === 'retry' || activeBusy}
+          />
           {activeJob && stageItem?.status === 'succeeded' && Array.isArray(stageItem.history) && stageItem.history.length ? (
             <div className="ws-studio-version-strip" aria-label="历史版本">
               <span className="ws-muted ws-small">历史版本（{stageItem.history.length}）</span>
@@ -2329,18 +2347,25 @@ export function StudioView({ data, promptItem = null }) {
               {activeItems.map(item => {
                 const active = stageItem?.id === item.id
                 const developing = item.status === 'pending' || item.status === 'running'
+                const failed = item.status === 'failed'
+                const canRetry = failed && busy !== 'retry' && !activeBusy
                 return (
                   <button
                     key={item.id}
                     type="button"
-                    className={`ws-studio-rail-item${active ? ' is-active' : ''}${developing ? ' is-developing' : ''}`}
+                    className={`ws-studio-rail-item${active ? ' is-active' : ''}${developing ? ' is-developing' : ''}${failed ? ' is-failed' : ''}`}
                     aria-pressed={active}
-                    onClick={() => { setSelectedItemId(item.id); setStageVersionId(''); setZoomed(false) }}
-                    title={`第 ${item.index + 1} 张 · ${studioStatusLabel(item.status)}`}
+                    onClick={() => {
+                      setSelectedItemId(item.id); setStageVersionId(''); setZoomed(false)
+                      if (canRetry) void retryItem(item)
+                    }}
+                    title={`第 ${item.index + 1} 张 · ${failed ? '失败 · 点击重试' : studioStatusLabel(item.status)}`}
                   >
                     {item.status === 'succeeded' && item.file ? (
                       <img src={apiUrl(studioImageUrl(activeJob.id, item.id, item.updatedAt || item.attempts || item.createdAt || ''))} alt={item.title || `第 ${item.index + 1} 张`} loading="lazy" />
-                    ) : <span className="ws-studio-rail-status">{developing ? '显影中' : studioStatusLabel(item.status)}</span>}
+                    ) : failed ? (
+                      <span className="ws-studio-rail-status">失败<small>点击重试</small></span>
+                    ) : <span className="ws-studio-rail-status">{item.status === 'running' ? '生成中' : studioStatusLabel(item.status)}</span>}
                     <span className="ws-studio-rail-index">{item.index + 1}</span>
                   </button>
                 )

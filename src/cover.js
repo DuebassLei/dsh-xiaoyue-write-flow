@@ -11,6 +11,7 @@ import {
 } from './chatgpt-sub.js'
 import { BAILIAN_SIZES, GEMINI_DEFAULT_BASE_URL, MINIMAX_SIZES, OPENAI_DEFAULT_BASE_URL, OPENAI_LEGACY_LANDSCAPE_SIZE, OPENAI_SIZES } from './cover-options.js'
 import { resolveCoverStyleName } from './cover-styles.js'
+import { runImageTask } from './image-queue.js'
 export { coverPrompt } from './cover-prompt.js'
 
 const MAX_IMAGE = 24 * 1024 * 1024
@@ -944,15 +945,22 @@ export async function generateCompatCover(
     throw compatError(`${COMPAT_LABEL}返回了无法解析的${subject}格式（${detail}）。`)
   }
 }
+const COVER_GENERATORS = {
+  ark: generateArkCover,
+  bailian: generateBailianCover,
+  minimax: generateMinimaxCover,
+  gemini: generateGeminiCover,
+  openai: generateOpenAICover,
+  'chatgpt-sub': generateChatGPTSubCover,
+  'openai-compat': generateCompatCover,
+}
+
 export async function generateCoverImage(provider, prompt, options, fetchImpl = fetch) {
-  if (provider === 'ark') return generateArkCover(prompt, options, fetchImpl)
-  if (provider === 'bailian') return generateBailianCover(prompt, options, fetchImpl)
-  if (provider === 'minimax') return generateMinimaxCover(prompt, options, fetchImpl)
-  if (provider === 'gemini') return generateGeminiCover(prompt, options, fetchImpl)
-  if (provider === 'openai') return generateOpenAICover(prompt, options, fetchImpl)
-  if (provider === 'chatgpt-sub') return generateChatGPTSubCover(prompt, options, fetchImpl)
-  if (provider === 'openai-compat') return generateCompatCover(prompt, options, fetchImpl)
-  throw Object.assign(new Error('请选择有效的生图提供方。'), { status: 400 })
+  const generator = Object.hasOwn(COVER_GENERATORS, provider) ? COVER_GENERATORS[provider] : null
+  // 参数校验放在入队前，避免无效请求排在长队列后面才报错。
+  if (!generator) throw Object.assign(new Error('请选择有效的生图提供方。'), { status: 400 })
+  // 所有生图入口统一经过进程级队列：串行发出请求、保持最小间隔，遇 429 冷却后再继续。
+  return runImageTask(() => generator(prompt, options, fetchImpl), { provider })
 }
 
 export async function generateBailianCover(prompt, { apiKey, model, resolution, referenceImage = null, referenceImages = null, size: explicitSize, subject = '封面' }, fetchImpl = fetch) {

@@ -67,7 +67,7 @@ export function StoryCast({ source, library = [], members = [], onClose, onApply
         <h3>从故事提取角色</h3>
         <span>本篇已有 {members.length} 人 · 还可加入 {capacity} 人</span>
       </header>
-      <fieldset className="ws-character-scroll" disabled={!!busy}>
+      <div className={`ws-character-scroll${busy ? ' is-busy' : ''}`} aria-busy={!!busy}>
         {!cards.length ? <div className="ws-cast-intro">
           <strong>识别主要人物、外貌与人物关系</strong>
           <div>确认后会将故事内容发送给文本模型，可能产生费用。最多提取 3 人，核对后再加入本篇。</div>
@@ -105,7 +105,7 @@ export function StoryCast({ source, library = [], members = [], onClose, onApply
             </details>
           </section>
         })}
-      </fieldset>
+      </div>
       <footer className="ws-studio-modal-foot">
         <span role={error || issue ? 'alert' : 'status'}>{error || issue || (busy === 'extract' ? '正在提取人物与关系…' : cards.length ? `已选 ${selected.length} 人 · 新角色将存入角色库` : '提取不会直接入库')}</span>
         <div>
