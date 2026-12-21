@@ -1,8 +1,10 @@
 import React from 'react'
 import { apiUrl } from './runtime.js'
 import { confirmAction, downloadBlob, postJson, request, toast } from './state.js'
-import { Folder, FolderOpen, FolderPlus, FilePlus2, Check, X, Trash2 } from 'lucide-react'
+import { Folder, FolderOpen, FolderPlus, FilePlus2, FileText, Download, ChevronDown, Check, X, Trash2 } from 'lucide-react'
 import { KnowledgeEditor } from './knowledge-editor.jsx'
+import { sanitizeFileName } from './knowledge-markdown.js'
+import { openPrintDocument } from './knowledge-export.js'
 
 const MAX_IMPORT_BYTES = 100 * 1024 * 1024
 
@@ -108,7 +110,10 @@ function Tree({ documents, folders, emptyText, query, selectedId, onSelect, onNe
       title={doc.title}
       disabled={disabled}
       onClick={() => onSelect(doc.id)}
-    >{doc.title}</button>)}
+    >
+      <FileText size={14} aria-hidden="true" />
+      <span className="ws-knowledge-doc-name">{doc.title}</span>
+    </button>)}
   </>
 
   return <aside className="ws-knowledge-tree">
@@ -157,6 +162,62 @@ export function KnowledgeView() {
   const [mode, setMode] = React.useState('edit')
   const seqRef = React.useRef(0)
   const fileRef = React.useRef(null)
+  const [exportOpen, setExportOpen] = React.useState(false)
+  const [exporting, setExporting] = React.useState(false)
+  const exportRef = React.useRef(null)
+
+  React.useEffect(() => {
+    if (!exportOpen) return
+    const onPointerDown = event => {
+      if (exportRef.current?.contains(event.target)) return
+      setExportOpen(false)
+    }
+    const onKeyDown = event => {
+      if (event.key === 'Escape') setExportOpen(false)
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [exportOpen])
+
+  const exportDocument = async format => {
+    if (!draft || exporting) return
+    setExportOpen(false)
+    const title = draft.title.trim() || '未命名文档'
+    const markdown = draft.markdown ?? ''
+    if (format === 'pdf') {
+      const opened = await openPrintDocument({ title, markdown })
+      if (opened) toast('已打开打印窗口，选择“另存为 PDF”即可保存')
+      else toast('当前环境不支持打印导出', true)
+      return
+    }
+    setExporting(true)
+    try {
+      if (format === 'md') {
+        await downloadBlob(new Blob([markdown], { type: 'text/markdown;charset=utf-8' }), sanitizeFileName(title, 'md'))
+        toast('已导出 Markdown')
+        return
+      }
+      const res = await fetch(apiUrl('knowledge/export-document'), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ title, markdown, format }),
+      })
+      if (!res.ok) {
+        const body = await res.json().catch(() => null)
+        throw new Error(body?.error || `导出失败（${res.status}）`)
+      }
+      await downloadBlob(await res.blob(), sanitizeFileName(title, format))
+      toast(format === 'docx' ? '已导出 Word 文档' : '已导出')
+    } catch (error) {
+      toast(error.message, true)
+    } finally {
+      setExporting(false)
+    }
+  }
 
   const dirty = Boolean(draft) && (
     !baseline
@@ -456,6 +517,19 @@ export function KnowledgeView() {
             <div className="ws-knowledge-mode" role="group" aria-label="编辑或预览" title="切换编辑与预览（Ctrl / ⌘ + Enter）">
               <button type="button" className={`ws-knowledge-mode-btn${mode === 'edit' ? ' is-on' : ''}`} aria-pressed={mode === 'edit'} disabled={importing} onClick={() => setMode('edit')}>编辑</button>
               <button type="button" className={`ws-knowledge-mode-btn${mode === 'preview' ? ' is-on' : ''}`} aria-pressed={mode === 'preview'} disabled={importing} onClick={() => setMode('preview')}>预览</button>
+            </div>
+            <div className="kb-export" ref={exportRef}>
+              <button type="button" className="ws-btn kb-export-btn" title="导出当前文档" aria-haspopup="menu" aria-expanded={exportOpen}
+                disabled={exporting || importing} onClick={() => setExportOpen(open => !open)}>
+                <Download size={15} aria-hidden="true" />
+                <span>{exporting ? '导出中…' : '导出'}</span>
+                <ChevronDown size={14} aria-hidden="true" />
+              </button>
+              {exportOpen && <div className="kb-export-menu" role="menu" aria-label="导出格式">
+                <button type="button" role="menuitem" disabled={importing} onClick={() => void exportDocument('md')}>Markdown（.md）</button>
+                <button type="button" role="menuitem" disabled={importing} onClick={() => void exportDocument('docx')}>Word（.docx）</button>
+                <button type="button" role="menuitem" disabled={importing} onClick={() => void exportDocument('pdf')}>PDF（浏览器打印另存）</button>
+              </div>}
             </div>
             <button type="button" className="ws-btn is-danger" title="删除文档" aria-label="删除" disabled={!draft.id || saving || busy || importing} onClick={remove}><Trash2 size={16} /></button>
             <button type="button" className="ws-btn is-primary" title="保存（Ctrl / ⌘ + S）" disabled={saving || busy || importing} onClick={save}>{saving ? '保存中…' : '保存'}</button>

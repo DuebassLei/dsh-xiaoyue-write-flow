@@ -1,5 +1,8 @@
 import React from 'react'
 import { parseInline, parseKnowledgeMarkdown } from './knowledge-markdown.js'
+import { highlightCode } from './knowledge-highlight.js'
+import { buildOutlineTree, visibleOutlineRows } from './knowledge-outline.js'
+import { apiUrl } from './runtime.js'
 
 function renderInline(tokens, keyPrefix) {
   return tokens.map((token, index) => {
@@ -20,7 +23,7 @@ function renderInline(tokens, keyPrefix) {
       case 'link':
         return <a key={key} href={token.url} title={token.title || undefined} target="_blank" rel="noreferrer noopener">{renderInline(token.children, key)}</a>
       case 'image':
-        return <img key={key} src={token.url} alt={token.alt} loading="lazy" />
+        return <img key={key} src={apiUrl(token.url)} alt={token.alt} loading="lazy" />
       default:
         return null
     }
@@ -61,10 +64,17 @@ function renderBlock(block, key) {
       return React.createElement(`h${block.level}`, { key }, renderInline(parseInline(block.text), key))
     case 'paragraph':
       return <p key={key}>{renderInline(parseInline(block.text), key)}</p>
-    case 'code':
+    case 'code': {
+      // 零依赖词法高亮：把代码切成带类型的片段，拼回后与原文本逐字符一致。
+      const tokens = highlightCode(block.text, block.lang)
       return <pre key={key} data-lang={block.lang || undefined}>
-        <code className={block.lang ? `language-${block.lang}` : undefined}>{block.text}</code>
+        <code className={block.lang ? `language-${block.lang}` : undefined}>
+          {tokens.map((token, index) => token.type === 'plain'
+            ? token.value
+            : <span key={index} className={`kb-tok-${token.type}`}>{token.value}</span>)}
+        </code>
       </pre>
+    }
     case 'quote':
       return <blockquote key={key}>
         {block.blocks.map((child, index) => renderBlock(child, `${key}-${index}`))}
@@ -95,12 +105,57 @@ function renderBlock(block, key) {
 
 export function KnowledgeMarkdown({ source }) {
   const blocks = React.useMemo(() => parseKnowledgeMarkdown(source), [source])
+  // 预览正文里所有标题（一到六级）按出现顺序编号生成锚点；目录取其中一到三级。
+  const anchors = React.useMemo(() => {
+    const list = []
+    for (const block of blocks) {
+      if (block.type !== 'heading') continue
+      list.push({ line: block.line, level: block.level, text: block.text, id: `kb-heading-${list.length}` })
+    }
+    return list
+  }, [blocks])
+  const toc = React.useMemo(() => anchors.filter(entry => entry.level <= 3), [anchors])
+  const anchorByLine = React.useMemo(() => new Map(anchors.map(entry => [entry.line, entry])), [anchors])
+  // 预览目录按标题层级组树，支持逐级折叠展开。
+  const [collapsed, setCollapsed] = React.useState(() => new Set())
+  const tocTree = React.useMemo(() => buildOutlineTree(toc, entry => entry.id), [toc])
+  const tocRows = React.useMemo(() => visibleOutlineRows(tocTree, collapsed), [tocTree, collapsed])
+  const toggleToc = key => setCollapsed(prev => {
+    const next = new Set(prev)
+    if (next.has(key)) next.delete(key)
+    else next.add(key)
+    return next
+  })
   if (!blocks.length) {
     return <div className="ws-knowledge-preview is-empty" aria-label="Markdown 预览">
       <p className="ws-muted">还没有正文，切回编辑开始写。</p>
     </div>
   }
+  function scrollTo(id) {
+    const target = document.getElementById(id)
+    if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
   return <div className="ws-knowledge-preview" aria-label="Markdown 预览">
-    {blocks.map((block, index) => renderBlock(block, `block-${index}`))}
+    <div className="kb-preview-body">
+      {blocks.map((block, index) => {
+        if (block.type !== 'heading') return renderBlock(block, `block-${index}`)
+        const anchor = anchorByLine.get(block.line)
+        return React.createElement(`h${block.level}`, { key: `block-${index}`, id: anchor?.id },
+          renderInline(parseInline(block.text), `block-${index}`))
+      })}
+    </div>
+    {toc.length > 1 && <nav className="kb-toc" aria-label="文档目录">
+      <h2>目录</h2>
+      <ul>
+        {tocRows.map(({ node, depth, hasChildren, open }) => <li key={node.key} className="kb-toc-row" style={{ paddingLeft: depth * 14 }}>
+          {hasChildren
+            ? <button type="button" className="kb-toc-toggle" aria-expanded={open} aria-label={open ? '折叠子目录' : '展开子目录'} onClick={() => toggleToc(node.key)}>{open ? '▾' : '▸'}</button>
+            : <span className="kb-toc-spacer" aria-hidden="true" />}
+          <button type="button" className={`kb-toc-link kb-toc-l${node.level}`} onClick={() => scrollTo(node.id)}>
+            {node.text || `（第 ${node.line + 1} 行）`}
+          </button>
+        </li>)}
+      </ul>
+    </nav>}
   </div>
 }

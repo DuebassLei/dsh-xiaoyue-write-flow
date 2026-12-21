@@ -5,10 +5,12 @@ import { parseGalleryBlock } from './gallery.js'
 // 文章模型：Markdown 按段切成块，所有修改都落到某一块上，改一段不会碰到别的段。
 let counter = 0
 
-// 计数器段定宽，避免跨过 36 进制进位（9z → 10z）时字符串变长、同毫秒内后生成的 ID 反而更小。
-const COUNTER_RADIX = 36
+// ID 各段全部定宽：任何一段变长（计数器跨 36 进制进位、时间戳跨位）都会让同毫秒内后生成的 ID 反而更小。
+const RADIX = 36
+const STAMP_WIDTH = 8
 const COUNTER_WIDTH = 5
-const COUNTER_MODULUS = COUNTER_RADIX ** COUNTER_WIDTH
+const SALT_WIDTH = 2
+const COUNTER_MODULUS = RADIX ** COUNTER_WIDTH
 
 // 标题钩子类型，来自 skills/headline.md 的四大钩子库。成稿选标题时记下，复盘按它比较。
 export const HOOKS = { A: '自我打脸', B: '反转', C: '被求助', D: '技术发现', other: '其他' }
@@ -16,9 +18,9 @@ export const HOOK_IDS = Object.keys(HOOKS)
 
 export function newId(prefix = 'b') {
   counter = (counter + 1) % COUNTER_MODULUS
-  const stamp = Date.now().toString(COUNTER_RADIX)
-  const serial = counter.toString(COUNTER_RADIX).padStart(COUNTER_WIDTH, '0')
-  const salt = Math.floor(Math.random() * 1296).toString(COUNTER_RADIX).padStart(2, '0')
+  const stamp = Date.now().toString(RADIX).padStart(STAMP_WIDTH, '0')
+  const serial = counter.toString(RADIX).padStart(COUNTER_WIDTH, '0')
+  const salt = Math.floor(Math.random() * 1296).toString(RADIX).padStart(SALT_WIDTH, '0')
   return `${prefix}_${stamp}${serial}${salt}`
 }
 

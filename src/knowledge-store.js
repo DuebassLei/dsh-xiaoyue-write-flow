@@ -1,4 +1,4 @@
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { JsonStore } from './store.js'
 
@@ -6,6 +6,9 @@ const stores = new WeakMap()
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
 const ID_RE = /^[a-z0-9-]{8,64}$/
+const ASSET_NAME_RE = /^[a-z0-9-]{8,64}\.(png|jpg|gif|webp)$/
+const ASSET_MIME = { png: 'image/png', jpg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' }
+export const MAX_ASSET_BYTES = 8 * 1024 * 1024
 
 const EMPTY = { version: 1, documents: [], folders: [] }
 
@@ -92,6 +95,62 @@ export async function writeKnowledgeDocument(store, document, generation) {
 export async function deleteKnowledgeDocument(store, id, generation) {
   assertKnowledgeId(id)
   await rm(join(documentsRoot(store, generation), `${id}.md`), { force: true })
+}
+
+export function assetsRoot(store) {
+  return join(knowledgeRoot(store), 'assets')
+}
+
+export function isKnowledgeAssetName(name) {
+  return typeof name === 'string' && ASSET_NAME_RE.test(name)
+}
+
+export function assertAssetName(name) {
+  if (!isKnowledgeAssetName(name)) throw Object.assign(new Error('图片标识无效'), { status: 400 })
+  return name
+}
+
+export function assetMime(name) {
+  assertAssetName(name)
+  return ASSET_MIME[name.split('.').pop()]
+}
+
+export function detectImageType(buffer) {
+  if (!buffer || buffer.length < 12) return null
+  const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer)
+  if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 && bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a) {
+    return { ext: 'png', mime: 'image/png' }
+  }
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return { ext: 'jpg', mime: 'image/jpeg' }
+  const head = Buffer.from(bytes.subarray(0, 12)).toString('ascii')
+  if (head.startsWith('GIF87a') || head.startsWith('GIF89a')) return { ext: 'gif', mime: 'image/gif' }
+  if (head.startsWith('RIFF') && head.slice(8, 12) === 'WEBP') return { ext: 'webp', mime: 'image/webp' }
+  return null
+}
+
+export async function writeKnowledgeAsset(store, name, data) {
+  const root = assetsRoot(store)
+  await mkdir(root, { recursive: true })
+  await writeFile(join(root, assertAssetName(name)), data)
+}
+
+export async function readKnowledgeAsset(store, name) {
+  try {
+    return await readFile(join(assetsRoot(store), assertAssetName(name)))
+  } catch (error) {
+    if (error.code === 'ENOENT') throw Object.assign(new Error('图片不存在'), { status: 404 })
+    throw error
+  }
+}
+
+export async function listKnowledgeAssetNames(store) {
+  try {
+    const entries = await readdir(assetsRoot(store), { withFileTypes: true })
+    return entries.filter(entry => entry.isFile() && isKnowledgeAssetName(entry.name)).map(entry => entry.name).sort()
+  } catch (error) {
+    if (error.code === 'ENOENT') return []
+    throw error
+  }
 }
 
 export function encodeText(value) {

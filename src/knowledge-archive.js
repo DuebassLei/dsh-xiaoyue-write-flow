@@ -1,13 +1,15 @@
 import { createZip } from './zip.js'
 import { readZipEntries } from './zip-reader.js'
 import { randomUUID } from 'node:crypto'
-import { assertKnowledgeId, checkedFolders, decodeText, documentsRoot, encodeText, knowledgeStoreFor, normalizeFolderPath, readKnowledgeDocument, writeKnowledgeDocument } from './knowledge-store.js'
+import { join } from 'node:path'
+import { assetsRoot, assertKnowledgeId, checkedFolders, decodeText, detectImageType, documentsRoot, encodeText, isKnowledgeAssetName, knowledgeStoreFor, listKnowledgeAssetNames, normalizeFolderPath, readKnowledgeAsset, readKnowledgeDocument, writeKnowledgeAsset, writeKnowledgeDocument } from './knowledge-store.js'
 import { rm } from 'node:fs/promises'
 import { withFileLock } from './store.js'
 import { writeJsonAtomic } from './fs-json.js'
 
 const MANIFEST = 'manifest.json'
 const MAX_DOCUMENTS = 5000
+const MAX_ASSETS = 5000
 const MAX_MARKDOWN_CHARS = 2_000_000
 const MAX_FILE_BYTES = 8 * 1024 * 1024
 const MAX_TOTAL_BYTES = 100 * 1024 * 1024
@@ -35,12 +37,15 @@ export async function exportKnowledgeZip(store) {
     }
     files.push({ name: `documents/${document.id}.md`, data: encodeText(markdown) })
   }
+  for (const name of await listKnowledgeAssetNames(store)) {
+    files.push({ name: `assets/${name}`, data: await readKnowledgeAsset(store, name) })
+  }
   return createZip(files)
 }
 
 export async function importKnowledgeZip(store, buffer) {
   const entries = await readZipEntries(buffer, {
-    maxEntries: MAX_DOCUMENTS + 16,
+    maxEntries: MAX_DOCUMENTS + MAX_ASSETS + 16,
     maxFileBytes: MAX_FILE_BYTES,
     maxTotalBytes: MAX_TOTAL_BYTES,
   })
@@ -83,12 +88,28 @@ export async function importKnowledgeZip(store, buffer) {
     markdowns.set(id, markdown)
   }
 
+  const assets = new Map()
+  for (const [entryName, bytes] of entries) {
+    if (!entryName.startsWith('assets/')) continue
+    const name = entryName.slice('assets/'.length)
+    if (!isKnowledgeAssetName(name) || assets.has(name)) throw badRequest(`知识库压缩包含有无效图片：${entryName}`)
+    const type = detectImageType(bytes)
+    if (!type || !name.endsWith(`.${type.ext}`)) throw badRequest(`知识库压缩包含有无效图片：${entryName}`)
+    assets.set(name, bytes)
+    if (assets.size > MAX_ASSETS) throw badRequest('知识库压缩包图片数量超出上限')
+  }
+
   const index = knowledgeStoreFor(store)
   const generation = randomUUID()
   let obsolete
+  const writtenAssets = []
   try {
     for (const document of documents) {
       await writeKnowledgeDocument(store, { ...document, markdown: markdowns.get(document.id) }, generation)
+    }
+    for (const [name, bytes] of assets) {
+      await writeKnowledgeAsset(store, name, bytes)
+      writtenAssets.push(name)
     }
     // 不修改 JsonStore 的共享缓存；索引提交成功才让读者切换到新正文。
     await withFileLock(index.lockFile, async () => {
@@ -103,6 +124,9 @@ export async function importKnowledgeZip(store, buffer) {
     })
   } catch (error) {
     await rm(documentsRoot(store, generation), { recursive: true, force: true }).catch(() => {})
+    for (const name of writtenAssets) {
+      await rm(join(assetsRoot(store), name), { force: true }).catch(() => {})
+    }
     throw error
   }
   if (obsolete) await rm(obsolete, { recursive: true, force: true }).catch(() => {})

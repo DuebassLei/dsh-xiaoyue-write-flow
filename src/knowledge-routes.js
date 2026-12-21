@@ -1,9 +1,17 @@
 import { randomUUID } from 'node:crypto'
 import { exportKnowledgeZip, importKnowledgeZip } from './knowledge-archive.js'
-import { assertKnowledgeId, checkedFolders, knowledgeStoreFor, normalizeDocument, normalizeFolderPath, readKnowledgeDocument, writeKnowledgeDocument, deleteKnowledgeDocument } from './knowledge-store.js'
+import { buildKnowledgeDocx } from './knowledge-docx.js'
+import { sanitizeFileName } from './knowledge-markdown.js'
+import { assetMime, assertAssetName, assertKnowledgeId, checkedFolders, deleteKnowledgeDocument, detectImageType, knowledgeStoreFor, MAX_ASSET_BYTES, normalizeDocument, normalizeFolderPath, readKnowledgeAsset, readKnowledgeDocument, writeKnowledgeAsset, writeKnowledgeDocument } from './knowledge-store.js'
 
 const MAX_MARKDOWN_JSON = 16_000_000
 const MAX_IMPORT_BYTES = 100 * 1024 * 1024
+const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+
+function attachmentHeader(filename) {
+  const fallback = filename.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_') || 'document'
+  return `attachment; filename="${fallback}"; filename*=UTF-8''${encodeURIComponent(filename)}`
+}
 
 export function isKnowledgePath(path) {
   return path === 'knowledge' || path.startsWith('knowledge/')
@@ -30,6 +38,15 @@ async function handleKnowledge(deps, req, res, path, url, helpers) {
     if (!item) return helpers.json(res, 404, { error: '知识库文档不存在' })
     return helpers.json(res, 200, { document: { ...publicDocument(item), markdown: await readKnowledgeDocument(deps.store, id, state.generation) } })
   }
+  if (req.method === 'GET' && path === 'knowledge/asset') {
+    const name = assertAssetName(url.searchParams.get('name'))
+    const data = await readKnowledgeAsset(deps.store, name)
+    res.statusCode = 200
+    res.setHeader('content-type', assetMime(name))
+    res.setHeader('cache-control', 'public, max-age=31536000, immutable')
+    res.setHeader('content-length', String(data.length))
+    return res.end(data)
+  }
   if (req.method === 'GET' && path === 'knowledge/export') {
     const buffer = await exportKnowledgeZip(deps.store)
     res.statusCode = 200
@@ -42,6 +59,14 @@ async function handleKnowledge(deps, req, res, path, url, helpers) {
     const buffer = await helpers.readBuffer(req, MAX_IMPORT_BYTES)
     const result = await importKnowledgeZip(deps.store, buffer)
     return helpers.json(res, 200, result)
+  }
+  if (path === 'knowledge/asset') {
+    const buffer = await helpers.readBuffer(req, MAX_ASSET_BYTES)
+    const type = detectImageType(buffer)
+    if (!type) throw Object.assign(new Error('仅支持 PNG、JPG、GIF、WebP 图片'), { status: 415 })
+    const name = `${randomUUID().replaceAll('-', '')}.${type.ext}`
+    await writeKnowledgeAsset(deps.store, name, buffer)
+    return helpers.json(res, 200, { asset: { name, url: `knowledge/asset?name=${name}`, mime: type.mime, size: buffer.length } })
   }
   const body = await helpers.readJson(req, MAX_MARKDOWN_JSON)
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
@@ -61,6 +86,25 @@ async function handleKnowledge(deps, req, res, path, url, helpers) {
       folders = latest.folders
     })
     return helpers.json(res, 200, { folders })
+  }
+  if (path === 'knowledge/export-document') {
+    const title = String(body.title ?? '').trim().slice(0, 200) || '未命名文档'
+    const markdown = String(body.markdown ?? '')
+    if (markdown.length > 2_000_000) throw Object.assign(new Error('文档正文不能超过 2,000,000 个字符'), { status: 400 })
+    const format = String(body.format ?? 'docx').toLowerCase()
+    if (format === 'md' || format === 'markdown') {
+      const buffer = Buffer.from(markdown, 'utf8')
+      res.statusCode = 200
+      res.setHeader('content-type', 'text/markdown; charset=utf-8')
+      res.setHeader('content-disposition', attachmentHeader(sanitizeFileName(title, 'md')))
+      return res.end(buffer)
+    }
+    if (format !== 'docx') throw Object.assign(new Error('不支持的导出格式'), { status: 400 })
+    const buffer = await buildKnowledgeDocx({ title, markdown, store: deps.store })
+    res.statusCode = 200
+    res.setHeader('content-type', DOCX_MIME)
+    res.setHeader('content-disposition', attachmentHeader(sanitizeFileName(title, 'docx')))
+    return res.end(Buffer.from(buffer))
   }
   if (path === 'knowledge/save') {
     const requestedId = body.id == null || body.id === '' ? null : body.id
