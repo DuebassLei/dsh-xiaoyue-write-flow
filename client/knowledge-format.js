@@ -66,3 +66,58 @@ export function formatMarkdown(view, action) {
   if (from === to) return replace(start, end, value, Math.max(0, value.length - (end - from)), 0)
   return replace(start, end, value, 0, value.length)
 }
+
+// 回车时续写列表、任务列表、有序列表和引用；空列表项上回车则退出列表。
+export function continueBlock(view) {
+  const { state } = view
+  const { head, from, to } = state.selection.main
+  if (from !== to) return false
+  const line = state.doc.lineAt(head)
+  const match = /^(\s*)(?:([-+*] )(\[[ xX]\] )?|(\d+)(\. )|(>) )/.exec(line.text)
+  if (!match) return false
+  const [, indent, bullet, task, num, dot, quote] = match
+  if (!line.text.slice(match[0].length).trim()) {
+    view.dispatch({
+      changes: { from: line.from, to: line.to, insert: indent },
+      selection: { anchor: line.from + indent.length },
+    })
+    return true
+  }
+  const insert = bullet
+    ? indent + bullet + (task ? '[ ] ' : '')
+    : num ? `${indent}${Number(num) + 1}${dot}` : `${indent}${quote} `
+  view.dispatch({
+    changes: { from: head, to: head, insert: `\n${insert}` },
+    selection: { anchor: head + 1 + insert.length },
+    scrollIntoView: true,
+  })
+  return true
+}
+
+// Tab / Shift-Tab 对选区内所有行整体加、退两个空格缩进。
+export function indentLines(view, outdent = false) {
+  const { state } = view
+  const { from, to } = state.selection.main
+  const first = state.doc.lineAt(from).number
+  const last = state.doc.lineAt(to).number
+  const changes = []
+  let anchorShift = 0
+  let headShift = 0
+  for (let n = first; n <= last; n++) {
+    const line = state.doc.line(n)
+    if (outdent) {
+      const match = /^( {1,2}|\t)/.exec(line.text)
+      if (!match) continue
+      changes.push({ from: line.from, to: line.from + match[0].length, insert: '' })
+      anchorShift -= Math.min(match[0].length, Math.max(0, from - line.from))
+      headShift -= Math.min(match[0].length, Math.max(0, to - line.from))
+    } else {
+      changes.push({ from: line.from, insert: '  ' })
+      if (line.from <= from) anchorShift += 2
+      if (line.from <= to) headShift += 2
+    }
+  }
+  if (!changes.length) return false
+  view.dispatch({ changes, selection: { anchor: from + anchorShift, head: to + headShift }, scrollIntoView: true })
+  return true
+}

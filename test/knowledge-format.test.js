@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { EditorState } from '@codemirror/state'
-import { formatMarkdown } from '../client/knowledge-format.js'
+import { formatMarkdown, continueBlock, indentLines } from '../client/knowledge-format.js'
 
 function run(text, from, to = from, action) {
   const state = EditorState.create({ doc: text, selection: { anchor: from, head: to } })
@@ -54,4 +54,41 @@ test('链接图片选中 URL，围栏、表格和分隔线', () => {
   assert.equal(table.text.slice(table.selection.from, table.selection.to), '表头')
   assert.equal(run('x', 0, 1, 'rule').text, 'x\n\n---\n\n')
   assert.equal(run('', 0, 0, 'rule').text, '---\n\n')
+})
+
+function runCommand(text, from, to, command, ...args) {
+  const state = EditorState.create({ doc: text, selection: { anchor: from, head: to } })
+  const view = { state, dispatch(spec) { this.state = this.state.update(spec).state } }
+  assert.equal(command(view, ...args), true)
+  return { text: view.state.doc.toString(), selection: view.state.selection.main }
+}
+
+test('回车续写列表、任务列表、有序列表和引用', () => {
+  assert.equal(runCommand('- 项目', 4, 4, continueBlock).text, '- 项目\n- ')
+  assert.equal(runCommand('* 项目', 4, 4, continueBlock).text, '* 项目\n* ')
+  assert.equal(runCommand('- [ ] 待办', 8, 8, continueBlock).text, '- [ ] 待办\n- [ ] ')
+  assert.equal(runCommand('1. 第一', 5, 5, continueBlock).text, '1. 第一\n2. ')
+  assert.equal(runCommand('3. 第三', 5, 5, continueBlock).text, '3. 第三\n4. ')
+  assert.equal(runCommand('> 引用', 4, 4, continueBlock).text, '> 引用\n> ')
+  const nested = runCommand('  - 缩进项', 7, 7, continueBlock)
+  assert.equal(nested.text, '  - 缩进项\n  - ')
+})
+
+test('空列表项上回车退出列表，普通段落不拦截回车，选区不拦截', () => {
+  const exit = runCommand('- ', 2, 2, continueBlock)
+  assert.equal(exit.text, '')
+  assert.equal(exit.selection.from, 0)
+  assert.equal(runCommand('- [ ] ', 6, 6, continueBlock).text, '')
+  assert.equal(continueBlock({ state: EditorState.create({ doc: '普通段落', selection: { anchor: 4 } }) }), false)
+  assert.equal(continueBlock({ state: EditorState.create({ doc: '- 项目', selection: { anchor: 2, head: 4 } }) }), false)
+})
+
+test('Tab 整体缩进选区行，Shift-Tab 反向缩进', () => {
+  const indent = runCommand('a\nb\nc', 0, 5, indentLines)
+  assert.equal(indent.text, '  a\n  b\n  c')
+  assert.deepEqual([indent.selection.from, indent.selection.to], [2, 11])
+  const outdent = runCommand('  a\n  b', 0, 6, indentLines, true)
+  assert.equal(outdent.text, 'a\nb')
+  assert.deepEqual([outdent.selection.from, outdent.selection.to], [0, 2])
+  assert.equal(indentLines({ state: EditorState.create({ doc: 'a\nb', selection: { anchor: 0, head: 3 } }) }, true), false)
 })

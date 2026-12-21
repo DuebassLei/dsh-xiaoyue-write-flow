@@ -506,6 +506,7 @@ export function KnowledgeView() {
         }
       }}>
         {!draft ? <div className="ws-knowledge-empty">
+          <span className="ws-knowledge-empty-icon" aria-hidden="true"><FileText size={30} strokeWidth={1.5} /></span>
           <p className="ws-muted">{busy ? (importing ? '正在导入知识库…' : '正在读取知识库…') : '从左侧选择文档，或新建一篇开始写作。'}</p>
           <button type="button" className="ws-btn is-primary" disabled={busy || importing} onClick={() => create()}>新建文档</button>
         </div> : <>
@@ -513,7 +514,7 @@ export function KnowledgeView() {
             <label className="kb-folder"><Folder size={15} aria-hidden="true" />
               <input value={draft.folder ?? ''} maxLength={120} onChange={event => setDraft({ ...draft, folder: event.target.value })} placeholder="目录，如 素材/选题" aria-label="目录" disabled={importing} />
             </label>
-            <span className="ws-knowledge-dirty" role="status">{saving ? '保存中' : dirty ? '未保存' : '已保存'}</span>
+            <span className={`ws-knowledge-dirty${saving ? ' is-saving' : dirty ? ' is-dirty' : ' is-saved'}`} role="status">{saving ? '保存中' : dirty ? '未保存' : '已保存'}</span>
             <div className="ws-knowledge-mode" role="group" aria-label="编辑或预览" title="切换编辑与预览（Ctrl / ⌘ + Enter）">
               <button type="button" className={`ws-knowledge-mode-btn${mode === 'edit' ? ' is-on' : ''}`} aria-pressed={mode === 'edit'} disabled={importing} onClick={() => setMode('edit')}>编辑</button>
               <button type="button" className={`ws-knowledge-mode-btn${mode === 'preview' ? ' is-on' : ''}`} aria-pressed={mode === 'preview'} disabled={importing} onClick={() => setMode('preview')}>预览</button>

@@ -8,7 +8,7 @@ import { HighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import { GFM } from '@lezer/markdown'
 import { tags } from '@lezer/highlight'
 import { Heading1, Heading2, Heading3, Bold, Italic, Strikethrough, Quote, List, ListOrdered, ListChecks, Code, SquareCode, Link2, Image, Table2, Minus, Undo2, Redo2, Search, Smile } from 'lucide-react'
-import { formatMarkdown } from './knowledge-format.js'
+import { formatMarkdown, continueBlock, indentLines } from './knowledge-format.js'
 import { KnowledgeMarkdown } from './knowledge-markdown.jsx'
 import { knowledgeOutline } from './knowledge-markdown.js'
 import { clipboardImageFiles, imageMarkdown, isSupportedImage, uploadKnowledgeImage } from './knowledge-asset.js'
@@ -26,7 +26,7 @@ const EMOJIS = [
 
 const groups = [
   [['undo', '撤销', Undo2, 'z'], ['redo', '重做', Redo2, 'Shift-z']],
-  [['h1', '一级标题', Heading1], ['h2', '二级标题', Heading2], ['h3', '三级标题', Heading3]],
+  [['h1', '一级标题', Heading1, '1'], ['h2', '二级标题', Heading2, '2'], ['h3', '三级标题', Heading3, '3']],
   [['bold', '加粗', Bold, 'b'], ['italic', '斜体', Italic, 'i'], ['strike', '删除线', Strikethrough]],
   [['bullet', '无序列表', List], ['ordered', '有序列表', ListOrdered], ['task', '任务列表', ListChecks], ['quote', '引用', Quote]],
   [['code', '行内代码', Code], ['fence', '代码块', SquareCode], ['link', '链接', Link2, 'k'], ['image', '插入图片（支持粘贴）', Image], ['table', '表格', Table2], ['rule', '分隔线', Minus]],
@@ -56,6 +56,13 @@ function status(state) {
   const { head, from, to } = state.selection.main
   const line = state.doc.lineAt(head)
   return { row: line.number, column: head - line.from + 1, selected: to - from, length: state.doc.length, undo: undoDepth(state), redo: redoDepth(state) }
+}
+
+// 字数统计：中日韩字符按字计数，其余按英文单词计数。
+function wordCount(text) {
+  const cjk = text.match(/[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/g)?.length ?? 0
+  const words = text.replace(/[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/g, ' ').match(/[A-Za-z0-9'’_-]+/g)?.length ?? 0
+  return cjk + words
 }
 
 // 光标所在标题：大纲栏用它高亮当前小节。取光标之前最后一个不超过三级的标题。
@@ -94,6 +101,7 @@ export function KnowledgeEditor({ source, preview, disabled, onChange }) {
     }
     return entries.map((entry, index) => ({ ...entry, index, lineOffset: offsets[entry.line] ?? 0 }))
   }, [source])
+  const words = React.useMemo(() => wordCount(source), [source])
 
   // updateListener 在 useLayoutEffect 里创建且只建一次，大纲通过 ref 透给它，避免重建编辑器。
   const outlineRef = React.useRef(outline)
@@ -112,7 +120,13 @@ export function KnowledgeEditor({ source, preview, disabled, onChange }) {
       parent: host.current, doc: source,
       extensions: [
         phrases, history(), markdown({ extensions: GFM }), syntaxHighlighting(highlights),
-        search({ top: true }), keymap.of([...shortcuts, ...searchKeymap, ...historyKeymap, ...defaultKeymap]),
+        search({ top: true }),
+        keymap.of([
+          { key: 'Enter', run: continueBlock },
+          { key: 'Tab', run: view => indentLines(view) },
+          { key: 'Shift-Tab', run: view => indentLines(view, true) },
+          ...shortcuts, ...searchKeymap, ...historyKeymap, ...defaultKeymap,
+        ]),
         EditorView.lineWrapping, placeholder('开始写 Markdown…'),
         EditorView.contentAttributes.of({ 'aria-label': 'Markdown 正文', spellcheck: 'false' }),
         // 粘贴图片走上传接口，普通文本粘贴保持默认行为。
@@ -304,7 +318,7 @@ export function KnowledgeEditor({ source, preview, disabled, onChange }) {
       {!preview && renderOutline()}
     </div>
     {info && <footer className="kb-status">
-      <span>Markdown</span><span>{info.length.toLocaleString()} 字符</span>
+      <span>Markdown</span><span>约 {words.toLocaleString()} 字</span><span>{info.length.toLocaleString()} 字符</span>
       {uploading && <span>图片上传中…</span>}
       {!preview && <><span className="ws-grow" />{info.selected > 0 && <span>已选 {info.selected}</span>}<span>行 {info.row}，列 {info.column}</span></>}
     </footer>}
