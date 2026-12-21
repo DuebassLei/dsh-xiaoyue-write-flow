@@ -10,6 +10,7 @@ import { parseVideoCardLines, renderVideoCardHtml } from '../../src/video-card.j
 import { deriveCustomTheme } from '../../src/custom-theme.js'
 import { normalizeEndMark, renderEndMarkHtml } from '../../src/end-mark.js'
 import { normalizeImageFrame, renderImageFrameHtml } from '../../src/image-frame.js'
+import { parseTableDirective, tableDirectiveAbove, renderTableSkin } from '../../src/table-skin.js'
 
 const theme = (name, main, soft, tint, line, mark) => ({ name, main, soft, tint, line, mark })
 // 15 套配色：main 主色 / soft 浅底 / tint 色块 / line 线条 / mark 荧光笔
@@ -1924,14 +1925,17 @@ function render(md, T, meta, stat = null) {
     }
     if (s.includes('|') && i + 1 < lines.length && re(String.raw`^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?$`).match(strip(lines[i + 1])) && lines[i + 1].includes('|')) {
       flush()
+      const dir = tableDirectiveAbove(lines, i)
       const rows = []
       while (i < lines.length && lines[i].includes('|') && strip(lines[i])) {
         const r = re(String.raw`^\||\|$`).sub('', strip(lines[i])).split('|').map(c => strip(c))
         if (!r.every(c => re(String.raw`^:?-+:?$`).match(c))) rows.push(r)
         i++
       }
-      emit(table(rows, T, notes)); continue
+      emit(dir ? renderTableSkin(rows, dir) : table(rows, T, notes)); continue
     }
+    const dirLine = parseTableDirective(s)
+    if (dirLine) { i++; continue } // 指令只服务紧随其后的表格，本身不进正文
     para.push(s); i++
   }
   flush()

@@ -100,8 +100,8 @@ test('video-card 在朱雀纯文本中剔除并在通用 Markdown 导出中优�
   assert.equal(exported.warnings.length, 1)
 })
 
-test('video-card 全部 10 套风格联动 15 套主题色、兼容缺省字段与暗夜模式，且动态硬件风含 SMIL 动效', () => {
-  assert.deepEqual(VIDEO_CARD_STYLES.map(s => s.name), ['原色钛金属', '典藏白页', '悬浮视窗', '导演监视器', '田野磁带机', '放映暗盒', '月相银幕', '水墨长卷', '工程蓝图', '松影剧场'])
+test('video-card 全部 11 套风格联动 15 套主题色、兼容缺省字段与暗夜模式，且动态硬件风含 SMIL 动效', () => {
+  assert.deepEqual(VIDEO_CARD_STYLES.map(s => s.name), ['原色钛金属', '典藏白页', '悬浮视窗', '导演监视器', '田野磁带机', '放映暗盒', '月相银幕', '水墨长卷', '工程蓝图', '松影剧场', '极简色条'])
   for (const style of VIDEO_CARD_STYLE_IDS) {
     for (const [themeKey, palette] of Object.entries(THEMES)) {
       const html = renderVideoCardHtml({
@@ -116,7 +116,7 @@ test('video-card 全部 10 套风格联动 15 套主题色、兼容缺省字段�
       assert.ok(html.includes(palette.main), `${style}/${themeKey} 应联动主题色 ${palette.main}`)
       assert.doesNotMatch(html, /position\s*:\s*absolute/i, `${style}/${themeKey} 不应使用公众号不稳定的绝对定位`)
       assert.doesNotMatch(html, /<defs|<clipPath|<linearGradient|<radialGradient/i, `${style}/${themeKey} 不应包含公众号禁用的 SVG 特性`)
-      if (['monitor', 'field', 'reel'].includes(style)) {
+      if (['monitor', 'field', 'reel', 'minimal'].includes(style)) {
         assert.match(html, /<animate(?:Transform)?\b/, `${style} 动态硬件装裱应包含白名单 SMIL 动效`)
       }
     }

@@ -71,6 +71,13 @@ export const VIDEO_CARD_STYLES = [
     tag: '松绿色 · 香槟金细框',
     desc: '松绿底色、金色落日纹章与宋体片名，适合影像作品、访谈和专题短片',
   },
+  {
+    id: 'minimal',
+    name: '极简色条',
+    en: 'MINIMAL',
+    tag: '哑光色条 · 瑞士分栏',
+    desc: '主题色哑光竖条配瑞士式左右分栏，透明外框不挡底色，适合随笔、清单和快剪合集',
+  },
 ]
 
 export const VIDEO_CARD_STYLE_IDS = VIDEO_CARD_STYLES.map(s => s.id)
@@ -872,6 +879,34 @@ function renderPineCard(card, T, previewSlotHtml) {
     + '</section>'
 }
 
+// 极简色条：哑光主题色竖条 + 瑞士左右分栏，外框透明避免微信白底缺口。
+function renderMinimalCard(card, T, previewSlotHtml) {
+  const dark = T.st === 'dark' || T.st === 'noir'
+  const ink = dark ? '#F2F2F0' : '#1C1C1A'
+  const muted = dark ? '#A6A6A2' : '#6E6E6A'
+  const meta = [card.model, card.spec].filter(Boolean).join(' · ')
+  const sheen = `<svg xmlns="http://www.w3.org/2000/svg" width="6" height="60" viewBox="0 0 6 60" preserveAspectRatio="none" style="display:block;width:100%;height:100%;">`
+    + `<rect x="0" y="-30" width="6" height="30" fill="#FFFFFF" opacity="0.22">`
+    + `<animate attributeName="y" values="-30;60" dur="3.6s" repeatCount="indefinite"/>`
+    + `<animate attributeName="opacity" values="0.12;0.34;0.12" dur="3.6s" repeatCount="indefinite"/>`
+    + `</rect></svg>`
+  const metaRow = (card.index || meta || card.duration)
+    ? `<section style="display:flex;align-items:baseline;justify-content:space-between;gap:6px 12px;font-family:${MONO};font-size:10px;line-height:1.5;letter-spacing:1px;color:${muted};margin:0 0 9px;">`
+      + `<span>${esc(card.index || '')}</span>`
+      + `<span>${esc([meta, card.duration].filter(Boolean).join('  ·  '))}</span>`
+      + '</section>' : ''
+  const caption = card.title
+    ? `<section style="font-family:${SANS};font-size:13.5px;font-weight:600;letter-spacing:0.2px;line-height:1.55;color:${ink};margin:11px 0 0;">${esc(card.title)}</section>` : ''
+  const note = card.note
+    ? `<p style="margin:5px 0 0;font-family:${SANS};font-size:12px;line-height:1.65;color:${muted};text-align:left;">${esc(card.note)}</p>` : ''
+  return `<section style="margin:24px 0;display:flex;gap:14px;text-align:left;overflow-wrap:anywhere;">`
+    + `<section style="flex:none;width:6px;border-radius:3px;background:${T.main};overflow:hidden;">${sheen}</section>`
+    + `<section style="flex:1;min-width:0;">${metaRow}`
+    + `<section data-video-slot="${esc(card.title || card.index || '视频')}" style="font-size:0;line-height:0;">`
+    + renderApertureInner(card, { bg: dark ? '#151513' : '#F7F7F4', color: muted }, previewSlotHtml)
+    + '</section>' + caption + note + '</section></section>'
+}
+
 export function renderVideoCardHtml(rawCard, theme = {}, options = {}) {
   const card = normalizeVideoCard(rawCard)
   const T = { ...DEFAULT_THEME, ...(theme || {}) }
@@ -884,5 +919,6 @@ export function renderVideoCardHtml(rawCard, theme = {}, options = {}) {
   if (card.style === 'reel') return renderReelCard(card, T, previewSlotHtml)
   if (card.style === 'ticket') return renderLunaCard(card, T, previewSlotHtml)
   if (['ink', 'blueprint'].includes(card.style)) return renderPrintCard(card, T, previewSlotHtml)
+  if (card.style === 'minimal') return renderMinimalCard(card, T, previewSlotHtml)
   return renderTitaniumCard(card, T, previewSlotHtml)
 }

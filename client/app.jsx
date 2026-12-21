@@ -7,6 +7,7 @@ import { coverStylePreviews } from './cover-style-previews.js'
 // 稿面：左边对话改稿，中间是稿子和纸边批注，右边是标题、朱雀质检和导出。
 import React from 'react'
 import { cardMarkdown, emphasisFormats, formatSelection, insertFormats } from './editor-format.js'
+import { clipboardToMarkdownTable } from './clipboard-table.js'
 import { ColophonSlipModal } from './colophon-slip.jsx'
 import { act, checkCloudBannerOnStartup, confirmAction, copyDetectionText, copyMarkdown, copyText, countCurrentParagraphDrafts, deleteArticle, deleteArchivedMany, deleteCustomCoverStyle, dismissCloudBanner, getState, loadCoverStyles, loadInlineStyles, loadInsights, loadLayout, loadRevisions, loadSettings, loadVersion, mutateGrowth, openColophonSlip, openCustomCoverStyleWizard, openStyleWizard, previewMarkdownReimport, refresh, reimportMarkdown, rememberArticleView, rememberLayoutPreview, replaceArticleText, retryAssetCleanup, runCloudBannerAction, setQuickCaptureOpen, setState, toast, uploadImage, uploadReport, useAllTimeReads, useStudio } from './state.js'
 import { describeCloudBanner } from './cloud-sync-model.js'
@@ -1760,18 +1761,32 @@ function Editor({ articleId, block, number, layoutPreferences, palette, busy, is
     document.addEventListener('pointerdown', dismiss)
     return () => document.removeEventListener('pointerdown', dismiss)
   }, [])
-  const pasteImage = event => {
+  const pasteIntoEditor = event => {
     if (saving) return
     const data = event.clipboardData
     const item = [...(data?.items ?? [])].find(item => item.kind === 'file' && item.type.startsWith('image/'))
     const file = item?.getAsFile() ?? [...(data?.files ?? [])].find(file => file.type.startsWith('image/'))
-    if (!file) return
+    if (file) {
+      event.preventDefault()
+      if (menu.current) menu.current.open = false
+      const el = ref.current
+      const start = el.selectionStart
+      const end = el.selectionEnd
+      setCard({ id: 'image', start, end, selection: draft.text.slice(start, end), file })
+      return
+    }
+    const tableMd = clipboardToMarkdownTable({
+      html: data?.getData('text/html') || '',
+      text: data?.getData('text/plain') || '',
+    })
+    if (!tableMd) return
     event.preventDefault()
-    if (menu.current) menu.current.open = false
     const el = ref.current
-    const start = el.selectionStart
-    const end = el.selectionEnd
-    setCard({ id: 'image', start, end, selection: draft.text.slice(start, end), file })
+    const start = el?.selectionStart ?? draft.text.length
+    const end = el?.selectionEnd ?? start
+    const next = draft.text.slice(0, start) + (start > 0 && draft.text[start - 1] !== '\n' ? '\n' : '') + tableMd + draft.text.slice(end)
+    if (next.length > 20000) { toast('粘贴后的内容超出 20000 字符上限，请精简表格后再粘贴。', true); return }
+    edit(next)
   }
   return (
     <div className="ws-editor" onKeyDown={event => {
@@ -1870,7 +1885,7 @@ function Editor({ articleId, block, number, layoutPreferences, palette, busy, is
         <BlockBody key={index} layoutPreferences={layoutPreferences} palette={palette} block={{ kind: blockKind(text), text }} />)}</div> : (
         <textarea ref={ref} className="ws-edit" value={draft.text} aria-label={`编辑第 ${number} 段`} readOnly={saving}
           placeholder="输入正文内容…（支持 Markdown，可直接粘贴图片）"
-          maxLength={20000} onChange={event => edit(event.target.value)} onPaste={pasteImage} />
+          maxLength={20000} onChange={event => edit(event.target.value)} onPaste={pasteIntoEditor} />
       )}
       <div className="ws-editor-footer">
         <span
