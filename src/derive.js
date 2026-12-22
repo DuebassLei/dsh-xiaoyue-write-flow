@@ -957,11 +957,13 @@ function isRateLimitError(err) {
   return err?.status === 429 || XHS_RATE_LIMIT_RE.test(String(err?.message ?? err ?? ''))
 }
 
-async function synthesizeStagedXhsHtml(ctx, {
+// 导出供独立贴图工作台（newspic-generate）复用 Stage2 逐页精绘管线
+export async function synthesizeStagedXhsHtml(ctx, {
   article,
   prepared,
   deck,
   onCardReady,
+  signal,
   onActiveChange,
   onStage,
   onImageFallback,
@@ -969,6 +971,7 @@ async function synthesizeStagedXhsHtml(ctx, {
   visionSupport,
   attachmentCache,
   concurrency = XHS_STAGE2_CONCURRENCY,
+  seedFirst = true,
 } = {}) {
   const nextCards = deck.cards.map(c => ({ ...c }))
   const refImages = prepared.referenceImages ?? []
@@ -1012,6 +1015,7 @@ async function synthesizeStagedXhsHtml(ctx, {
   let serial = false
   let queue = Promise.resolve()
   const request = async task => {
+    signal?.throwIfAborted()
     if (!serial) return task()
     const result = queue.then(task)
     queue = result.catch(() => {})
@@ -1021,6 +1025,7 @@ async function synthesizeStagedXhsHtml(ctx, {
   // 阶段 2：按单页并发池精绘自由 HTML/CSS（错峰启动防突发限流 + 每页独立上下文 + 共享 system 前缀缓存），
   // 任意一页闭合后立即回调落盘展示，且单页截断/限流不会阻塞其他页面！
   const drawPage = async idx => {
+    signal?.throwIfAborted()
     inFlightSet.add(idx)
     notifyActive()
     const cardPrompt = buildXhsBatchCardsPrompt({
@@ -1043,7 +1048,7 @@ async function synthesizeStagedXhsHtml(ctx, {
         attachmentCache,
         task: 'derive-xhs-cards',
         maxTokens: 12288,
-        signal: AbortSignal.timeout(XHS_STAGE2_CARD_TIMEOUT_MS),
+        signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(XHS_STAGE2_CARD_TIMEOUT_MS)]) : AbortSignal.timeout(XHS_STAGE2_CARD_TIMEOUT_MS),
       }))
       const parsedMap = parseXhsBatchCardsMarkup(raw, [idx])
       hit = parsedMap.get(idx) ?? parseSingleCardModelOutput(raw)
@@ -1058,6 +1063,7 @@ async function synthesizeStagedXhsHtml(ctx, {
       hit = null
     }
 
+    signal?.throwIfAborted()
     emptyStreak = !hit?.html && failure.code === 'empty' ? emptyStreak + 1 : 0
     if (rateLimited || emptyStreak >= 2) serial = true
     if (hit?.html) {
@@ -1127,7 +1133,7 @@ async function synthesizeStagedXhsHtml(ctx, {
     }
   }
 
-  const seed = seedPage(nextCards, prepared.designPrompt, { mode: deck.mode || prepared.mode, templateSnapshot: deck.templateSnapshot || prepared.templateSnapshot })
+  const seed = seedFirst ? seedPage(nextCards, prepared.designPrompt, { mode: deck.mode || prepared.mode, templateSnapshot: deck.templateSnapshot || prepared.templateSnapshot }) : -1
   if (seed >= 0) await drawPage(seed)
   await runWithConcurrency(missingIndices.filter(idx => idx !== seed), resolvedConcurrency, drawPage, { staggerMs: 15 })
   await writeChain
@@ -1192,6 +1198,7 @@ async function synthesizeStagedXhsHtml(ctx, {
   }
 
   while (dedupRepairs < MAX_DEDUP_REPAIRS) {
+    signal?.throwIfAborted()
     const allDups = findAllInnerDuplicates(nextCards)
     if (!allDups.length) break
     const wave = allDups.slice(0, MAX_DEDUP_REPAIRS - dedupRepairs)

@@ -16,6 +16,8 @@ export const newspicJobs = new WeakMap()
 
 export const wechatMediaCaches = new WeakMap()
 
+export const newspicStores = new WeakMap()
+
 export const DRAFT_JOB_TTL_MS = 15 * 60 * 1000
 
 export const MAX_WECHAT_MEDIA_CACHE = 600

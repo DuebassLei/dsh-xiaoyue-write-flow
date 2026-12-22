@@ -271,6 +271,8 @@ export function buildXhsRenderOptions(payload = {}, extra = {}) {
     ...(templateSnapshot ? { templateSnapshot } : {}),
     deckStyle: extra.deckStyle ?? src.deckStyle ?? templateSnapshot?.spec?.deckStyle ?? 'tech',
     designPrompt: extra.designPrompt ?? src.designPrompt ?? '',
+    styleId: extra.styleId ?? src.styleId ?? extra.kitId ?? src.kitId ?? '',
+    kitId: extra.kitId ?? src.kitId ?? extra.styleId ?? src.styleId ?? '',
     artDirection: extra.artDirection ?? src.artDirection ?? null,
     customCss: extra.customCss ?? src.customCss ?? templateSnapshot?.spec?.sharedCss ?? '',
     tweaks,
@@ -330,6 +332,10 @@ export const XHS_ARTBOARD_CSS = `
   box-sizing: border-box;
   margin: 0;
   padding: 0;
+}
+.xhs-artboard.is-bleed {
+  padding: 0;
+  gap: 0;
 }
 .xhs-artboard {
   width: 1080px;
@@ -2698,6 +2704,9 @@ function synthesizeEndHtml(card, { index, total, author }) {
 export function resolveArtboardClassName(card, options) {
   const mode = resolveMode(options || {})
   const kit = mode === 'kit' ? resolveXhsLayoutStyle(options?.designPrompt) : null
+  const explicitKit = String(options?.styleId || options?.kitId || '')
+  const bleedKit = ['vinyl', 'alpine', 'notebook', 'shanshui'].includes(explicitKit)
+  if (bleedKit) return 'xhs-artboard is-bleed'
   if (mode !== 'kit' && card?.html && (card.heading || card.lines?.length)) {
     const endMood = options?.tweaks?.endMood || options?.artDirection?.endMood || options?.templateSnapshot?.spec?.tweaks?.endMood
     const art = ['cover', 'quote'].includes(card.kind) ? ' is-free-art' : ''
@@ -3142,6 +3151,9 @@ export function synthesizeCardHtml(card, opts = {}) {
       String(opts.artDirection?.visualLanguage || ''),
     ].filter(Boolean).join(' ')
     const kit = resolveXhsStyleKit(opts.designPrompt, opts.artDirection, opts)
+    if (kit?.id === 'alpine' || ALPINE_KIT_RE.test(promptText)) {
+      return synthesizeAlpineCardHtml(card, ctx).trim()
+    }
     if (kit?.id === 'shanshui') return shanshuiHtml(card, ctx, escapeHtml, renderImageTag(card, 'contain'))
     if (kit?.id === 'tech' || kit?.id === 'editorial') {
       return synthesizeSpreadHtml(kit.id, card, ctx).trim()
@@ -3153,9 +3165,6 @@ export function synthesizeCardHtml(card, opts = {}) {
       return synthesizePrintCardHtml(kit.id, card, ctx).trim()
     }
     if (opts.mode !== 'auto') {
-      if (ALPINE_KIT_RE.test(promptText)) {
-        return synthesizeAlpineCardHtml(card, ctx).trim()
-      }
       if (NOTEBOOK_KIT_RE.test(promptText)) {
         return synthesizeNotebookCardHtml(card, ctx).trim()
       }

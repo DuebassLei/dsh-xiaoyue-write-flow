@@ -777,8 +777,75 @@ export async function startWechatNewspicDraft(zipBlob, { id, accountId = '' } = 
   }
 }
 
-export function dismissWechatNewspicDraft({ id, jobId } = {}) {
-  const targetId = id ?? snap.data?.current?.id
+// 独立贴图工作台：项目 CRUD 与推送（项目模式响应不含文章快照，不走 accept）。
+export function loadNewspicWorkspace(signal) {
+  return request('newspic/projects', signal ? { signal } : undefined)
+}
+
+export async function saveNewspicProjectRemote(project) {
+  try {
+    return await postJson('newspic/project/save', { project })
+  } catch (err) {
+    toast(err.message || '保存贴图项目失败', true)
+    return null
+  }
+}
+
+export async function deleteNewspicProjectRemote(id) {
+  try {
+    return await postJson('newspic/project/delete', { id })
+  } catch (err) {
+    toast(err.message || '删除贴图项目失败', true)
+    return null
+  }
+}
+
+export async function dismissNewspicProjectJob(id, jobId = '') {
+  try {
+    return await postJson('newspic/project/dismiss', { id, jobId })
+  } catch {
+    return null
+  }
+}
+
+// 创作台 AI 生成：一句想法 + 风格套件 → 异步蓝图 + Stage2 精绘 → 整套页面；返回 projectId 供轮询
+export async function generateNewspicFromIdea({ idea, kitId = 'auto', pageCount = 'auto', designPrompt = '', referenceImages = [], outline = null, project = null, templateId = '', useBrand = true }) {
+  try {
+    return await postJson('newspic/generate', { idea, kitId, pageCount, designPrompt, referenceImages, outline, project, templateId, useBrand })
+  } catch (err) {
+    toast(err.message || 'AI 生成贴图失败', true)
+    return null
+  }
+}
+
+// 先看大纲：只跑 Stage1 蓝图，同步返回每页摘要（kind/heading/lines），不产出页面
+export async function previewNewspicOutline({ idea, kitId = 'auto', pageCount = 'auto', designPrompt = '', referenceImages = [] }) {
+  try {
+    return await postJson('newspic/outline', { idea, kitId, pageCount, designPrompt, referenceImages })
+  } catch (err) {
+    toast(err.message || '大纲生成失败', true)
+    return null
+  }
+}
+
+export async function startNewspicProjectDraft(zipBlob, { accountId = '' } = {}) {
+  const params = accountId ? `?accountId=${encodeURIComponent(accountId)}` : ''
+  const owner = beginPending('wechat/newspic/start')
+  try {
+    return await request(`wechat/newspic/start${params}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/zip' },
+      body: zipBlob,
+    })
+  } catch (err) {
+    toast(err.message || '推送公众号贴图草稿失败', true)
+    return { ok: false, error: err.message || '推送公众号贴图草稿失败' }
+  } finally {
+    endPending(owner)
+  }
+}
+
+export function dismissWechatNewspicDraft({ id, jobId } = {}) {  const targetId = id ?? snap.data?.current?.id
   if (!targetId) return Promise.resolve(null)
   return act('wechat/newspic/dismiss', { id: targetId, ...(jobId ? { jobId } : {}) }, { quiet: true })
 }

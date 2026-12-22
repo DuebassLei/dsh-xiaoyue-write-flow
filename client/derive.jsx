@@ -2561,6 +2561,7 @@ function XhsPanel({ article, brand, newspic, pending, onGenerate, onDelete }) {
       customCss: targetPayload?.customCss || '',
       designPrompt: targetPayload?.designPrompt || '',
       artDirection: targetPayload?.artDirection || null,
+      template: targetPayload?.templateSnapshot || undefined,
       forceFullRender,
     })
 

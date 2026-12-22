@@ -8,6 +8,7 @@ import { coverStylePreviews } from './cover-style-previews.js'
 import React from 'react'
 import { cardMarkdown, emphasisFormats, formatSelection, insertFormats } from './editor-format.js'
 import { clipboardToMarkdownTable } from './clipboard-table.js'
+import { NewspicStudio } from './newspic-studio.jsx'
 import { ColophonSlipModal } from './colophon-slip.jsx'
 import { act, checkCloudBannerOnStartup, confirmAction, copyDetectionText, copyMarkdown, copyText, countCurrentParagraphDrafts, deleteArticle, deleteArchivedMany, deleteCustomCoverStyle, dismissCloudBanner, getState, loadCoverStyles, loadInlineStyles, loadInsights, loadLayout, loadRevisions, loadSettings, loadVersion, mutateGrowth, openColophonSlip, openCustomCoverStyleWizard, openStyleWizard, previewMarkdownReimport, refresh, reimportMarkdown, rememberArticleView, rememberLayoutPreview, replaceArticleText, retryAssetCleanup, runCloudBannerAction, setQuickCaptureOpen, setState, toast, uploadImage, uploadReport, useAllTimeReads, useStudio } from './state.js'
 import { describeCloudBanner } from './cloud-sync-model.js'
@@ -4832,6 +4833,7 @@ const MODULES = [
   { id: 'schedule', label: '排期', icon: 'schedule' },
   { id: 'insights', label: '复盘', icon: 'insights', title: '复盘', lead: '导入公众号后台导出的数据，看哪种写法读的人更多。', points: ['单篇阅读、账号每日趋势按篇对比', '成稿时记下的标题套路、横幅和皮肤，可以拿来比较', '从数据里提炼出的规则，确认后写进写作 skill'] },
   { id: 'images', label: '图库', icon: 'images' },
+  { id: 'newspic', label: '贴图', icon: 'images', title: '独立贴图', lead: '不依赖文章的贴图工作台：自由拼页面、从图库选图，直接推送到公众号草稿箱。', points: ['页面可从模板新建、从文章图卡导入，或整图铺满', '未改动页面自动复用已上传素材，只重绘变更页', '推送进度实时可见，素材失效自动全量重推'] },
   { id: 'knowledge', label: '知识库', icon: 'knowledge' },
   { id: 'skills', label: '技能', icon: 'skills' },
 ]
@@ -5972,6 +5974,7 @@ export function Studio({ onOpenPlugin }) {
     surfaceKey = paperHome ? 'paper-home' : `paper-doc:${data.current?.id ?? 'empty'}`
   }
   else if (item.id === 'images') content = <LibraryView />
+  else if (item.id === 'newspic') content = <NewspicStudio />
   else if (item.id === 'knowledge') content = <KnowledgeView />
   else if (item.id === 'studio') content = <StudioView data={data} promptItem={promptItem} />
   else if (item.id === 'prompts') content = <PromptLibrary onStudio={entry => { setPromptItem(entry); setState({ module: 'studio' }) }} />

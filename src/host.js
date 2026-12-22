@@ -20,6 +20,7 @@ import { routeRead } from './read-routes.js'
 import { isSettingsPath, routeSettings } from './settings-routes.js'
 import { isStylePath, routeStyle } from './style-routes.js'
 import { isWechatPath, routeWechat } from './wechat-routes.js'
+import { isNewspicPath, routeNewspic } from './newspic-routes.js'
 
 import { recoverStudioJobs } from './studio-store.js'
 
@@ -108,6 +109,7 @@ export async function route(deps, req, res) {
 
   if (isBackupPath(path) && req.method === 'POST') return routeBackup(deps, req, res, path, url, helpers)
   if (isCloudPath(path)) return routeCloud(deps, req, res, path, url, helpers)
+  if (isNewspicPath(path)) return routeNewspic(deps, req, res, path, url, helpers)
   if (get) return routeRead(deps, req, res, path, url, helpers)
   if (isInlineDiagramPath(path)) return routeInlineDiagram(deps, req, res, path, url, helpers)
   if (isInsightsPath(path)) return routeInsights(deps, req, res, path, url, helpers)

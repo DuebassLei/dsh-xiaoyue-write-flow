@@ -215,6 +215,7 @@ export async function parseNewspicZipPayload(zipBuffer) {
   })
   return {
     id: typeof manifest.id === 'string' ? manifest.id.trim() : '',
+    projectId: typeof manifest.projectId === 'string' ? manifest.projectId.trim().slice(0, 40) : '',
     runId: typeof manifest.runId === 'string' ? manifest.runId.trim() : '',
     title: typeof manifest.title === 'string' ? manifest.title.trim() : '',
     content: typeof manifest.content === 'string' ? manifest.content.trim() : '',
@@ -227,7 +228,10 @@ export async function parseNewspicZipPayload(zipBuffer) {
 }
 
 export async function startWechatNewspicJob(deps, {
-  article,
+  article = null,
+  ownerKey = null,
+  receiptWriter = null,
+  receiptsCleaner = null,
   runId = '',
   title = '',
   content = '',
@@ -238,10 +242,12 @@ export async function startWechatNewspicJob(deps, {
   clientWarnings = [],
 }) {
   const { store, fetchImpl, ownerId = null, hostLabel = 'dsh' } = deps
+  // 项目模式：article 为空，ownerKey 形如 project:<id>，回执由 receiptWriter 写入贴图项目存储。
+  const mapKey = ownerKey || article?.id
   const map = newspicJobMap(store)
-  const existing = map.get(article.id)
+  const existing = map.get(mapKey)
   if (existing?.status === 'running') return existing
-  const remote = readActiveJobLeaseSync(store?.root, article.id, 'newspic', ownerId)
+  const remote = readActiveJobLeaseSync(store?.root, mapKey, 'newspic', ownerId)
   if (remote) {
     throw Object.assign(new Error(busyLeaseMessage(remote, '推送公众号贴图')), { status: 409 })
   }
@@ -261,7 +267,7 @@ export async function startWechatNewspicJob(deps, {
   const jobId = randomUUID()
   const now = Date.now()
   const leaseHandle = store?.root
-    ? acquireJobLeaseSync(store.root, article.id, 'newspic', {
+    ? acquireJobLeaseSync(store.root, mapKey, 'newspic', {
       ownerId,
       host: hostLabel,
       label: '推送公众号贴图',
@@ -349,7 +355,7 @@ export async function startWechatNewspicJob(deps, {
     error: null,
     errcode: null,
   }
-  map.set(article.id, job)
+  map.set(mapKey, job)
 
   const onProgress = event => {
     if (!event || typeof event !== 'object') return
@@ -410,14 +416,23 @@ export async function startWechatNewspicJob(deps, {
     onProgress,
   }).then(async result => {
     await flushCache()
-    await recordXhsNewspicPush(store, {
-      id: article.id,
-      runId: cleanRunId,
-      mediaId: result.mediaId,
-      appId,
-      pushedAt: new Date().toISOString(),
-      cards: result.cardReceipts,
-    }).catch(() => {})
+    if (typeof receiptWriter === 'function') {
+      await receiptWriter({
+        mediaId: result.mediaId,
+        appId,
+        pushedAt: new Date().toISOString(),
+        cards: result.cardReceipts,
+      }).catch(() => {})
+    } else {
+      await recordXhsNewspicPush(store, {
+        id: article.id,
+        runId: cleanRunId,
+        mediaId: result.mediaId,
+        appId,
+        pushedAt: new Date().toISOString(),
+        cards: result.cardReceipts,
+      }).catch(() => {})
+    }
     const finishedAt = Date.now()
     job.status = 'succeeded'
     job.stage = 'done'
@@ -430,7 +445,8 @@ export async function startWechatNewspicJob(deps, {
     await flushCache()
     if (err?.code === 'NEWSPIC_REUSED_MEDIA_EXPIRED') {
       job.reusedMediaExpired = true
-      await clearXhsNewspicCardReceipts(store, { id: article.id, runId: cleanRunId }).catch(() => {})
+      if (typeof receiptsCleaner === 'function') await receiptsCleaner().catch(() => {})
+      else await clearXhsNewspicCardReceipts(store, { id: article.id, runId: cleanRunId }).catch(() => {})
     }
     const finishedAt = Date.now()
     job.status = 'failed'

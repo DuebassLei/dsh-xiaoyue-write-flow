@@ -42,6 +42,7 @@ export function planNewspicIncrementalPush({
   customCss = '',
   designPrompt = '',
   artDirection = null,
+  template = undefined,
   forceFullRender = false,
 } = {}) {
   const safeCards = Array.isArray(cards) ? cards : []
@@ -69,6 +70,7 @@ export function planNewspicIncrementalPush({
       customCss,
       designPrompt,
       artDirection,
+      template,
     })
     const saved = savedByKey.get(cardKey) ?? null
     if (saved?.mediaId) {

@@ -226,6 +226,10 @@ const llm = {
         const parts = Array.isArray(messages[0].content) ? messages[0].content : []
         const userText = parts.find(p => p?.type === 'text')?.text ?? String(messages[0].content ?? '')
         const text = replies[task](userText)
+        // 本地模拟模型首字延迟，便于验收策划与逐页绘制状态。
+        if (task === 'derive-xhs' || task === 'derive-xhs-cards') {
+          await new Promise(resolve => setTimeout(resolve, Number(process.env.DEV_XHS_DELAY ?? 2400)))
+        }
         for (let i = 0; i < text.length; i += 24) {
           await new Promise(resolve => setTimeout(resolve, task === 'draft' ? 40 : 8))
           yield { type: 'text-delta', text: text.slice(i, i + 24) }

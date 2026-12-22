@@ -135,6 +135,7 @@ function computeNewspicCardKey({
   customCss = '',
   designPrompt = '',
   artDirection = null,
+  template = undefined,
 } = {}) {
   const payload = {
     v: 1,
@@ -148,6 +149,9 @@ function computeNewspicCardKey({
     customCss: String(customCss ?? ''),
     designPrompt: String(designPrompt ?? ''),
     artDirection: artDirection && typeof artDirection === 'object' ? artDirection : null,
+    // 个人模板快照：传入才进指纹（canonicalJson 跳过 undefined），旧调用方指纹不变；
+    // 修复「模板更新后 cardKey 不变、错误复用已传素材」的缺口。
+    template: template && typeof template === 'object' ? template : undefined,
   }
   return `card:sha256:${sha256HexUtf8(canonicalJson(payload))}`
 }
