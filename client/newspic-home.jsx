@@ -7,7 +7,7 @@ import { NewspicBrandSelector } from './newspic-brand.jsx'
 import { NewspicComposer, NewspicQuickbar } from './newspic-composer.jsx'
 import { NewspicGallery } from './newspic-gallery.jsx'
 import { NewspicGenerating } from './newspic-generating.jsx'
-import { heldPlanExit } from './newspic-generating-model.js'
+import { heldPlanExit, plannerSummary } from './newspic-generating-model.js'
 import { NewspicOutlineEditor } from './newspic-outline.jsx'
 import { NewspicTemplatesStrip } from './newspic-templates.jsx'
 import {
@@ -103,6 +103,8 @@ export function NewspicHomeView({ data }) {
     useBrand,
   }
   const [submitting, setSubmitting] = React.useState(false)
+  // 先看大纲的生成过渡：点击后到大纲页出现之间，显示策划中过渡画面（大纲页分支之前渲染，Hook 顺序不受影响）
+  const [outlineTransition, setOutlineTransition] = React.useState(false)
   const [uploading, setUploading] = React.useState(false)
   const [draftWorkId, setDraftWorkId] = React.useState(null)
   const [saveState, setSaveState] = React.useState('idle')
@@ -342,6 +344,8 @@ export function NewspicHomeView({ data }) {
   const handleStartGenerate = async mode => {
     if (!hasInput({ text: prompt, refs }) || submitting) return
     setSubmitting(true)
+    // 先看大纲：策划是同步请求，先亮过渡画面（第一幕策划视觉），大纲就绪后自然切到大纲页
+    if (mode === 'review') setOutlineTransition(true)
     try {
       const ok = await flushSave(prompt, refs, style, pageCount)
       if (!ok || !draftIdRef.current) return
@@ -363,6 +367,7 @@ export function NewspicHomeView({ data }) {
       toast(err?.message || '启动生成失败，请重试', true)
     } finally {
       setSubmitting(false)
+      if (mode === 'review') setOutlineTransition(false)
     }
   }
 
@@ -771,6 +776,31 @@ export function NewspicHomeView({ data }) {
         if (files.length) void handleAddFiles(files)
       }}
     >
+      {outlineTransition ? (
+        <div className="ws-ng ws-ng-outline-transition" data-stage="plan" role="status" aria-label="正在策划大纲">
+          <div className="ws-ng-canvas">
+            <div className="ws-ng-planner is-busy">
+              <div className="ws-ng-planner-label">
+                <span className="ws-ng-ink" />
+                <span>正在通读素材，安排每一页</span>
+              </div>
+              <p className="ws-ng-quote">「{plannerSummary({ prompt, refs, pageCount, useBrand, brandId: selectedBrandId }).quote}」</p>
+              <div className="ws-ng-chips">
+                {plannerSummary({ prompt, refs, pageCount, useBrand, brandId: selectedBrandId }).chips.map(chip => <span key={chip}>{chip}</span>)}
+              </div>
+            </div>
+            <p className="ws-ng-leave" aria-hidden="true">策划完成后会自动打开大纲页，可以先整理素材或稍等片刻</p>
+            <div className="ws-ng-pill is-bare">
+              <span className="ws-ng-pill-step is-on"><span className="ws-ng-ink" />策划</span>
+              <span className="ws-ng-pill-seg">
+                <span style={{ '--p': 0.3 }} />
+              </span>
+              <span className="ws-ng-pill-step" aria-live="polite">出图</span>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       {showFloatingBar ? (
         <div className="ws-newspic-quickbar-float">
           <NewspicQuickbar prompt={prompt} refsCount={refs.length} onExpand={expandComposer} />

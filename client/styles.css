@@ -26840,9 +26840,24 @@ body[data-ds-dark-theme] .ws-root .ws-newspic-chip.is-clickable:hover {
   font-weight: 500;
 }
 
-/* 示例提示 */
+/* 示例提示：多条可快速插入的话术 chips */
 .ws-newspic-sample-row {
   display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.ws-newspic-sample-lead {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  color: var(--ink3);
+  white-space: nowrap;
+}
+.ws-newspic-sample-lead svg {
+  color: var(--accent);
+  flex: none;
 }
 .ws-newspic-sample {
   display: inline-flex;
@@ -28651,6 +28666,30 @@ body[data-ds-dark-theme] .ws-root .ws-ng {
 /* 生成完交给画布：200ms 淡入 */
 .ws-ng-handoff { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .ws-ng-handoff.is-in { animation: ws-ng-fade 200ms linear backwards; }
+
+/* 先看大纲的生成过渡：点击后到大纲页出现之间，复用第一幕策划视觉盖在首页上 */
+.ws-ng-outline-transition {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  animation: ws-ng-fade .35s var(--ease-out) backwards;
+}
+.ws-ng-outline-transition .ws-ng-canvas {
+  border-radius: inherit;
+}
+.ws-ng-outline-transition .ws-ng-planner {
+  animation: ws-ng-card-in .6s var(--ease-out) backwards;
+}
+.ws-ng-outline-transition .ws-ng-leave,
+.ws-ng-outline-transition .ws-ng-pill {
+  animation: ws-ng-fade .5s var(--ease-out) .25s backwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ws-ng-outline-transition,
+  .ws-ng-outline-transition .ws-ng-planner,
+  .ws-ng-outline-transition .ws-ng-leave,
+  .ws-ng-outline-transition .ws-ng-pill { animation: none; }
+}
 
 /* 贴图作品改名：画布顶部点标题改、展墙卡片行内改 */
 .ws-newspic-canvas-title.is-editable {

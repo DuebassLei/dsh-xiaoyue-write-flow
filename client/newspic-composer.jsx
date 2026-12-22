@@ -5,7 +5,14 @@ import { parsePromptSegments, trayRefs } from './newspic-materials.js'
 import { NewspicMentionEditor } from './newspic-mention-editor.jsx'
 
 const PLACEHOLDER = '输入一句想法、粘贴截图，或输入 @ 引用备稿与文章…'
-const SAMPLE_PROMPT = '把「新手 3 步跑通 n8n 自动化」拆成 6 页公众号贴图，每页一个核心动作'
+// 快速插入的示例话术：覆盖教程拆解、清单盘点、对比评测、金句海报、复盘总结等常见内容型
+const SAMPLE_PROMPTS = [
+  { label: '教程拆解', text: '把「新手 3 步跑通 n8n 自动化」拆成 6 页公众号贴图，每页一个核心动作' },
+  { label: '清单盘点', text: '整理「远程办公提效 10 个工具」为 8 页清单式贴图，每页一个工具加一句点评' },
+  { label: '对比评测', text: '把「Notion 与飞书文档对比」做成 6 页对比贴图，按功能、协作、价格逐页展开' },
+  { label: '金句海报', text: '把「慢慢来，比较快」这句感悟扩写成 5 页金句海报，每页一句话配场景注解' },
+  { label: '复盘总结', text: '把「本季度运营复盘」拆成 6 页贴图：目标回顾、关键数据、三个亮点、两个不足、下季计划' },
+]
 const ROLE_LABELS = { content: '资料', original: '原图', style: '风格', fixed: '固定' }
 const ACCEPT = 'image/png,image/jpeg,image/webp,image/gif,.md,.markdown,.txt,.pdf,.docx'
 const PAGE_COUNT_OPTIONS = [
@@ -161,13 +168,24 @@ export function NewspicComposer({
         ) : null}
 
         {showSample && !prompt.trim() ? (
-          <div className="ws-newspic-sample-row">
-            <button type="button" className="ws-newspic-sample" onClick={() => onPromptChange(SAMPLE_PROMPT)}>
+          <div className="ws-newspic-sample-row" aria-label="快速插入示例话术">
+            <span className="ws-newspic-sample-lead">
               <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                 <path d="M8 2L9.4 6.1L13.5 7.5L9.4 8.9L8 13L6.6 8.9L2.5 7.5L6.6 6.1L8 2Z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
               </svg>
-              <span>试试示例：{SAMPLE_PROMPT}</span>
-            </button>
+              试试这些示例
+            </span>
+            {SAMPLE_PROMPTS.map(sample => (
+              <button
+                key={sample.label}
+                type="button"
+                className="ws-newspic-sample"
+                title={sample.text}
+                onClick={() => onPromptChange(sample.text)}
+              >
+                {sample.label}
+              </button>
+            ))}
           </div>
         ) : null}
       </div>
