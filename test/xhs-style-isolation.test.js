@@ -178,10 +178,10 @@ test('Part 1 预览与导出：非山岳风格自定义 HTML 不会被 preview/e
   }
 })
 
-test('Part 2 风格辨识度：10 套预设风格全部具备独立 Style Kit、不串味匹配，且拥有差异化默认纸张与主色', () => {
+test('Part 2 风格辨识度：14 套预设风格全部具备独立 Style Kit、不串味匹配，且拥有差异化默认纸张与主色', () => {
   const nonAutoStyles = XHS_DESIGN_STYLE_OPTIONS.filter(item => item.id !== 'auto')
-  assert.equal(nonAutoStyles.length, 10)
-  assert.equal(XHS_STYLE_KITS.length, 10)
+  assert.equal(nonAutoStyles.length, 14)
+  assert.equal(XHS_STYLE_KITS.length, 14)
 
   // 1. 每套预设风格精准命中自己的 Style Kit，即使 artDirection 出现“专栏/特稿”也绝不串味到 newyorker
   for (const style of nonAutoStyles) {

@@ -213,6 +213,27 @@ export const XHS_STYLE_KITS = [
       '文字全部使用 HTML，与山水 SVG 分区。对比用两岸双栏，流程沿江编号，数据突出原文数值，金句大号独排，尾页以归舟和原文提问收束。插图不能盖字，真实截图通栏完整展示。',
     ].join('\n'),
   },
+  {
+    id: 'archive', name: '午夜档案', pattern: /午夜档案|档案报告|调查报告|midnight archive/i,
+    defaultTweaks: { preset: 'dark', surface: '#101318', cardBg: '#171B22', accent: '#5DD6FF', accent2: '#F28C38', radius: 4, font: 'mono' },
+    guidance: ['# 午夜档案：深夜编辑部与调查报告视觉系统', '- 使用深色档案纸面、冷蓝高亮线、等宽编号和少量警示橙。每页保留 .ma-layout 与一个 .ma-file-index 档案锚点。', '- 优先使用 .ma-evidence、.ma-timeline、.ma-warning 和 .ma-rule 原语；开放式信息区优先，不把所有内容塞进圆角白盒子。', '- 橙色只用于警示、重点数字和结论；数据必须来自原文，禁止虚构 ACTIVE、READY 或百分比。正文保持高对比，尾页用档案结案条收束。'].join('\n'),
+  },
+  {
+    id: 'soft-editorial', name: '米白杂志', pattern: /米白杂志|soft editorial|生活方式杂志|暖纸杂志/i,
+    defaultTweaks: { preset: 'editorial', surface: '#F7F1E8', cardBg: '#FCF9F3', accent: '#8E3B32', accent2: '#CBA47A', radius: 2, font: 'serif' },
+    guidance: ['# 米白杂志：高级生活方式编辑部视觉系统', '- 使用温暖米白纸面、高对比衬线标题、细分割线和非对称版心。必须保持大面积呼吸留白，拒绝 App 式圆角卡片堆叠。', '- 优先使用 .se-layout、.se-kicker、.se-rule、.se-pullquote 与 .se-caption 原语；图片尽量宽幅呈现，图注像真实杂志说明。', '- 酒红只做编辑标记与重点句，正文使用墨色；尾页用浅纸编者按或行动建议收束，不使用黑底。'].join('\n'),
+  },
+  {
+    id: 'urban-poster', name: '城市画报', pattern: /城市画报|urban poster|城市海报|展览海报/i,
+    defaultTweaks: { preset: 'bold', surface: '#F4F0E8', cardBg: '#FFFFFF', accent: '#D91E5B', accent2: '#2457D6', radius: 0, font: 'noto' },
+    guidance: ['# 城市画报：展览海报与街头编辑视觉系统', '- 使用大色块、粗网格、超大标题和不对称错位构图，每页只保留一个主视觉冲突点。', '- 优先使用 .up-layout、.up-block、.up-index、.up-tape 和 .up-grid 原语；图片可以双色调或粗裁切，但正文必须清晰可读。', '- 只设置一个主冲突色，其他装饰降级为黑白或浅灰；禁止同时堆叠多个彩色组件和无意义标签。'].join('\n'),
+  },
+  {
+    id: 'field-journal', name: '自然博物志', pattern: /自然博物志|field journal|田野记录|自然观察|博物志/i,
+    defaultTweaks: { preset: 'emerald', surface: '#F2F0E7', cardBg: '#F9F8F1', accent: '#356B4A', accent2: '#B27A3D', radius: 3, font: 'serif' },
+    guidance: ['# 自然博物志：博物馆图鉴与田野记录视觉系统', '- 使用低饱和植物绿、岩石灰、土黄和旧纸白。标题采用经典衬线体，页面像真实的观察记录或标本卡。', '- 优先使用 .fj-layout、.fj-specimen、.fj-label、.fj-scale 与 .fj-note 原语；图像带细边框和事实图注，不能像科技仪表盘。', '- 每页最多一处手工标注感，颜色克制；分类、测量、地点和日期只能使用原文事实，尾页以观察结论或自然提问收束。'].join('\n'),
+  },
+
 ]
 
 export const XHS_DESIGN_STYLE_OPTIONS = Object.freeze([
@@ -281,7 +302,11 @@ export const XHS_DESIGN_STYLE_OPTIONS = Object.freeze([
     label: '青绿山水 · 数字长卷',
     tagline: '松烟宋体 · 朱日远岫 · 一叶归舟',
     designPrompt: '青绿山水 · 数字长卷。以现代东方山水串联全篇，温白纸面、松烟宋体标题、层叠青山、一轮朱日、一叶小舟。封面开卷，内页沿江行进，末页归舟。标题凝练，正文简洁，重点突出真实数据与行动建议。截图放在内页，尾页留一句自然的提问。',
-  },
+  },  { id: 'archive', label: '午夜档案', tagline: '深色纸面 · 冷蓝高亮 · 调查编号', designPrompt: '午夜档案风：深夜编辑部调查报告，深色档案纸面、冷蓝高亮线、等宽编号、证据条和时间轴，橙色只标记警示与关键结论。' },
+  { id: 'soft-editorial', label: '米白杂志', tagline: '暖纸留白 · 衬线标题 · 编辑标记', designPrompt: '米白杂志风：温暖纸面、衬线大标题、非对称留白、细分割线、宽幅图片与编者按式尾页，拒绝圆角卡片堆叠。' },
+  { id: 'urban-poster', label: '城市画报', tagline: '大色块 · 粗网格 · 海报冲突', designPrompt: '城市画报风：展览海报与街头编辑视觉，大色块、粗网格、超大标题、不对称错位，每页一个主视觉焦点。' },
+  { id: 'field-journal', label: '自然博物志', tagline: '旧纸图鉴 · 田野标签 · 植物绿', designPrompt: '自然博物志风：博物馆图鉴与田野记录，低饱和植物绿、土黄旧纸、标本卡、测量刻度和事实图注。' },
+
 ])
 
 const shanshuiPrompt = XHS_DESIGN_STYLE_OPTIONS.find(item => item.id === 'shanshui').designPrompt
@@ -452,6 +477,6 @@ export function resolveXhsRunStyleMeta({
 const KIT_DECK_STYLES = Object.freeze({
   shanshui: 'editorial', monocle: 'editorial', newyorker: 'editorial', editorial: 'editorial', notebook: 'editorial',
   swiss: 'bold', vinyl: 'bold', alpine: 'bold',
-  tech: 'tech', manual: 'tech',
+  tech: 'tech', manual: 'tech', archive: 'tech', 'soft-editorial': 'editorial', 'urban-poster': 'bold', 'field-journal': 'editorial',
 })
 export const resolveKitDeckStyle = kitId => KIT_DECK_STYLES[String(kitId || '').trim().toLowerCase()] ?? null

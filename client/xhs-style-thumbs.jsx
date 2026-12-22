@@ -2,6 +2,14 @@ import React from 'react'
 
 export function StyleTemplateThumbnail({ id }) {
   switch (id) {
+    case 'archive':
+      return <svg viewBox="0 0 90 120" className="ws-style-thumb-svg" aria-hidden="true"><rect width="90" height="120" fill="#101318" /><path d="M7 9h76M7 110h76" stroke="#5DD6FF" strokeWidth=".7" /><text x="7" y="18" fill="#5DD6FF" fontSize="5" fontFamily="monospace">CASE FILE / 07</text><text x="7" y="42" fill="#F8FAFC" fontSize="14" fontWeight="900" fontFamily="monospace">午夜</text><text x="7" y="56" fill="#F8FAFC" fontSize="14" fontWeight="900" fontFamily="monospace">档案</text><path d="M7 67h76M7 73h52M7 79h66" stroke="#44505C" strokeWidth="2" /><rect x="7" y="88" width="32" height="10" fill="#F28C38" /><text x="10" y="95" fill="#101318" fontSize="4" fontFamily="monospace">EVIDENCE</text><circle cx="76" cy="91" r="7" fill="none" stroke="#5DD6FF" /></svg>
+    case 'soft-editorial':
+      return <svg viewBox="0 0 90 120" className="ws-style-thumb-svg" aria-hidden="true"><rect width="90" height="120" fill="#F7F1E8" /><path d="M7 8h76M7 112h76" stroke="#3C302A" strokeWidth=".6" /><text x="7" y="16" fill="#8E3B32" fontSize="4" fontFamily="Georgia,serif">THE SLOW REVIEW</text><text x="7" y="43" fill="#29221E" fontSize="15" fontFamily="Georgia,serif">米白</text><text x="7" y="58" fill="#29221E" fontSize="15" fontFamily="Georgia,serif">杂志</text><path d="M7 67h76M7 82h35M48 82h35M7 87h31M48 87h29M7 97h76" stroke="#A99A8C" strokeWidth="1.2" /><path d="M7 74h22" stroke="#8E3B32" strokeWidth="2" /></svg>
+    case 'urban-poster':
+      return <svg viewBox="0 0 90 120" className="ws-style-thumb-svg" aria-hidden="true"><rect width="90" height="120" fill="#F4F0E8" /><path d="M0 0h90v35H0z" fill="#D91E5B" /><path d="M51 35h39v60H51z" fill="#2457D6" /><text x="6" y="20" fill="#FFF" fontSize="12" fontWeight="900">CITY</text><text x="7" y="52" fill="#171717" fontSize="18" fontWeight="900">画报</text><path d="M7 63h34v7H7zM7 75h27v4H7z" fill="#171717" /><circle cx="72" cy="66" r="13" fill="#F4D35E" /><path d="M7 101h76" stroke="#171717" strokeWidth="3" /><text x="7" y="111" fontSize="4" fontFamily="monospace">URBAN / ISSUE 04</text></svg>
+    case 'field-journal':
+      return <svg viewBox="0 0 90 120" className="ws-style-thumb-svg" aria-hidden="true"><rect width="90" height="120" fill="#F2F0E7" /><path d="M7 9h76M7 111h76" stroke="#356B4A" strokeWidth=".7" /><text x="7" y="18" fill="#356B4A" fontSize="4" fontFamily="serif">FIELD JOURNAL</text><path d="M45 27c-12 14-12 34 0 48M45 43c-9-3-16-1-22 5M45 52c10-5 17-3 23 4" fill="none" stroke="#356B4A" strokeWidth="1.2" /><circle cx="45" cy="27" r="3" fill="#B27A3D" /><path d="M7 83h76M7 90h49M7 97h62" stroke="#827D6E" strokeWidth="1.4" /><text x="7" y="106" fill="#B27A3D" fontSize="4" fontFamily="serif">SPECIMEN / 01</text></svg>
     case 'swiss':
       return (
         <svg viewBox="0 0 90 120" className="ws-style-thumb-svg" aria-hidden="true">

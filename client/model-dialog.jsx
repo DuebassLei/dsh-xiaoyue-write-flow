@@ -1,5 +1,5 @@
                                                                                                                                                                                                                                                           import React from 'react'
-import { applyModelSelectionToList, buildModelCatalog, stepActiveKey } from './model-dialog-model.js'
+import { applyModelSelectionToList, buildModelCatalog, parseModelDisplay, stepActiveKey } from './model-dialog-model.js'
 import { scrollBehavior, useDialogClose, useSlidingIndicator } from './motion.jsx'
 import { listLlmCompatModels, loadModels, saveSettings, setState, useStudio } from './state.js'
 
@@ -139,7 +139,9 @@ function CustomLlmPanel({ settings, onRefresh }) {
       <div className="ws-md-custom">
         <p className="ws-md-custom-note">每套配置绑定独立的接口地址、API Key 和模型名。保存配置不会自动切换，点击“设为默认”后立即生效。</p>
         <div className="ws-md-custom-profiles">
-          {profiles.map(profile => <button key={profile.id} type="button" className={`ws-md-custom-model${profile.id === editingId ? ' is-on' : ''}`} disabled={busy} onClick={() => loadProfile(profile)}><span>{profile.name || '未命名配置'}</span>{profile.id === activeId ? <b>当前生效</b> : null}</button>)}
+          <div className="ws-md-custom-profile-tabs" role="tablist" aria-label="模型配置">
+            {profiles.map(profile => <button key={profile.id} type="button" role="tab" aria-selected={profile.id === editingId} className={`ws-md-custom-profile${profile.id === editingId ? ' is-on' : ''}`} disabled={busy} onClick={() => loadProfile(profile)}><span className="ws-md-custom-profile-name">{profile.name || '未命名配置'}</span>{profile.id === activeId ? <span className="ws-md-custom-profile-flag">当前生效</span> : null}</button>)}
+          </div>
           <button type="button" className="ws-md-empty-btn" disabled={busy} onClick={add}><DialogIcon name="plus" size={13} /><span>新增配置</span></button>
         </div>
         <label className="ws-md-custom-field"><span>显示名称</span><input value={name} readOnly={busy} onChange={e => setName(e.target.value)} placeholder="例如：DeepSeek" /></label>
@@ -147,7 +149,26 @@ function CustomLlmPanel({ settings, onRefresh }) {
         <label className="ws-md-custom-field"><span>API Key</span><span className="ws-md-custom-key"><input type={showKey ? 'text' : 'password'} value={apiKey} readOnly={busy} placeholder={current?.keySet ? '已设置（留空则保持不变）' : 'sk-…'} onChange={e => setApiKey(e.target.value)} /><button type="button" className="ws-md-custom-eye" onClick={() => setShowKey(v => !v)}><DialogIcon name={showKey ? 'eyeOff' : 'eye'} size={13} /></button></span></label>
         <label className="ws-md-custom-field"><span>模型名</span><input value={model} readOnly={busy} spellCheck={false} onChange={e => setModel(e.target.value)} placeholder="deepseek-chat" /></label>
         {probeNote ? <p className={`ws-md-custom-probe is-${probeNote.kind}`} role="status"><DialogIcon name={probeNote.kind === 'ok' ? 'check' : 'alert'} size={13} /><span>{probeNote.text}</span></p> : null}
-        {models.length ? <div className="ws-md-custom-models"><div className="ws-md-custom-models-head"><span>可选模型</span><span>{models.length} 款 · 点击选用</span></div><div className="ws-md-custom-model-list" role="listbox">{models.map(id => <button key={id} type="button" className={`ws-md-custom-model${model === id ? ' is-on' : ''}`} disabled={busy} onClick={() => setModel(id)}><span>{id}</span>{model === id ? <DialogIcon name="check" size={12} /> : null}</button>)}</div></div> : null}
+        {models.length ? <div className="ws-md-custom-models">
+          <div className="ws-md-custom-models-head"><span className="ws-md-custom-models-title"><DialogIcon name="grid" size={12} /><span>可选模型</span></span><span className="ws-md-custom-models-meta">{models.length} 款 · 点击选用</span></div>
+          <div className="ws-md-custom-model-list" role="listbox" aria-label="可选模型">
+            {models.map(id => {
+              // 拆出名称末尾的 Preview / 128K / 日期等修饰，与官方清册的标签体系保持一致
+              const parsed = parseModelDisplay({ id })
+              const on = model === id
+              return <button key={id} type="button" role="option" aria-selected={on} className={`ws-md-custom-model${on ? ' is-on' : ''}`} disabled={busy} onClick={() => setModel(id)}>
+                <RadioMark selected={on} />
+                <span className="ws-md-custom-model-main">
+                  <span className="ws-md-custom-model-name">{parsed.title}</span>
+                  {parsed.tags.map(tag => <span key={`${tag.kind}:${tag.text}`} className={`ws-md-tag is-${tag.kind}`}>{tag.text}</span>)}
+                </span>
+                <span className={`ws-md-state ${on ? 'is-on' : 'is-hover'}`}>{on ? '当前选用' : '选用'}</span>
+              </button>
+            })}
+          </div>
+          {/* 手动填写的模型名不在拉回的清单里时，在底部标注当前值，避免以为没生效 */}
+          {model.trim() && !models.includes(model.trim()) ? <p className="ws-md-custom-models-note"><DialogIcon name="info" size={12} /><span>当前模型「{model.trim()}」不在该清单中，仍可保存使用</span></p> : null}
+        </div> : null}
         <div className="ws-md-custom-acts"><button type="button" className="ws-md-empty-btn" disabled={busy || !editingId} onClick={() => void probe()}><DialogIcon name={probing ? 'sync' : 'scan'} size={13} /><span>{probing ? '正在探测…' : '获取模型'}</span></button><button type="button" className="ws-md-empty-btn" disabled={busy || !editingId} onClick={() => void remove(current)}><span>删除配置</span></button><button type="button" className="ws-md-custom-save" disabled={busy} onClick={() => void save()}><DialogIcon name="check" size={13} /><span>保存配置</span></button><button type="button" className="ws-md-custom-save" disabled={busy} onClick={() => void save({ activate: true })}><DialogIcon name="check" size={13} /><span>保存并设为默认</span></button></div>
       </div>
     </section>

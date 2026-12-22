@@ -2040,6 +2040,34 @@ ${notebookCss}
 .nb-notes:has(.nb-duo) .nb-photo img, .vn-playlist:has(.vn-duo) .vn-sleeve-shot img { max-height: 300px; }
 .vn-finale-light .vn-sleeve-shot img { max-height: 260px; }
 .ny-press.is-dense .ny-stories .ny-col { padding-block: 12px; gap: 4px; }
+/* Four distinctive editorial kit primitive families. */
+.ma-layout,.se-layout,.up-layout,.fj-layout { display:flex; flex-direction:column; gap:20px; min-height:0; height:100%; }
+.ma-layout { background:linear-gradient(180deg,#101318 0%,#171B22 100%); color:#F4F7FB; padding:28px; border:1px solid color-mix(in srgb,var(--xhs-accent) 35%,transparent); font-family:var(--xhs-mono,ui-monospace,monospace); }
+.ma-file-index { display:flex; justify-content:space-between; gap:16px; color:var(--xhs-accent,#5DD6FF); border-bottom:1px solid color-mix(in srgb,var(--xhs-accent) 55%,transparent); padding-bottom:12px; font-size:22px; letter-spacing:.08em; }
+.ma-evidence { border-left:4px solid var(--xhs-accent,#5DD6FF); padding:18px 22px; background:rgba(255,255,255,.055); }
+.ma-evidence strong,.ma-warning strong { color:#fff; font-size:30px; }
+.ma-timeline { display:grid; gap:12px; border-left:1px solid #56616f; padding-left:22px; }
+.ma-timeline > * { position:relative; }
+.ma-timeline > *::before { content:''; position:absolute; left:-29px; top:.55em; width:7px; height:7px; background:var(--xhs-accent,#5DD6FF); }
+.ma-warning { border:1px solid #F28C38; padding:16px 20px; color:#FFD2AC; background:rgba(242,140,56,.1); }
+.ma-rule { height:2px; border:0; background:linear-gradient(90deg,var(--xhs-accent),transparent); }
+.se-layout { color:#201B18; padding:24px 12px; background:#F7F1E8; }
+.se-kicker { color:var(--xhs-accent,#8E3B32); text-transform:uppercase; letter-spacing:.16em; font:700 20px/1.3 var(--xhs-mono,monospace); }
+.se-rule { border:0; border-top:1px solid #B9A99A; margin:4px 0; }
+.se-pullquote { border-top:2px solid var(--xhs-accent,#8E3B32); border-bottom:1px solid #B9A99A; padding:22px 0; font:600 38px/1.3 Georgia,serif; color:#38251F; }
+.se-caption { color:#71645B; font:18px/1.45 var(--xhs-mono,monospace); }
+.up-layout { color:#111; padding:20px; background:#F4F0E8; position:relative; }
+.up-layout::before { content:''; position:absolute; inset:0 auto 0 56%; width:12px; background:var(--xhs-accent,#D91E5B); opacity:.9; }
+.up-block { background:var(--xhs-accent,#D91E5B); color:#fff; padding:22px; width:max-content; max-width:88%; font-weight:800; }
+.up-block:nth-child(even) { align-self:flex-end; background:#111; }
+.up-index { font:700 22px/1 var(--xhs-mono,monospace); letter-spacing:.08em; color:var(--xhs-accent-2,#2457D6); }
+.up-tape { display:inline-block; padding:7px 14px; background:#E7D9A7; color:#111; transform:rotate(-2deg); font-size:18px; }
+.up-grid { border:3px solid #111; padding:16px; display:grid; gap:12px; background:repeating-linear-gradient(0deg,transparent 0 44px,rgba(0,0,0,.08) 45px); }
+.fj-layout { color:#263027; padding:24px; background:#F2F0E7; border:1px solid #B9B39E; }
+.fj-specimen { border:1px solid #7B8D7A; padding:16px; background:#F9F8F1; }
+.fj-label { display:flex; justify-content:space-between; border-bottom:1px solid #B9B39E; padding-bottom:10px; color:var(--xhs-accent,#356B4A); font:700 20px/1.3 var(--xhs-mono,monospace); }
+.fj-scale { height:18px; border-top:2px solid #59645A; background:repeating-linear-gradient(90deg,#59645A 0 2px,transparent 2px 24px); }
+.fj-note { border-left:3px solid var(--xhs-accent-2,#B27A3D); padding:12px 16px; font-style:italic; color:#5B5144; }
 ${alpineCss}
 ${shanshuiCss}
 `
@@ -2734,6 +2762,26 @@ const MONOCLE_KIT_RE = /monocle|知日|日系.*杂志|暖纸/i
 const SWISS_KIT_RE = /瑞士.*荧光笔|瑞士海报|大字报|荧光笔批注/i
 const MANUAL_KIT_RE = /工业.*说明书|工具说明书|规格参数/i
 
+function synthesizeDistinctKitCardHtml(kitId, card, { index = 0, total = 1, author = '' } = {}) {
+  const esc = escapeHtml
+  const kind = card?.kind || 'list'
+  const lines = Array.isArray(card?.lines) ? card.lines.filter(Boolean).slice(0, 6) : []
+  const pageNo = `${String(index + 1).padStart(2, '0')} / ${String(total).padStart(2, '0')}`
+  const heading = esc(card?.heading || '未命名主题')
+  const badge = esc(card?.badge || card?.accent || '')
+  const image = renderImageTag(card, 'contain')
+  const body = lines.map((line, i) => `<div class="${kitId === 'archive' ? 'ma-evidence' : kitId === 'soft-editorial' ? (i === 0 ? 'se-pullquote' : 'se-caption') : kitId === 'urban-poster' ? 'up-block' : 'fj-specimen'}">${esc(line)}</div>`).join('')
+  const meta = kitId === 'archive'
+    ? `<div class="ma-file-index"><span>FILE ${pageNo}</span><span>${badge}</span></div><hr class="ma-rule">`
+    : kitId === 'soft-editorial'
+      ? `<div class="se-kicker">${badge || 'FIELD NOTE'} · ${pageNo}</div><hr class="se-rule">`
+      : kitId === 'urban-poster'
+        ? `<div class="up-index">${pageNo} / CITY EDITION</div><span class="up-tape">${badge || 'OBSERVATION'}</span>`
+        : `<div class="fj-label"><span>${badge || 'FIELD JOURNAL'}</span><span>${pageNo}</span></div>`
+  const layout = kitId === 'archive' ? 'ma-layout' : kitId === 'soft-editorial' ? 'se-layout' : kitId === 'urban-poster' ? 'up-layout' : 'fj-layout'
+  return `<div class="${layout}">${meta}<h1 class="cd-title">${heading}</h1>${image ? `<div class="cd-image-wrap">${image}</div>` : ''}<div class="cd-main">${body || `<div class="${kitId === 'field-journal' ? 'fj-note' : kitId === 'soft-editorial' ? 'se-caption' : kitId === 'urban-poster' ? 'up-grid' : 'ma-evidence'}">${esc(card?.callout || author || '')}</div>`}</div></div>`
+}
+
 function splitFallbackLine(line, fallbackTitle = '') {
   const parts = splitPipeParts(line)
   if (parts.length > 1) return { title: parts[0], desc: parts.slice(1).join(' · ') }
@@ -3155,6 +3203,9 @@ export function synthesizeCardHtml(card, opts = {}) {
       return synthesizeAlpineCardHtml(card, ctx).trim()
     }
     if (kit?.id === 'shanshui') return shanshuiHtml(card, ctx, escapeHtml, renderImageTag(card, 'contain'))
+    if (['archive', 'soft-editorial', 'urban-poster', 'field-journal'].includes(kit?.id)) {
+      return synthesizeDistinctKitCardHtml(kit.id, card, ctx).trim()
+    }
     if (kit?.id === 'tech' || kit?.id === 'editorial') {
       return synthesizeSpreadHtml(kit.id, card, ctx).trim()
     }

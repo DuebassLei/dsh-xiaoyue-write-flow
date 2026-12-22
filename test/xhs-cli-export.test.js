@@ -32,7 +32,7 @@ test('CLI derive xhs --options returns full style, theme, and ambient decor cata
   assert.equal(code, 0)
   const data = JSON.parse(io.read().out)
   assert.equal(data.ok, true)
-  assert.equal(data.styles.length, 11)
+  assert.equal(data.styles.length, 15)
   assert.ok(data.styles.some(s => s.id === 'shanshui' && s.label === '青绿山水 · 数字长卷'))
   assert.ok(data.styles.some(s => s.id === 'vinyl'))
   assert.ok(data.styles.some(s => s.id === 'alpine' && s.label === '瑞士山岳海报'))
@@ -61,7 +61,7 @@ test('CLI derive xhs without style/design-prompt/ref-image triggers NEEDS_STYLE_
     assert.match(data.requiredQuestions[0].question, /swiss\(/)
     assert.match(data.requiredQuestions[0].question, /newyorker\(/)
     assert.match(data.requiredQuestions[0].question, /vinyl\(/)
-    assert.equal(data.options.styles.length, 11)
+    assert.equal(data.options.styles.length, 15)
 
     // Partial selection (only --style, missing --theme and --decor) is still gated for remaining 2 steps
     const ioPartial = makeIo()
