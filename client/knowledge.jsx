@@ -406,6 +406,11 @@ export function KnowledgeView() {
 
   const exportZip = async () => {
     if (importing || busy) return
+    const accepted = await confirmAction('将把当前知识库的全部文档与图片打包下载，确认导出？', {
+      title: '导出知识库',
+      confirmText: '导出',
+    })
+    if (!accepted) return
     try {
       const res = await fetch(apiUrl('knowledge/export'))
       if (!res.ok) {
@@ -423,10 +428,10 @@ export function KnowledgeView() {
     event.target.value = ''
     if (!file || importing) return
     if (file.size > MAX_IMPORT_BYTES) {
-      toast('压缩包不能超过 100MB', true)
+      toast('知识库备份不能超过 100MB', true)
       return
     }
-    const accepted = await confirmAction('导入压缩包会替换当前知识库的全部文档，确认继续？', {
+    const accepted = await confirmAction('导入知识库备份会替换当前知识库的全部文档，确认继续？', {
       title: '导入知识库',
       confirmText: '导入',
       danger: true,
@@ -473,8 +478,8 @@ export function KnowledgeView() {
       </div>
       <div className="ws-knowledge-actions">
         <input value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索文档" aria-label="搜索文档" disabled={importing} />
-        <button type="button" className="ws-btn" disabled={importing || busy} onClick={exportZip}>导出压缩包</button>
-        <button type="button" className="ws-btn" disabled={importing} onClick={() => fileRef.current?.click()}>{importing ? '导入中…' : '导入压缩包'}</button>
+        <button type="button" className="ws-btn" disabled={importing || busy} onClick={exportZip}>导出知识库</button>
+        <button type="button" className="ws-btn" disabled={importing} onClick={() => fileRef.current?.click()}>{importing ? '导入中…' : '导入知识库'}</button>
         <input ref={fileRef} hidden type="file" accept=".zip,application/zip" disabled={importing} onChange={importZip} />
       </div>
     </header>

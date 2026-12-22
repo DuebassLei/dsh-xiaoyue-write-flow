@@ -18,6 +18,7 @@ import { applyMarkdownReimport, planMarkdownReimport } from './markdown-reimport
 import { forgetDeletedBagLink, resolveSponsoredBrief } from './prep.js'
 import { normalizeReviewTopic } from './review-growth/references.js'
 import { isDraftJobRunning, isNewspicJobRunning } from './wechat-jobs.js'
+import { ensureArticleNewspicDetached } from './newspic-migrate.js'
 
 export async function routeArticleLifecycle(deps, req, res, path, url, helpers, body) {
   const { ownerId = null, pipeline, selection = null, store } = deps
@@ -325,6 +326,7 @@ export async function routeArticleLifecycle(deps, req, res, path, url, helpers, 
       return ok()
     case 'articles/delete': {
       let deletedArticleId = null
+      await ensureArticleNewspicDetached({ root: store.root, newspicStore: deps.newspicStore, article: mustFind(await store.read(), body.id, selection) }).catch(() => {})
       const queued = await store.update(state => {
         const article = mustFind(state, body.id, selection)
         mustArchived(article, '未归档稿件不能直接删除，请先归档后再删除。')

@@ -1,8 +1,10 @@
 // 客户端运行时适配层：保持 DSH 相对路径 `dsh-xiaoyue-write-flow/` 与原生 fetch 行为。
+import { wechatImageProxyPath } from '../src/wechat-image-url.js'
 
 const DEFAULT_API_BASE = 'dsh-xiaoyue-write-flow/'
 let apiBase = DEFAULT_API_BASE
 let apiTransport = null
+let hostKind = 'dsh'
 let hostBridge = null
 
 export function setApiBase(prefix) {
@@ -20,6 +22,10 @@ export function apiUrl(path) {
   if (/^(?:https?:|data:|blob:)/i.test(raw)) return raw
   const normalized = raw.replace(/^\/?dsh-xiaoyue-write-flow\//, '').replace(/^\/+/, '')
   return apiBase + normalized
+}
+
+export function wechatImageFetchUrl(src) {
+  return apiUrl(wechatImageProxyPath(src) ?? src)
 }
 
 export function normalizeApiUrl(url) {
@@ -51,6 +57,14 @@ export function getApiTransport() {
 }
 
 /** 宿主桥接层（可选）：需要额外域名授权、外部浏览器打开或自带下载的宿主可注入。 */
+export function setHostKind(kind) {
+  hostKind = kind === 'antigravity' || kind === 'chrome' ? kind : 'dsh'
+}
+
+export function getHostKind() {
+  return hostKind
+}
+
 export function setHostBridge(bridge) {
   hostBridge = bridge && typeof bridge === 'object' ? bridge : null
 }

@@ -1,15 +1,21 @@
 import { XHS_DESIGN_STYLE_OPTIONS, resolveXhsLayoutStyle } from '../src/xhs-style-kits.js'
+import { styleChoiceFromGenerate } from './newspic-home-model.js'
+import { StyleTemplateThumbnail } from './xhs-style-thumbs.jsx'
+import { MpAccountPicker, useMpAccounts } from './mp-account-picker.jsx'
 import { XhsProofPanel } from './xhs-proof-panel.jsx'
 import { applyDeckMatches } from './xhs-deck-style.js'
 import { readXhsProofPage } from './xhs-free-layout.js'
 import { auditXhsDeck, qualityPrompt, groupXhsWarnings } from './xhs-quality.js'
 import { balanceXhsArtboard } from './xhs-card-balance.js'
 import { DraftPushLedger, useDraftElapsedClock } from './draft-push-ledger.jsx'
+import { WorkScheduleButton } from './newspic-schedule.jsx'
 import { resolveDraftPushView } from './draft-push-model.js'
-import { fitGrid, fitPreview, newspicActionLabel, planNewspicIncrementalPush } from './xhs-editor-model.js'
+import { fitGrid, fitPreview, newspicActionLabel, planNewspicIncrementalPush, workRunNewspicReceipt } from './xhs-editor-model.js'
 import React from 'react'
 import { compressReferenceImageFile, extractClipboardImageFiles, loadBrowserImage } from './image-input.js'
-import { apiUrl, resolveHtmlAssetUrls } from './runtime.js'
+import { apiUrl, getHostKind, resolveHtmlAssetUrls, wechatImageFetchUrl } from './runtime.js'
+import { protectWechatImages } from './image-referrer.js'
+import { isWechatImageUrl } from '../src/wechat-image-url.js'
 import { animateValues, SlidingTabs, useDirection, usePresence, usePresenceValue } from './motion.jsx'
 import {
   DERIVE_LIMITS,
@@ -44,28 +50,37 @@ import {
   copyText,
   deleteDerivative,
   deleteXhsPersonalTemplate,
+  deleteNewspicRunAction,
   deleteXhsRun,
   dismissWechatNewspicDraft,
   dismissXhsError,
   downloadBlob,
   generateDerivative,
   getState,
+  importLibraryImageAction,
+  takePendingNewspicImage,
+  loadNewspicWorks,
   loadPortableMarkdown,
   loadXhsTemplateDetail,
   loadXhsTemplates,
   redesignXhsCard,
   renameXhsPersonalTemplate,
+  renderNewspicWorkAction,
+  adoptNewspicOutlineFromRunAction,
+  openNewspicWork,
   saveDerivative,
+  saveNewspicRunAction,
+  selectNewspicRunAction,
   selectXhsRun,
   setDeriveDraft,
   setState,
   setXhsTemplateCaptureState,
   startWechatNewspicDraft,
   toast,
+  uploadNewspicAssetAction,
   useStudio,
   visibleXhsError,
 } from './state.js'
-import { MpAccountPicker, useMpAccounts } from './mp-account-picker.jsx'
 import { renderCardDownload } from './xhs-card-render.js'
 import { XHS_DECOR_PRESETS, XHS_DECOR_SCOPES, renderCardAmbientDecor } from './xhs-card-decor.js'
 import {
@@ -83,7 +98,12 @@ import {
 } from './xhs-card-html.js'
 import { freezeXhsTemplateCapture } from './xhs-template-capture.js'
 import { XhsTemplateCollectBanner, XhsTemplateCollectButton } from './xhs-template-actions.jsx'
-import { buildStyleInputKey, XhsPersonalTemplateLibrary } from './xhs-template-library.jsx'
+import {
+  buildStyleInputKey,
+  hasPersonalTemplateSource,
+  locatePersonalTemplateSource,
+  XhsPersonalTemplateLibrary,
+} from './xhs-template-library.jsx'
 import {
   annotateArtboardDom,
   applyDomImageFraming,
@@ -102,17 +122,22 @@ import {
   resizeCropRect,
 } from './xhs-image-crop.js'
 import { createZip } from '../src/zip.js'
+import { isImagePage } from '../src/newspic-model.js'
+import {
+  canEditPages, insertAiPage, insertImagePage, lastPageHidesBrand, liveStaleIds, moveRunPage, newPageId,
+  pageAssetChoices, placeholderState, removeRunPage, replaceWithImagePage, restoreReplacedPage, versionGenerating,
+} from './newspic-page-ops.js'
+import { LibraryPicker } from './library-picker.jsx'
+import { EditableWorkTitle } from './newspic-title.jsx'
+import { XhsMovedNotice } from './xhs-moved-notice.jsx'
+import { pageFitLabel } from './library-model.js'
+import { NewspicAiPageDialog, NewspicPageStrip, NewspicPageThumb } from './newspic-page-strip.jsx'
 
 const SUB_TABS = [
   { id: 'markdown', label: 'Markdown' },
   { id: 'thread', label: '串推' },
   { id: 'xhs', label: '小红书' },
   { id: 'article', label: '资讯平台' },
-]
-
-const ARTICLE_TARGET_OPTIONS = [
-  { id: 'toutiao', label: '头条号' },
-  { id: 'baijiahao', label: '百家号' },
 ]
 
 const MD_TARGETS = [
@@ -215,6 +240,162 @@ function formatXhsRunTime(iso) {
   const dd = String(d.getDate()).padStart(2, '0')
   return `${mo}-${dd} ${hh}:${mm}`
 }
+
+const ARTICLE_TARGET_OPTIONS = [
+  { id: 'toutiao', label: '头条号' },
+  { id: 'baijiahao', label: '百家号' },
+]
+
+function ArticlePanel({ article, pending, onGenerate, onDelete }) {
+  const deriveDrafts = useStudio(s => s.deriveDrafts)
+  const record = article.derivatives?.find(item => item.platform === 'article') ?? null
+  const draftEntry = deriveDrafts[deriveDraftKey(article.id, 'article')] ?? null
+  const payload = record?.payload ?? draftEntry?.payload ?? null
+
+  const [target, setTarget] = React.useState(record?.target ?? 'toutiao')
+  const versionKey = `${article.id}:${recordVersion(record)}`
+  React.useEffect(() => {
+    setTarget(record?.target ?? 'toutiao')
+  }, [versionKey])
+
+  const [draft, setDraft] = React.useState(payload)
+  React.useEffect(() => { setDraft(payload) }, [versionKey])
+
+  const busy = pending === 'derive/article' || pending === 'derive/update' || pending === 'derive/delete'
+  const archived = Boolean(article.archivedAt)
+  const limits = DERIVE_LIMITS.article
+  const label = ARTICLE_TARGET_OPTIONS.find(item => item.id === target)?.label ?? '头条号'
+
+  const writeDraft = patch => {
+    setDraft(prev => {
+      const next = { ...(prev ?? { title: '', summary: '', body: '', tags: [] }), ...patch }
+      setDeriveDraft(article.id, 'article', { baseVersion: recordVersion(record), target, payload: next })
+      return next
+    })
+  }
+
+  const current = draft ?? { title: '', summary: '', body: '', tags: [] }
+  const dirty = Boolean(draft) && JSON.stringify(draft) !== JSON.stringify(payload)
+  const baseChanged = Boolean(draftEntry && draftEntry.baseVersion !== recordVersion(record))
+  const tags = Array.isArray(current.tags) ? current.tags : []
+
+  const updateTag = (index, value) => {
+    const next = tags.map((item, i) => (i === index ? value : item))
+    writeDraft({ tags: next })
+  }
+
+  const handleSave = async () => {
+    const ok = await saveDerivative({ id: article.id, platform: 'article', payload: current })
+    if (ok) toast('已保存资讯平台稿修改')
+  }
+
+  const copyAll = () => {
+    const text = [current.title, '', current.summary, '', current.body, '', tags.map(tag => `#${tag}`).join(' ')].filter(Boolean).join('\n')
+    copyText(text, `已复制${label}图文`)
+  }
+
+  return (
+    <section className="ws-derive-section" aria-label="资讯平台派生">
+      <div className="ws-derive-bar">
+        <span className="ws-derive-choice-row">
+          <div className="ws-derive-choice" role="radiogroup" aria-label="资讯平台">
+            {ARTICLE_TARGET_OPTIONS.map(item => (
+              <button
+                key={item.id}
+                type="button"
+                role="radio"
+                aria-checked={target === item.id}
+                disabled={busy}
+                onClick={() => setTarget(item.id)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+          <span className="ws-derive-note">{`标题不超过 ${limits.title} 字，摘要 ${limits.summary[0]}–${limits.summary[1]} 字，标签 ${limits.tags[0]}–${limits.tags[1]} 个`}</span>
+        </span>
+        {record ? (
+          <span className="ws-derive-actions">
+            <button type="button" className="ws-btn" disabled={busy || !current.title} onClick={copyAll}>复制全文</button>
+            {dirty ? (
+              <button type="button" className="ws-btn" disabled={busy} onClick={() => clearDeriveDraft(article.id, 'article')}>放弃修改</button>
+            ) : null}
+            <button type="button" className="ws-btn" disabled={busy || archived || !dirty} onClick={handleSave}>保存修改</button>
+            <button type="button" className="ws-btn is-primary" disabled={busy || archived} onClick={() => onGenerate('article', null, { dirty, record, target })}>
+              {pending === 'derive/article' ? '正在生成…' : target !== record.target ? `按 ${label} 生成` : '重新生成'}
+            </button>
+            <button type="button" className="ws-btn" disabled={busy || archived} onClick={() => onDelete('article', { dirty, record })}>删除</button>
+          </span>
+        ) : null}
+      </div>
+
+      {archived ? <div className="ws-banner is-error"><span>归档稿件不能生成或修改派生，请先恢复。</span></div> : null}
+
+      {dirty && baseChanged ? (
+        <div className="ws-banner ws-derive-stale" role="status">
+          <span>后台版本已更新，当前保留着你的未保存草稿。你可以保存覆盖，或放弃本地修改。</span>
+          <button type="button" className="ws-btn" disabled={busy} onClick={() => clearDeriveDraft(article.id, 'article')}>放弃本地修改</button>
+        </div>
+      ) : null}
+
+      {record?.stale ? (
+        <div className="ws-banner ws-derive-stale" role="status">
+          <span>母稿已修改，这份资讯平台稿可能已过期。</span>
+          <button type="button" className="ws-btn" disabled={busy || archived} onClick={() => onGenerate('article', null, { dirty, record, target })}>按最新母稿重新生成</button>
+        </div>
+      ) : null}
+
+      {record?.warnings?.length ? (
+        <div className="ws-derive-warnings" role="status">
+          <strong>✓ 已生成成功 · 质量与事实提醒（可选微调）</strong>
+          <ul>{record.warnings.map(w => <li key={w}>{w}</li>)}</ul>
+        </div>
+      ) : null}
+
+      {!record ? (
+        <div className="ws-derive-empty">
+          <h2>把这篇压成一条{label}图文</h2>
+          <p>{`生成短标题、摘要、正文和 ${limits.tags[0]}–${limits.tags[1]} 个话题标签，读者在信息流里划过时先看标题和摘要。`}</p>
+          <button type="button" className="ws-btn is-primary" disabled={busy || archived} onClick={() => onGenerate('article', null, { dirty: false, record: null, target })}>
+            {pending === 'derive/article' ? '正在生成…' : '生成资讯平台稿'}
+          </button>
+          <span className="ws-derive-note">大约 20 到 60 秒</span>
+        </div>
+      ) : (
+        <div className="ws-derive-article">
+          <label className="ws-derive-field">
+            <span>标题<span className={`ws-derive-count ${charCount(current.title) > limits.title ? 'is-over' : ''}`}>{charCount(current.title)} / {limits.title}</span></span>
+            <input value={current.title} aria-label="标题" onChange={event => writeDraft({ title: event.target.value })} />
+          </label>
+          <label className="ws-derive-field">
+            <span>摘要<span className={`ws-derive-count ${charCount(current.summary) > limits.summary[1] ? 'is-over' : ''}`}>{charCount(current.summary)} / {limits.summary[1]}</span></span>
+            <textarea rows={2} value={current.summary} aria-label="摘要" onChange={event => writeDraft({ summary: event.target.value })} />
+          </label>
+          <label className="ws-derive-field">
+            <span>正文<span className={`ws-derive-count ${charCount(current.body) > limits.body[1] ? 'is-over' : ''}`}>{charCount(current.body)} / {limits.body[1]}</span></span>
+            <textarea rows={16} value={current.body} aria-label="正文" onChange={event => writeDraft({ body: event.target.value })} />
+          </label>
+          <div className="ws-derive-field">
+            <span>话题标签</span>
+            <div className="ws-derive-tags">
+              {tags.map((tag, index) => (
+                <span className="ws-derive-tag" key={index}>
+                  <span className={`ws-derive-count ${charCount(tag) > limits.tagChars ? 'is-over' : ''}`}>{tag}</span>
+                  <button type="button" className="ws-link" onClick={() => updateTag(index, prompt('修改标签', tag) ?? tag)}>改</button>
+                  <button type="button" className="ws-link" onClick={() => writeDraft({ tags: tags.filter((_, i) => i !== index) })}>删</button>
+                </span>
+              ))}
+              {tags.length < limits.tags[1] ? (
+                <button type="button" className="ws-link" onClick={() => writeDraft({ tags: [...tags, ''] })}>+ 加一个</button>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
+  )
+}
+
 
 function MarkdownPanel({ article }) {
   const settingsFixedLines = useStudio(s => s.settings?.fixedLines)
@@ -500,156 +681,6 @@ function ThreadPanel({ article, pending, onGenerate, onDelete }) {
   )
 }
 
-function ArticlePanel({ article, pending, onGenerate, onDelete }) {
-  const deriveDrafts = useStudio(s => s.deriveDrafts)
-  const record = article.derivatives?.find(item => item.platform === 'article') ?? null
-  const draftEntry = deriveDrafts[deriveDraftKey(article.id, 'article')] ?? null
-  const payload = record?.payload ?? draftEntry?.payload ?? null
-
-  const [target, setTarget] = React.useState(record?.target ?? 'toutiao')
-  const versionKey = `${article.id}:${recordVersion(record)}`
-  React.useEffect(() => {
-    setTarget(record?.target ?? 'toutiao')
-  }, [versionKey])
-
-  const [draft, setDraft] = React.useState(payload)
-  React.useEffect(() => { setDraft(payload) }, [versionKey])
-
-  const busy = pending === 'derive/article' || pending === 'derive/update' || pending === 'derive/delete'
-  const archived = Boolean(article.archivedAt)
-  const limits = DERIVE_LIMITS.article
-  const label = ARTICLE_TARGET_OPTIONS.find(item => item.id === target)?.label ?? '头条号'
-
-  const writeDraft = patch => {
-    setDraft(prev => {
-      const next = { ...(prev ?? { title: '', summary: '', body: '', tags: [] }), ...patch }
-      setDeriveDraft(article.id, 'article', { baseVersion: recordVersion(record), target, payload: next })
-      return next
-    })
-  }
-
-  const current = draft ?? { title: '', summary: '', body: '', tags: [] }
-  const dirty = Boolean(draft) && JSON.stringify(draft) !== JSON.stringify(payload)
-  const baseChanged = Boolean(draftEntry && draftEntry.baseVersion !== recordVersion(record))
-  const tags = Array.isArray(current.tags) ? current.tags : []
-
-  const updateTag = (index, value) => {
-    const next = tags.map((item, i) => (i === index ? value : item))
-    writeDraft({ tags: next })
-  }
-
-  const handleSave = async () => {
-    const ok = await saveDerivative({ id: article.id, platform: 'article', payload: current })
-    if (ok) toast('已保存资讯平台稿修改')
-  }
-
-  const copyAll = () => {
-    const text = [current.title, '', current.summary, '', current.body, '', tags.map(tag => `#${tag}`).join(' ')].filter(Boolean).join('\n')
-    copyText(text, `已复制${label}图文`)
-  }
-
-  return (
-    <section className="ws-derive-section" aria-label="资讯平台派生">
-      <div className="ws-derive-bar">
-        <span className="ws-derive-choice-row">
-          <div className="ws-derive-choice" role="radiogroup" aria-label="资讯平台">
-            {ARTICLE_TARGET_OPTIONS.map(item => (
-              <button
-                key={item.id}
-                type="button"
-                role="radio"
-                aria-checked={target === item.id}
-                disabled={busy}
-                onClick={() => setTarget(item.id)}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-          <span className="ws-derive-note">{`标题不超过 ${limits.title} 字，摘要 ${limits.summary[0]}–${limits.summary[1]} 字，标签 ${limits.tags[0]}–${limits.tags[1]} 个`}</span>
-        </span>
-        {record ? (
-          <span className="ws-derive-actions">
-            <button type="button" className="ws-btn" disabled={busy || !current.title} onClick={copyAll}>复制全文</button>
-            {dirty ? (
-              <button type="button" className="ws-btn" disabled={busy} onClick={() => clearDeriveDraft(article.id, 'article')}>放弃修改</button>
-            ) : null}
-            <button type="button" className="ws-btn" disabled={busy || archived || !dirty} onClick={handleSave}>保存修改</button>
-            <button type="button" className="ws-btn is-primary" disabled={busy || archived} onClick={() => onGenerate('article', null, { dirty, record, target })}>
-              {pending === 'derive/article' ? '正在生成…' : target !== record.target ? `按 ${label} 生成` : '重新生成'}
-            </button>
-            <button type="button" className="ws-btn" disabled={busy || archived} onClick={() => onDelete('article', { dirty, record })}>删除</button>
-          </span>
-        ) : null}
-      </div>
-
-      {archived ? <div className="ws-banner is-error"><span>归档稿件不能生成或修改派生，请先恢复。</span></div> : null}
-
-      {dirty && baseChanged ? (
-        <div className="ws-banner ws-derive-stale" role="status">
-          <span>后台版本已更新，当前保留着你的未保存草稿。你可以保存覆盖，或放弃本地修改。</span>
-          <button type="button" className="ws-btn" disabled={busy} onClick={() => clearDeriveDraft(article.id, 'article')}>放弃本地修改</button>
-        </div>
-      ) : null}
-
-      {record?.stale ? (
-        <div className="ws-banner ws-derive-stale" role="status">
-          <span>母稿已修改，这份资讯平台稿可能已过期。</span>
-          <button type="button" className="ws-btn" disabled={busy || archived} onClick={() => onGenerate('article', null, { dirty, record, target })}>按最新母稿重新生成</button>
-        </div>
-      ) : null}
-
-      {record?.warnings?.length ? (
-        <div className="ws-derive-warnings" role="status">
-          <strong>✓ 已生成成功 · 质量与事实提醒（可选微调）</strong>
-          <ul>{record.warnings.map(w => <li key={w}>{w}</li>)}</ul>
-        </div>
-      ) : null}
-
-      {!record ? (
-        <div className="ws-derive-empty">
-          <h2>把这篇压成一条{label}图文</h2>
-          <p>{`生成短标题、摘要、正文和 ${limits.tags[0]}–${limits.tags[1]} 个话题标签，读者在信息流里划过时先看标题和摘要。`}</p>
-          <button type="button" className="ws-btn is-primary" disabled={busy || archived} onClick={() => onGenerate('article', null, { dirty: false, record: null, target })}>
-            {pending === 'derive/article' ? '正在生成…' : '生成资讯平台稿'}
-          </button>
-          <span className="ws-derive-note">大约 20 到 60 秒</span>
-        </div>
-      ) : (
-        <div className="ws-derive-article">
-          <label className="ws-derive-field">
-            <span>标题<span className={`ws-derive-count ${charCount(current.title) > limits.title ? 'is-over' : ''}`}>{charCount(current.title)} / {limits.title}</span></span>
-            <input value={current.title} aria-label="标题" onChange={event => writeDraft({ title: event.target.value })} />
-          </label>
-          <label className="ws-derive-field">
-            <span>摘要<span className={`ws-derive-count ${charCount(current.summary) > limits.summary[1] ? 'is-over' : ''}`}>{charCount(current.summary)} / {limits.summary[1]}</span></span>
-            <textarea rows={2} value={current.summary} aria-label="摘要" onChange={event => writeDraft({ summary: event.target.value })} />
-          </label>
-          <label className="ws-derive-field">
-            <span>正文<span className={`ws-derive-count ${charCount(current.body) > limits.body[1] ? 'is-over' : ''}`}>{charCount(current.body)} / {limits.body[1]}</span></span>
-            <textarea rows={16} value={current.body} aria-label="正文" onChange={event => writeDraft({ body: event.target.value })} />
-          </label>
-          <div className="ws-derive-field">
-            <span>话题标签</span>
-            <div className="ws-derive-tags">
-              {tags.map((tag, index) => (
-                <span className="ws-derive-tag" key={index}>
-                  <span className={`ws-derive-count ${charCount(tag) > limits.tagChars ? 'is-over' : ''}`}>{tag}</span>
-                  <button type="button" className="ws-link" onClick={() => updateTag(index, prompt('修改标签', tag) ?? tag)}>改</button>
-                  <button type="button" className="ws-link" onClick={() => writeDraft({ tags: tags.filter((_, i) => i !== index) })}>删</button>
-                </span>
-              ))}
-              {tags.length < limits.tags[1] ? (
-                <button type="button" className="ws-link" onClick={() => writeDraft({ tags: [...tags, ''] })}>+ 加一个</button>
-              ) : null}
-            </div>
-          </div>
-        </div>
-      )}
-    </section>
-  )
-}
-
 const TEXT_STYLE_PRESETS = [
   { id: 'custom', label: '自定义样式' },
   { id: 'display', label: '大标题（70px）', fontSize: '70px', fontWeight: '900', lineHeight: '1.18' },
@@ -715,241 +746,13 @@ const DESIGN_PROMPT_CHIPS = XHS_DESIGN_STYLE_OPTIONS.map(({ designPrompt, ...opt
   value: designPrompt,
 }))
 
-function StyleTemplateThumbnail({ id }) {
-  switch (id) {
-    case 'swiss':
-      return (
-        <svg viewBox="0 0 90 120" className="ws-style-thumb-svg" aria-hidden="true">
-          <rect width="90" height="120" fill="#FAFAFA" />
-          <path d="M6 6h78v1.5H6z M6 57h78v1H6z" fill="#141414" />
-          <text x="6" y="14" fontSize="4" fontWeight="800" letterSpacing=".5">SWISS GRID</text>
-          <text x="76" y="14" fontSize="5" fontWeight="900" textAnchor="middle">03</text>
-          <path d="M80 9C74 7 66 11 69 15S86 15 83 11Q81 8 74 10" fill="none" stroke="#E03131" strokeWidth=".85" />
-          <path d="M6 34l63-4 1 10-64 3z" fill="#FFDF42" />
-          <text x="5" y="40" fontFamily="Arial, sans-serif" fontWeight="900" letterSpacing="-1.6" fontSize="25" fill="#131313">3.5×</text>
-          <path d="M6 47h69v5H6z" fill="#131313" />
-          {[6, 47].map(x => (
-            <g key={x} transform={`translate(${x} 70)`}>
-              <path d="M0 0h37" stroke="#181818" strokeWidth=".5" />
-              <path d="M0 4h25v3H0z" fill="#131313" />
-              <path d="M0 12h35M0 16h29" stroke="#646464" strokeWidth="2" />
-            </g>
-          ))}
-          <path d="M7 97v9" stroke="#E03131" strokeWidth="2" />
-          <path d="M11 99h55v2H11z M11 103h36v2H11z" fill="#181818" />
-          <path d="M6 113h78" stroke="#181818" strokeWidth=".5" />
-        </svg>
-      )
-    case 'newyorker':
-      return (
-        <svg viewBox="0 0 90 120" className="ws-style-thumb-svg" aria-hidden="true">
-          <rect width="90" height="120" fill="#FBF9F4" />
-          <path d="M6 6h78M6 19h78M6 55h78M6 110h78" stroke="#25201C" strokeWidth=".7" />
-          <text x="45" y="16" textAnchor="middle" fontSize="8.4" fontWeight="900" fontFamily="Georgia, serif" fill="#211F1A">THE DISPATCH</text>
-          <path d="M6 25h18" stroke="#AF442B" strokeWidth="2" />
-          <path d="M6 30h77v7H6z M6 40h60v7H6z" fill="#211F1A" />
-          <path d="M45 55v37M6 97h78M6 99h78" stroke="#938A7D" strokeWidth=".45" />
-          <text x="5" y="73" fontSize="18" fontFamily="Georgia, serif" fontWeight="900" fill="#211F1A">T</text>
-          {[61, 66, 71, 76, 81, 86, 91].map((y, i) => (
-            <path key={y} d={`M${i < 3 ? 20 : 6} ${y}H${i === 6 ? 31 : 41} M49 ${y}H${i === 5 ? 73 : 84}`} stroke="#504A43" strokeWidth="1.8" />
-          ))}
-          <path d="M6 104h46" stroke="#AF442B" strokeWidth="2.4" />
-          <rect x="80" y="112" width="4" height="4" fill="#211F1A" />
-        </svg>
-      )
-    case 'monocle':
-      return (
-        <svg viewBox="0 0 90 120" className="ws-style-thumb-svg" aria-hidden="true">
-          <rect width="90" height="120" fill="#FAF6EE" />
-          <text x="6" y="9" fontFamily="Georgia, serif" fontSize="4.6" letterSpacing="1" fill="#42362C">JOURNAL</text>
-          <path d="M6 12H84M6 111H84" stroke="#887760" strokeWidth=".4" />
-          <text x="84" y="35" textAnchor="end" fontFamily="Georgia, serif" fontSize="21" fill="#D8CFC3">02</text>
-          <g fill="#282219" fontSize="10" fontWeight="700" fontFamily="Songti SC, serif">
-            <text x="6" y="28">日常的</text>
-            <text x="6" y="41">小观察</text>
-          </g>
-          <path d="M6 47h32" stroke="#8C5A2B" strokeWidth="1.6" />
-          <path d="M12 60v29" stroke="#D8CFC3" strokeWidth=".6" />
-          <text transform="translate(7 60) rotate(90)" fontSize="4" letterSpacing=".7" fill="#8C5A2B">NOTES</text>
-          {[60, 78].map(y => (
-            <g key={y} transform={`translate(16 ${y})`}>
-              <path d="M0 0h68" stroke="#C4B5A5" strokeWidth=".45" />
-              <path d="M0 5h14" stroke="#8C5A2B" strokeWidth="2" />
-              <path d="M21 5h47M21 9h41M21 13h33" stroke="#504A42" strokeWidth="1.6" />
-            </g>
-          ))}
-          <path d="M16 102h43" stroke="#282219" strokeWidth="2.2" />
-        </svg>
-      )
-    case 'manual':
-      return (
-        <svg viewBox="0 0 90 120" className="ws-style-thumb-svg" aria-hidden="true">
-          <rect width="90" height="120" fill="#F1F0EB" />
-          <rect x="6" y="6" width="18" height="7" fill="#14181D" />
-          <text x="15" y="11" fontSize="4.5" textAnchor="middle" fill="white" fontWeight="700" fontFamily="monospace">UNIT</text>
-          <path d="M28 9h19" stroke="#14181D" strokeWidth="2" />
-          {[66, 71, 76, 81].map(x => <path key={x} d={`M${x} 6l-3 7`} stroke="#EA580C" strokeWidth="2.7" />)}
-          <path d="M6 16H84M6 111H84" stroke="#14181D" strokeWidth=".7" />
-          <text x="5" y="38" fill="#EA580C" fontFamily="monospace" letterSpacing="-1" fontSize="22" fontWeight="900">01</text>
-          <path d="M34 23h50v5H34z M34 31h38v5H34z" fill="#14181D" />
-          <rect x="6" y="50" width="78" height="40" fill="none" stroke="#14181D" strokeWidth=".8" />
-          <path d="M27 50v40M6 63h78M6 76h78" stroke="#14181D" strokeWidth=".55" />
-          {[56, 69, 82].map(y => (
-            <g key={y} transform={`translate(10 ${y})`}>
-              <path d="M0 0h12" stroke="#14181D" strokeWidth="2.6" />
-              <path d="M21 -1h46M21 3h35" stroke="#52555A" strokeWidth="1.7" />
-            </g>
-          ))}
-          <path d="M6 97h78" stroke="#14181D" strokeDasharray="2 1.4" strokeWidth=".7" />
-          <path d="M6 101h4v4H6z" fill="#EA580C" />
-          <path d="M13 103h54" stroke="#14181D" strokeWidth="2.5" />
-        </svg>
-      )
-    case 'notebook':
-      return (
-        <svg viewBox="0 0 90 120" className="ws-style-thumb-svg" aria-hidden="true">
-          <rect width="90" height="120" fill="#FCF9F0" />
-          {Array.from({ length: 12 }, (_, i) => <path key={i} d={`M0 ${11 + 9*i}h90`} stroke="#DCD6C9" strokeWidth=".5" />)}
-          <path d="M14 0v120" stroke="#D99181" strokeWidth=".9" />
-          {[14, 37, 60, 83, 106].map(y => <circle key={y} cx="6" cy={y} r="2.2" fill="#DFD9CF" />)}
-          <text x="20" y="10" fontSize="4" fontWeight="700" fontFamily="monospace" fill="#605A50">FIELD NOTES</text>
-          <path d="M19 31l43-1" stroke="#F7DB7B" strokeWidth="6" />
-          <path d="M20 16h61v6H20z M20 26h43v6H20z" fill="#282627" />
-          <path d="M59 24C41 22 35 36 53 35S74 22 54 23" fill="none" stroke="#C83E31" strokeWidth="1.1" />
-          {[45, 54, 63].map(y => (
-            <g key={y} transform={`translate(20 ${y})`}>
-              <path d="M0 -2l2 2 4-5" stroke="#C83E31" fill="none" strokeWidth="1.2" />
-              <path d="M10 -2h45" stroke="#42403D" strokeWidth="2.2" />
-            </g>
-          ))}
-          <g transform="rotate(-3 51 87)">
-            <rect x="20" y="75" width="61" height="25" fill="#F6E5DD" />
-            <rect x="39" y="72" width="22" height="6" fill="#E4D4AD" opacity=".8" />
-            <path d="M25 84h30" stroke="#AE382B" strokeWidth="3" />
-            <path d="M25 90h48M25 95h37" stroke="#594641" strokeWidth="2" />
-          </g>
-        </svg>
-      )
-    case 'tech':
-      return (
-        <svg viewBox="0 0 90 120" className="ws-style-thumb-svg" aria-hidden="true">
-          <rect width="90" height="120" fill="#F3F6FB" />
-          <path d="M7 6h5l-1 2H6z M14 6h13v2H14z" fill="#2563EB" />
-          <path d="M6 10H84M6 112H84" stroke="#0F172A" strokeWidth=".55" />
-          <text x="84" y="8" textAnchor="end" fontFamily="monospace" fontSize="4">01 / 08</text>
-          <path d="M6 18h71v8H6z M6 29h51v8H6z" fill="#0F172A" />
-          <path d="M6 42h38v3H6z" fill="#2563EB" />
-          <rect x="6" y="53" width="78" height="41" rx=".6" fill="#0F172A" />
-          <text x="10" y="61" fill="#BCD6FF" fontFamily="monospace" fontSize="5">›_ NOTES</text>
-          <path d="M64 59h16" stroke="#93C5FD" strokeWidth="2" strokeDasharray=".5 1.5" />
-          {[66,75,84].map(y => (
-            <g key={y} transform={`translate(10 ${y})`}>
-              <path d="M0 0h70" stroke="#334155" strokeWidth=".5" />
-              <path d="M0 4h13" stroke="#93C5FD" strokeWidth="2.4" />
-              <path d={y === 75 ? 'M19 4h38' : 'M19 4h50'} stroke="#F8FAFC" strokeWidth="2.4" />
-            </g>
-          ))}
-          <path d="M7 101v6" stroke="#2563EB" strokeWidth="2" />
-          <path d="M11 104h53" stroke="#0F172A" strokeWidth="3" />
-        </svg>
-      )
-    case 'editorial':
-      return (
-        <svg viewBox="0 0 90 120" className="ws-style-thumb-svg" aria-hidden="true">
-          <rect width="90" height="120" fill="#FAF7F2" />
-          <path d="M6 10H84M6 110H84" stroke="#35291F" strokeWidth=".5" />
-          <text x="6" y="8" fontFamily="Georgia, serif" fontSize="5" letterSpacing=".75" fill="#AD4726">FEATURE</text>
-          <text x="84" y="8" textAnchor="end" fontFamily="Georgia, serif" fontSize="4">01 / 08</text>
-          <text x="5" y="47" fontSize="35" fontFamily="Georgia, serif" fill="#C85A32">“</text>
-          <path d="M6 39h75v7H6z M6 49h54v7H6z" fill="#2A221D" />
-          <path d="M6 62h36v3H6z" fill="#C85A32" />
-          <path d="M6 75H84M6 87H84" stroke="#BBAFA3" strokeWidth=".45" />
-          <path d="M6 80h16M6 92h12" stroke="#35291F" strokeWidth="2.8" />
-          <path d="M34 80h48M34 84h33M34 92h43M34 96h36" stroke="#83756B" strokeWidth="1.8" />
-          <path d="M34 103h50" stroke="#C85A32" />
-        </svg>
-      )
-    case 'shanshui':
-      return (
-        <svg viewBox="0 0 90 120" className="ws-style-thumb-svg" aria-hidden="true">
-          <rect width="90" height="120" fill="#F6FAF7" />
-          <path d="M8 10h15m3 0h7M8 106h31m3 0h12" stroke="#789C91" strokeWidth="1.3" />
-          <text x="7" y="28" fontFamily="Songti SC,serif" fontSize="12" fontWeight="700" fill="#153D34">青绿山水</text>
-          <text x="8" y="40" fontFamily="Songti SC,serif" fontSize="7" letterSpacing="2" fill="#087B61">数字长卷</text>
-          <circle cx="70" cy="39" r="7" fill="#C64D38" />
-          <path d="M0 65L18 51 30 61 47 42 74 67 90 54V98H0Z" fill="#C9E6DE" />
-          <path d="M0 73L11 62 24 71 42 56 64 75 80 61 90 68V98H0Z" fill="#84BBAA" />
-          <path d="M0 98V77L21 69 39 81 62 76 90 70V98Z" fill="#247B68" />
-          <path d="M49 62Q65 69 46 77T68 98H27Q19 85 43 76T49 62" fill="#F6FAF7" />
-          <path d="M38 89h12l-3 2h-6zM44 88v-8l-5 8z" fill="#AC402C" />
-        </svg>
-      )
-    case 'alpine':
-      return (
-        <svg viewBox="0 0 90 120" className="ws-style-thumb-svg" aria-hidden="true">
-          <rect width="90" height="120" fill="#F4EEDF" />
-          <circle cx="7" cy="6" r="1.4" stroke="#D94826" fill="none" />
-          <path d="M11 6h18M72 6h12" stroke="#18283E" strokeWidth="1.4" />
-          <path d="M6 15h37v5H6z M6 23h57v8H6z" fill="#18283E" />
-          <path d="M6 37h28" stroke="#D94826" strokeWidth="1.3" />
-          <path d="M0 80 14 65 25 69 38 54 47 61 59 48 80 57V120H0Z" fill="#C6BEB3" />
-          <path d="M0 90 22 70 40 77 58 53 75 47 90 27V120H0Z" fill="#0E1B38" />
-          <path d="M58 53 75 47 65 71 41 90ZM90 27V69L75 47Z" fill="#25314A" />
-          <path d="M17 75l5-5 6 2-4 1 1 3-3-2-2 2z M53 60l5-7 9-3-6 6v3l-3-3-2 3z M84 35l6-8v10l-2-4-2 3z" fill="#F4EEDF" />
-          <path d="M0 68l90-29M51 52v5" stroke="#D94826" fill="none" />
-          <rect x="46" y="56" width="10" height="7" rx="1.5" fill="#D94826" />
-          <path d="M47 58h3v2h-3z M52 58h3v2h-3z" fill="#F4EEDF" />
-          <path d="M6 99h53M6 104h39M6 114h30" stroke="#F4EEDF" strokeWidth="1.7" />
-          <path d="M6 109h78" stroke="#F4EEDF" strokeWidth=".4" />
-        </svg>
-      )
-    case 'vinyl':
-      return (
-        <svg viewBox="0 0 90 120" className="ws-style-thumb-svg" aria-hidden="true">
-          <rect width="90" height="120" fill="#111015" />
-          <circle cx="82" cy="33" r="30" fill="#1B191E" stroke="#67616C" />
-          {[12,15,18,21,24,27].map(r => <circle key={r} cx="82" cy="33" r={r} fill="none" stroke="#49434F" strokeWidth=".55" />)}
-          <circle cx="82" cy="33" r="10" fill="#E11D48" />
-          <circle cx="82" cy="33" r="2.4" fill="#111015" />
-          <g transform="rotate(-4 20 13)">
-            <rect x="6" y="8" width="26" height="9" fill="#E11D48" />
-            <text x="9" y="14" fontSize="5" fontWeight="900" fill="#FFF">SIDE A</text>
-          </g>
-          <path d="M6 26h42v8H6z M6 38h34v8H6z M6 50h24v8H6z" fill="#FFF" />
-          <path d="M6 73l78-4" stroke="#E11D48" strokeWidth="9" />
-          {[87,98,109].map((y,i) => (
-            <g key={y} transform={`translate(6 ${y})`}>
-              <path d="M0 -4h78" stroke="#544D5A" strokeWidth=".5" />
-              <text y="3" fontSize="5" fontFamily="monospace" fontWeight="900" fill="#FF466A">0{i+1}</text>
-              <path d={i === 1 ? 'M12 1h61' : 'M12 1h45'} stroke="#F2EEF5" strokeWidth="2.6" />
-            </g>
-          ))}
-        </svg>
-      )
-    default:
-      return (
-        <svg viewBox="0 0 90 120" className="ws-style-thumb-svg" aria-hidden="true">
-          <rect width="90" height="120" fill="#FAF8FF" />
-          <rect x="10" y="14" width="44" height="5" rx="2" fill="#6D3BF2" opacity="0.85" />
-          <rect x="10" y="23" width="66" height="3" rx="1.5" fill="#CBD5E1" />
-          <rect x="10" y="34" width="32" height="34" rx="4" fill="#EDE9FE" />
-          <rect x="48" y="34" width="32" height="15" rx="4" fill="#FEF3C7" />
-          <rect x="48" y="53" width="32" height="15" rx="4" fill="#DBEAFE" />
-          <rect x="10" y="74" width="70" height="22" rx="4" fill="#FFFFFF" stroke="#E2E8F0" strokeWidth="1" />
-          <text x="45" y="89" textAnchor="middle" fontSize="11" fontWeight="700" fill="#6D3BF2">✦ AI 定制</text>
-          <rect x="10" y="104" width="30" height="2.5" rx="1" fill="#CBD5E1" />
-        </svg>
-      )
-  }
-}
-
 const CROP_HANDLES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
 
-function XhsImageCropModal({ src, onCancel, onApply }) {
+function XhsImageCropModal({ src, onCancel, onApply, initialAspect = 'free', compress = true }) {
   const stageRef = React.useRef(null)
   const imgRef = React.useRef(null)
   const [naturalSize, setNaturalSize] = React.useState({ w: 0, h: 0 })
-  const [aspectId, setAspectId] = React.useState('free')
+  const [aspectId, setAspectId] = React.useState(initialAspect)
   const [cropRect, setCropRect] = React.useState(DEFAULT_CROP_RECT)
   const [error, setError] = React.useState('')
   const [applying, setApplying] = React.useState(false)
@@ -966,7 +769,10 @@ function XhsImageCropModal({ src, onCancel, onApply }) {
 
   const handleImageLoad = e => {
     const el = e.currentTarget
-    setNaturalSize({ w: el.naturalWidth || el.width || 1, h: el.naturalHeight || el.height || 1 })
+    const w = el.naturalWidth || el.width || 1
+    const h = el.naturalHeight || el.height || 1
+    setNaturalSize({ w, h })
+    if (activePreset.ratio) setCropRect(fitCropToAspect({ x: 0, y: 0, w: 1, h: 1 }, activePreset.ratio, w, h))
     setError('')
   }
 
@@ -1032,7 +838,8 @@ function XhsImageCropModal({ src, onCancel, onApply }) {
       ctx.drawImage(imgEl, sx, sy, sw, sh, 0, 0, outW, outH)
 
       let dataUrl = canvas.toDataURL('image/png')
-      if (dataUrl.length > 750_000) {
+      // 内嵌进卡片的 data URL 要压体积；整页图进素材池，保持 PNG 不压
+      if (compress && dataUrl.length > 750_000) {
         const jpgCanvas = document.createElement('canvas')
         jpgCanvas.width = outW
         jpgCanvas.height = outH
@@ -1101,7 +908,8 @@ function XhsImageCropModal({ src, onCancel, onApply }) {
               ref={imgRef}
               src={src}
               alt="待剪裁图片"
-              crossOrigin={/^https?:\/\//i.test(src) ? 'anonymous' : undefined}
+              crossOrigin={/^https?:\/\//i.test(src) && !isWechatImageUrl(src) ? 'anonymous' : undefined}
+              referrerPolicy={isWechatImageUrl(src) ? 'no-referrer' : undefined}
               draggable={false}
               onLoad={handleImageLoad}
               onError={() => setError('图片加载失败，无法剪裁。')}
@@ -1199,6 +1007,7 @@ function XhsArtboardShadow({ visualMatch, html, fallbackHtml = '', decorSvg = ''
     const combinedHtml = decorSvg ? `${decorSvg}${html}` : html
     if (rootEl.dataset.renderedHtml !== combinedHtml || rootEl.dataset.fallbackApplied === '1') {
       rootEl.innerHTML = resolveHtmlAssetUrls(combinedHtml)
+      protectWechatImages(rootEl)
       rootEl.dataset.renderedHtml = combinedHtml
       rootEl.dataset.fallbackApplied = '0'
     }
@@ -1215,6 +1024,7 @@ function XhsArtboardShadow({ visualMatch, html, fallbackHtml = '', decorSvg = ''
         if (fallbackStyleText) styleEl.textContent = fallbackStyleText
         const combinedFallback = decorSvg ? `${decorSvg}${fallbackHtml}` : fallbackHtml
         rootEl.innerHTML = resolveHtmlAssetUrls(combinedFallback)
+        protectWechatImages(rootEl)
         finalReport = balanceXhsArtboard(rootEl, balanceSheet)
       }
       if (finalReport) {
@@ -1223,7 +1033,7 @@ function XhsArtboardShadow({ visualMatch, html, fallbackHtml = '', decorSvg = ''
         rootEl.dataset.balanceOk = finalReport.ok ? '1' : '0'
         rootEl.dataset.balanceViolations = finalReport.violations.join(',')
         if (!finalReport.ok) {
-          console.warn('[dsh-xiaoyue-write-flow] 图卡仍存在版式告警:', finalReport.violations, finalReport.metrics)
+          console.warn('[wechat-studio] 图卡仍存在版式告警:', finalReport.violations, finalReport.metrics)
         }
       }
     }
@@ -1419,11 +1229,13 @@ function usePageQuality(draft, refs, stageMode, zoom, palette, comparedRuns, ref
 function XhsPanel({ article, brand, newspic, pending, onGenerate, onDelete }) {
   const deriveDrafts = useStudio(s => s.deriveDrafts)
   const dismissedXhsErrors = useStudio(s => s.dismissedXhsErrors)
+  const collabWatch = useStudio(s => s.collabWatch)
   const modelSupportsImages = useStudio(s => s.data?.modelSupportsImages ?? null)
   const activeModelLabel = useStudio(s => s.data?.model?.model || s.data?.model?.name || '')
   const xhsTemplateCaptures = useStudio(s => s.xhsTemplateCaptures || {})
   const xhsTemplatesState = useStudio(s => s.xhsTemplates)
   const allArticles = useStudio(s => s.data?.articles || [])
+  const newspicWorks = useStudio(s => s.newspicWorks)
   const personalTemplates = xhsTemplatesState?.templates ?? []
   const [collectNotice, setCollectNotice] = React.useState(null)
   const [stylePickerTab, setStylePickerTab] = React.useState('builtin')
@@ -1487,6 +1299,25 @@ function XhsPanel({ article, brand, newspic, pending, onGenerate, onDelete }) {
   const [lightboxIndex, setLightboxIndex] = React.useState(null)
   const [lightboxRunId, setLightboxRunId] = React.useState(null)
   const [cropImageSrc, setCropImageSrc] = React.useState('')
+  // false | 'card'（配图位 / 换整页图）| 'insert'（加一页）
+  const [libraryPickerOpen, setLibraryPickerOpen] = React.useState(false)
+  const [libraryChoice, setLibraryChoice] = React.useState(null)
+  // 图库「绑定 → 贴图」带来的待放图（已导入素材池），打开作品时取走一次
+  const [pendingAsset, setPendingAsset] = React.useState(null)
+  const pendingWorkId = article.isStandaloneWork ? article.workId || article.id : null
+  // 换作品先清掉上一个作品的待放图（放在这里而不是 [article.id] 复位里：那个后跑，会把刚取到的图清掉）
+  React.useEffect(() => {
+    const asset = pendingWorkId ? takePendingNewspicImage(pendingWorkId) : null
+    setPendingAsset(asset)
+    if (asset) toast('从图库带来 1 张图：选一页，在「这一页的配图」里放进去')
+  }, [pendingWorkId])
+  const [pageCrop, setPageCrop] = React.useState(null)
+  const [pageOpBusy, setPageOpBusy] = React.useState(false)
+  const pageOpBusyRef = React.useRef(false)
+  const [aiPageOpen, setAiPageOpen] = React.useState(false)
+  const pageUploadInputRef = React.useRef(null)
+  const closeLibraryPicker = React.useCallback(() => setLibraryPickerOpen(false), [])
+  const closeAiPage = React.useCallback(() => setAiPageOpen(false), [])
   const errorOnExit = React.useMemo(() => ({ articleId: article.id, text: null }), [article.id])
   React.useLayoutEffect(() => {
     errorOnExit.text = article.xhsError
@@ -1768,12 +1599,28 @@ function XhsPanel({ article, brand, newspic, pending, onGenerate, onDelete }) {
     setLightboxIndex(null)
     setLightboxRunId(null)
     setCropImageSrc('')
+    setLibraryPickerOpen(false)
+    setLibraryChoice(null)
+    setPageCrop(null)
+    setAiPageOpen(false)
     setInspectorOpen(false)
     setPanelMode('card')
     newspicSessionRef.current += 1
     setNewspicRender(null)
     revokeNewspicPreviews()
   }, [article.id])
+  // 图库带来待放图：展开右侧面板，配图区才看得见（放在复位之后，免得同一轮被收起）
+  React.useEffect(() => {
+    if (!pendingAsset) return
+    setPanelMode('card')
+    setInspectorOpen(true)
+  }, [pendingAsset])
+  const pendingTileRef = React.useRef(null)
+  React.useEffect(() => {
+    if (!pendingAsset || !inspectorOpen) return undefined
+    const raf = requestAnimationFrame(() => pendingTileRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }))
+    return () => cancelAnimationFrame(raf)
+  }, [pendingAsset, inspectorOpen])
 
   React.useEffect(() => () => dismissXhsError(errorOnExit.articleId, errorOnExit.text), [errorOnExit])
 
@@ -1843,6 +1690,13 @@ function XhsPanel({ article, brand, newspic, pending, onGenerate, onDelete }) {
   const lightboxDir = useDirection(activeLightbox ?? 0)
   const lightboxSlideClass = lightboxDir > 0 ? 'ws-slide-next' : lightboxDir < 0 ? 'ws-slide-prev' : 'ws-view-enter'
   const selectedCard = cards[safeSelected] ?? null
+  // 独立贴图的图片页：按卡片 id 查本版大纲快照（文章衍生画布没有这些入口）
+  const runPages = article.isStandaloneWork ? activeRun?.outlineSnapshot?.pages ?? [] : []
+  const isImagePageId = id => isImagePage(runPages.find(p => p.id === id))
+  const isImageCardAt = index => isImagePageId(cards[index]?.id)
+  const selectedIsImagePage = isImageCardAt(safeSelected)
+  const selectedReplacedFrom = selectedIsImagePage ? runPages.find(p => p.id === selectedCard?.id)?.replacedFrom ?? null : null
+  const pageOpsReady = article.isStandaloneWork && canEditPages({ outlineSnapshot: activeRun?.outlineSnapshot, payload: { cards } })
   const articleImages = article.articleImages ?? []
 
   const openLightbox = React.useCallback((index, runId = activeRunId) => {
@@ -1919,7 +1773,7 @@ function XhsPanel({ article, brand, newspic, pending, onGenerate, onDelete }) {
 
   // Esc 先关浮层、再关面板；有对话框、剪裁框或大图时不动面板
   const panelEscBlocked = promptPopoverOpen || historyPopoverOpen || paletteOpen || exportMenuOpen || warningsOpen
-    || redesignConfirmMounted || runDeleteMounted || Boolean(cropImageSrc) || safeLightbox !== null
+    || redesignConfirmMounted || runDeleteMounted || Boolean(cropImageSrc) || Boolean(pageCrop) || Boolean(libraryPickerOpen) || aiPageOpen || safeLightbox !== null
   React.useEffect(() => {
     if (!inspectorOpen || panelEscBlocked) return undefined
     const onKeyDown = event => {
@@ -1957,10 +1811,25 @@ function XhsPanel({ article, brand, newspic, pending, onGenerate, onDelete }) {
     setInspector(readElementInspectorState(rootEl, selectedElId))
   }, [safeSelected, selectedElId, selectedCardHtml, selectedCard?.pageCss, draft?.customCss, zoom, stageMode, themeVars])
 
-  const xhsJob = article.xhsJob ?? null
+  const collabXhsActive = Boolean(
+    collabWatch
+    && collabWatch.task === 'xhs'
+    && (!collabWatch.articleId || collabWatch.articleId === article.id),
+  )
+  const xhsJob = article.xhsJob ?? (collabXhsActive ? {
+    stage: 'planning',
+    totalCards: 0,
+    completedCards: [],
+    activeCardIndex: 0,
+    message: collabWatch.phase || '正在策划整套图卡文案与每页版式蓝图…',
+    collab: true,
+  } : null)
   const xhsError = visibleXhsError(article, dismissedXhsErrors)
-  const singleRepair = false
+  // 稿面协作一次只补一页；独立作品的协作会把缺页排成队列逐页补完
+  const singleRepair = !article.isStandaloneWork && getHostKind() === 'antigravity' && !getState().data?.model
   const [repair, setRepair] = React.useState(null)
+  const [collabDrawingIds, setCollabDrawingIds] = React.useState([])
+  React.useEffect(() => { setCollabDrawingIds([]) }, [article.id])
   const repairGuard = React.useRef(null)
   React.useEffect(() => () => { repairGuard.current = null }, [article.id, activeRunId])
   const activeVisible = stageMode !== 'compare' || comparedRuns.some(run => run.id === activeRunId)
@@ -2028,6 +1897,18 @@ function XhsPanel({ article, brand, newspic, pending, onGenerate, onDelete }) {
     || packing
     || pushingNewspic
   const archived = Boolean(article.archivedAt)
+  // 页面条：本版在后台生成时保存会 409，所有页面操作一起锁住
+  const runGenerating = pageOpsReady && versionGenerating(article.newspicWorkJob, activeRunId)
+  const pageOpsLocked = !pageOpsReady || pageOpBusy || busy || archived || runGenerating
+  // 页面条缩略图：整套样式（去掉 cards）不变就复用同一个对象，改某页只重画那一页的缩略图
+  const thumbStyleKey = pageOpsReady && draft ? JSON.stringify({ ...draft, cards: undefined }) : ''
+  const thumbStyle = React.useMemo(() => (thumbStyleKey ? JSON.parse(thumbStyleKey) : null), [thumbStyleKey])
+  const stalePageIds = pageOpsReady ? liveStaleIds(activeRun?.stalePageIds, cards) : []
+  const brandHiddenOnLast = pageOpsReady && lastPageHidesBrand(runPages, activeRun?.outlineSnapshot?.brandSnapshot ?? activeRun?.brandSnapshot)
+  // 协作派出的页拿到 HTML 后自然不再是占位页
+  const collabIds = collabDrawingIds.filter(id => cards.some(c => c?.id === id && !c.html))
+  const pagePlaceholder = id => placeholderState({ job: article.newspicWorkJob, runId: activeRunId, pageId: id, drawingIds: repair?.ids ?? [], collabIds })
+  const showPagePlaceholder = card => pageOpsReady && !card?.html && !isImagePageId(card?.id)
 
   const updateDraft = updater => {
     if (!draft) return
@@ -2092,13 +1973,19 @@ function XhsPanel({ article, brand, newspic, pending, onGenerate, onDelete }) {
     let targetServerCard = record?.payload?.cards?.[index] || cards[index]
     let expectedDraftCardHash = xhsCardDraftSignature(draftEntry?.payload?.cards?.[index])
     if (saveFirst && draft) {
-      const saved = await saveDerivative({ id: article.id, platform: 'xhs', payload: draft, runId: activeRunId })
+      const saved = await saveCurrentXhsRun(draft, activeRunId)
       if (!saved) return
       const freshRecord = getState().data?.current?.derivatives?.find(item => item.platform === 'xhs') ?? null
       targetServerCard = freshRecord?.payload?.cards?.[index] || targetServerCard
       expectedDraftCardHash = ''
     }
     if (!targetServerCard) return
+    if (article.isStandaloneWork) {
+      await redrawWorkPages([targetServerCard.id], { cardPrompt: customPrompt, pages: String(index + 1) })
+      setSelectedIndex(index)
+      setCardPrompt('')
+      return
+    }
     const res = await redesignXhsCard({
       id: article.id,
       cardIndex: index,
@@ -2128,6 +2015,10 @@ function XhsPanel({ article, brand, newspic, pending, onGenerate, onDelete }) {
   const handleRedesignCard = async (index, customPrompt = '', referenceImages = []) => {
     const serverCard = record?.payload?.cards?.[index] || cards[index]
     if (!serverCard || busy || archived) return
+    if (isImageCardAt(index)) {
+      toast('图片页不需要 AI 出图')
+      return
+    }
     const promptLen = charCount(customPrompt)
     if (promptLen > DERIVE_LIMITS.xhs.cardPrompt) {
       toast(`单页重绘提示词超出 ${DERIVE_LIMITS.xhs.cardPrompt} 字上限（当前 ${promptLen} 字，多出 ${promptLen - DERIVE_LIMITS.xhs.cardPrompt} 字），未自动截断，请精简后再重做。`, true)
@@ -2140,8 +2031,36 @@ function XhsPanel({ article, brand, newspic, pending, onGenerate, onDelete }) {
     await executeRedesignCard(index, customPrompt, { referenceImages })
   }
 
+  // 独立作品的单页重绘与补绘走作品渲染任务：只重画目标页，按该版本的大纲快照合并回同一版本
+  const redrawWorkPages = async (pageIds, { cardPrompt = '', pages = '' } = {}) => {
+    const ids = pageIds.filter(Boolean)
+    if (!ids.length) {
+      toast('这一页缺少页 ID，无法单独重绘；请整套重新生成后再试', true)
+      return
+    }
+    setRepair({ page: pages, ids })
+    try {
+      const res = await renderNewspicWorkAction({ workId: article.workId || article.id, runId: activeRunId, targetPageIds: ids, cardPrompt, wait: true })
+      if (res?.collab) {
+        // 零 key 协作没有本机任务：记下已派出的页，占位页保持「出图中」，免得误点重试再派一次
+        setCollabDrawingIds(prev => [...new Set([...prev, ...ids])])
+        return
+      }
+      if (res?.status === 'completed') toast(`已重绘第 ${pages} 页（其余页面保持不变）`)
+      else toast(`重绘未全部完成（${res?.status || '未知状态'}），可稍后再试`, true)
+    } catch (err) {
+      toast(err?.message || '重绘失败', true)
+    } finally {
+      setRepair(null)
+    }
+  }
+
   const repairMissingPages = async () => {
     if (busy || archived || repairGuard.current || !repairable.length) return
+    if (article.isStandaloneWork) {
+      await redrawWorkPages(repairable.map(i => cards[i]?.id), { pages: repairable.map(i => i + 1).join('、') })
+      return
+    }
     const batch = {}
     if (singleRepair) {
       await executeRedesignCard(repairable[0])
@@ -2211,7 +2130,8 @@ function XhsPanel({ article, brand, newspic, pending, onGenerate, onDelete }) {
     if (!cards.length) return
     updateDraft(prev => ({
       ...prev,
-      cards: prev.cards.map((card, idx) => ({
+      // 图片页是用户整页图，重排整套时原样保留
+      cards: prev.cards.map((card, idx) => (isImagePageId(card?.id) ? card : {
         ...card,
         visualMatch:undefined,
         html: synthesizeCardHtml(card, {
@@ -2309,7 +2229,7 @@ function XhsPanel({ article, brand, newspic, pending, onGenerate, onDelete }) {
     if (!rootEl) return
     const realTarget = resolveShadowTarget(event, rootEl)
     const imgEl = realTarget?.tagName === 'IMG' ? realTarget : null
-    if (!imgEl) return
+    if (!imgEl || isImageCardAt(index)) return
 
     event.preventDefault()
     if (index !== safeSelected) {
@@ -2391,9 +2311,184 @@ function XhsPanel({ article, brand, newspic, pending, onGenerate, onDelete }) {
     }
   }
 
+  const saveCurrentXhsRun = async (payloadToSave, targetRunId = activeRunId, { outlineSnapshot } = {}) => {
+    if (article.isStandaloneWork) {
+      try {
+        const currentRun = xhsRuns.find(r => r.id === targetRunId) || activeRun || { id: targetRunId || undefined }
+        await saveNewspicRunAction({
+          workId: article.workId || article.id,
+          expectedRev: article.rev,
+          run: { ...currentRun, ...(outlineSnapshot ? { outlineSnapshot } : {}), payload: payloadToSave, editedAt: new Date().toISOString() },
+          setActive: true,
+        })
+        clearDeriveDraft(article.id, 'xhs', targetRunId)
+        return true
+      } catch (err) {
+        toast(err?.message || '保存独立贴图失败', true)
+        // 版本冲突 / 正在生成：拉回最新作品，按最新状态再操作
+        if (err?.status === 409) void openNewspicWork(article.workId || article.id).catch(() => {})
+        return false
+      }
+    }
+    return saveDerivative({ id: article.id, platform: 'xhs', payload: payloadToSave, runId: targetRunId })
+  }
+
+  // 页面操作：以当前草稿 cards（含未保存修改）+ 本版大纲快照为一对，整版保存；成功返回新的一对
+  const savePagePair = async (op, doneText) => {
+    if (!draft || archived) return null
+    let next
+    try {
+      next = op({ outlineSnapshot: activeRun?.outlineSnapshot, cards })
+    } catch (err) {
+      toast(err?.message || '页面操作失败', true)
+      return null
+    }
+    const ok = await saveCurrentXhsRun({ ...draft, cards: next.cards }, activeRunId, { outlineSnapshot: next.outlineSnapshot })
+    if (ok && doneText) toast(doneText)
+    return ok ? next : null
+  }
+
+  // 同一时刻只跑一个页面操作（含上传、导入、AI 新页启动出图）
+  const withPageOp = async fn => {
+    if (pageOpBusyRef.current) {
+      toast('上一步还在处理，请稍候')
+      return undefined
+    }
+    pageOpBusyRef.current = true
+    setPageOpBusy(true)
+    // 页序可能变：待放的图和待裁切目标都按旧页码记的，先清掉
+    setLibraryChoice(null)
+    setPageCrop(null)
+    try {
+      return await fn()
+    } finally {
+      pageOpBusyRef.current = false
+      setPageOpBusy(false)
+    }
+  }
+
+  // target: { mode: 'replace' | 'insert', index }；insert 插在 index 之后并选中新页
+  const commitPageImage = async (target, { hash, url }) => {
+    if (target.mode === 'insert') {
+      const next = await savePagePair(pair => insertImagePage(pair, target.index, { id: newPageId(pair), hash, url }), `已在第 ${target.index + 2} 页加入图片页`)
+      if (next) setSelectedIndex(target.index + 1)
+      return
+    }
+    await savePagePair(pair => replaceWithImagePage(pair, target.index, { hash, url }), `第 ${target.index + 1} 页已换成整页图片`)
+  }
+
+  // 图片不是 3:4 时先按 3:4 裁切，裁好的图再进贴图素材池
+  const placePageImage = async (target, asset) => {
+    if (!pageFitLabel(asset.width, asset.height).fits) {
+      setPageCrop({ ...target, runId: activeRunId, src: wechatImageFetchUrl(asset.url) })
+      return
+    }
+    await commitPageImage(target, asset)
+  }
+
+  const restoreImagePage = index => withPageOp(() =>
+    savePagePair(pair => restoreReplacedPage(pair, index), `第 ${index + 1} 页已恢复原页`))
+
+  const fillPageWithImage = (index, asset) => withPageOp(() => placePageImage({ mode: 'replace', index }, asset))
+
+  const handlePageCropApply = dataUrl => withPageOp(async () => {
+    const target = pageCrop
+    setPageCrop(null)
+    if (!target || target.runId !== activeRunId) return
+    try {
+      const [head, b64] = dataUrl.split(',')
+      const blob = new Blob([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], { type: head.slice(5).split(';')[0] })
+      const { asset } = await uploadNewspicAssetAction(blob)
+      await commitPageImage(target, asset)
+    } catch (err) {
+      toast(err?.message || '上传裁切后的图片失败', true)
+    }
+  })
+
+  const handleLibraryPick = async item => {
+    const index = safeSelected
+    if (libraryPickerOpen === 'insert') {
+      await withPageOp(async () => {
+        let asset
+        try {
+          ;({ asset } = await importLibraryImageAction(item.id))
+        } catch (err) {
+          toast(err?.message || '图库图片导入失败', true)
+          return
+        }
+        setLibraryPickerOpen(false)
+        await placePageImage({ mode: 'insert', index }, asset)
+      })
+      return
+    }
+    let asset
+    try {
+      ;({ asset } = await importLibraryImageAction(item.id))
+    } catch (err) {
+      toast(err?.message || '图库图片导入失败', true)
+      return
+    }
+    setLibraryPickerOpen(false)
+    if (pageOpsReady && selectedIsImagePage) await fillPageWithImage(index, asset)
+    else if (pageOpsReady) setLibraryChoice({ runId: activeRunId, index, asset })
+    else applyImageToCard(asset.url, item.title)
+  }
+
+  const handlePageUpload = event => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    const index = safeSelected
+    void withPageOp(async () => {
+      let asset
+      try {
+        ;({ asset } = await uploadNewspicAssetAction(file))
+      } catch (err) {
+        toast(err?.message || '上传图片失败', true)
+        return
+      }
+      if (asset?.kind && asset.kind !== 'image') {
+        toast('请选择图片文件', true)
+        return
+      }
+      await placePageImage({ mode: 'insert', index }, asset)
+    })
+  }
+
+  const handleMovePage = (from, to) => withPageOp(async () => {
+    const next = await savePagePair(pair => moveRunPage(pair, from, to))
+    if (next) setSelectedIndex(to)
+  })
+
+  const handleDeletePage = index => withPageOp(async () => {
+    const next = await savePagePair(pair => removeRunPage(pair, index), `已删除第 ${index + 1} 页`)
+    if (next) setSelectedIndex(Math.min(index, next.cards.length - 1))
+  })
+
+  // AI 新页：先存占位页，再只画这一页（不等出图结束就放开页面操作，出图期间按「生成中」锁住）
+  const handleAddAiPage = ({ body, assetIds }) => withPageOp(async () => {
+    const index = safeSelected
+    const id = newPageId({ outlineSnapshot: activeRun?.outlineSnapshot, cards })
+    // 先记成「出图中」，免得存好占位页到任务启动之间闪一下「出图失败」
+    setRepair({ page: String(index + 2), ids: [id] })
+    const next = await savePagePair(pair => insertAiPage(pair, index, { id, body, assetIds }))
+    if (!next) {
+      setRepair(null)
+      return
+    }
+    setAiPageOpen(false)
+    setSelectedIndex(index + 1)
+    void redrawWorkPages([id], { pages: String(index + 2) })
+  })
+
+  const redrawStalePages = () => {
+    const ids = [...stalePageIds]
+    void redrawWorkPages(ids, { pages: ids.map(id => cards.findIndex(c => c.id === id) + 1).join('、') })
+  }
+
   const handleSave = async () => {
     if (!draft) return
-    const ok = await saveDerivative({ id: article.id, platform: 'xhs', payload: draft, runId: activeRunId })
+    const ok = await saveCurrentXhsRun(draft, activeRunId)
     if (ok) toast('已保存图卡修改')
   }
 
@@ -2401,7 +2496,17 @@ function XhsPanel({ article, brand, newspic, pending, onGenerate, onDelete }) {
     if (!runId || busy || archived) return
     const target = xhsRuns.find(r => r.id === runId)
     if (runId !== activeRunId) {
-      const ok = await selectXhsRun({ id: article.id, runId })
+      let ok = false
+      if (article.isStandaloneWork) {
+        try {
+          await selectNewspicRunAction({ workId: article.workId || article.id, expectedRev: article.rev, runId })
+          ok = true
+        } catch (err) {
+          toast(err?.message || '切换版本失败', true)
+        }
+      } else {
+        ok = await selectXhsRun({ id: article.id, runId })
+      }
       if (!ok) return
       toast(`已切换至「${target?.styleLabel || '历史版本'}」`)
     }
@@ -2533,12 +2638,7 @@ function XhsPanel({ article, brand, newspic, pending, onGenerate, onDelete }) {
     lastNewspicRunIdRef.current = targetRunId
     const hasUnsaved = Boolean(deriveDrafts[deriveDraftKey(article.id, 'xhs', targetRunId)])
     if (hasUnsaved) {
-      const saved = await saveDerivative({
-        id: article.id,
-        platform: 'xhs',
-        payload: targetPayload,
-        runId: targetRunId,
-      })
+      const saved = await saveCurrentXhsRun(targetPayload, targetRunId)
       if (!saved) return
     }
     if (newspicJob?.id && newspicJob.status !== 'running') {
@@ -2561,7 +2661,6 @@ function XhsPanel({ article, brand, newspic, pending, onGenerate, onDelete }) {
       customCss: targetPayload?.customCss || '',
       designPrompt: targetPayload?.designPrompt || '',
       artDirection: targetPayload?.artDirection || null,
-      template: targetPayload?.templateSnapshot || undefined,
       forceFullRender,
     })
 
@@ -2577,7 +2676,7 @@ function XhsPanel({ article, brand, newspic, pending, onGenerate, onDelete }) {
       setNewspicRender(null)
       setNewspicTextOnlySubmit(true)
       const manifestBytes = new TextEncoder().encode(JSON.stringify({
-        id: article.id,
+        ...(article.isStandaloneWork ? { workId: article.workId || article.id } : { id: article.id }),
         runId: targetRunId,
         title: resolvedTitle,
         content,
@@ -2593,7 +2692,10 @@ function XhsPanel({ article, brand, newspic, pending, onGenerate, onDelete }) {
       }))
       const zipBytes = createZip([{ name: 'manifest.json', data: manifestBytes }])
       if (newspicSessionRef.current !== session) return
-      const res = await startWechatNewspicDraft(new Blob([zipBytes], { type: 'application/zip' }), { id: article.id, accountId: mpAccountId })
+      const res = await startWechatNewspicDraft(
+        new Blob([zipBytes], { type: 'application/zip' }),
+        article.isStandaloneWork ? { workId: article.workId || article.id, accountId: mpAccountId } : { id: article.id, accountId: mpAccountId },
+      )
       if (!res?.ok) setNewspicTextOnlySubmit(false)
       return
     }
@@ -2700,7 +2802,7 @@ function XhsPanel({ article, brand, newspic, pending, onGenerate, onDelete }) {
         }
       })
       const manifestBytes = new TextEncoder().encode(JSON.stringify({
-        id: article.id,
+        ...(article.isStandaloneWork ? { workId: article.workId || article.id } : { id: article.id }),
         runId: targetRunId,
         title: resolvedTitle,
         content,
@@ -2716,7 +2818,10 @@ function XhsPanel({ article, brand, newspic, pending, onGenerate, onDelete }) {
       ])
       if (newspicSessionRef.current !== session) return
       setNewspicRender(null)
-      await startWechatNewspicDraft(new Blob([zipBytes], { type: 'application/zip' }), { id: article.id, accountId: mpAccountId })
+      await startWechatNewspicDraft(
+        new Blob([zipBytes], { type: 'application/zip' }),
+        article.isStandaloneWork ? { workId: article.workId || article.id, accountId: mpAccountId } : { id: article.id, accountId: mpAccountId },
+      )
     } catch (err) {
       if (newspicSessionRef.current !== session) return
       setNewspicRender({
@@ -3134,6 +3239,7 @@ function XhsPanel({ article, brand, newspic, pending, onGenerate, onDelete }) {
             onClick={() => {
               setStylePickerTab('personal')
               void loadXhsTemplates()
+              if (!Array.isArray(newspicWorks)) void loadNewspicWorks({ includeArchived: true }).catch(() => {})
             }}
           >
             我的模板（{personalTemplates.length}）
@@ -3154,15 +3260,28 @@ function XhsPanel({ article, brand, newspic, pending, onGenerate, onDelete }) {
           onLoadDetail={loadXhsTemplateDetail}
           onRename={renameXhsPersonalTemplate}
           onDelete={deleteXhsPersonalTemplate}
-          hasSource={src => Boolean(src?.articleId && allArticles.some(a => a.id === src.articleId))}
+          hasSource={src => hasPersonalTemplateSource(src, {
+            isStandaloneWork: Boolean(article.isStandaloneWork),
+            currentId: article.isStandaloneWork ? (article.workId || article.id) : article.id,
+            currentRuns: xhsRuns,
+            allArticles,
+            newspicWorks,
+          })}
           onLocateSource={tpl => {
-            if (!tpl?.source?.articleId) return
             setPromptPopoverOpen(false)
-            if (tpl.source.articleId !== article.id) {
-              void act('articles/select', { id: tpl.source.articleId })
-            } else if (tpl.source.runId) {
-              void selectXhsRun({ id: article.id, runId: tpl.source.runId })
-            }
+            void locatePersonalTemplateSource(tpl, {
+              isStandaloneWork: Boolean(article.isStandaloneWork),
+              currentId: article.isStandaloneWork ? (article.workId || article.id) : article.id,
+              currentRev: article.rev,
+              activeRunId,
+              getCurrentArticle: () => getState().data?.current ?? null,
+              selectArticle: payload => act('articles/select', payload),
+              setStudioState: patch => setState(patch),
+              selectArticleXhsRun: payload => selectXhsRun(payload),
+              openWork: (workId, opts) => openNewspicWork(workId, opts),
+              selectWorkRun: payload => selectNewspicRunAction(payload),
+              onError: (err, fallback) => toast(err?.message || fallback, true),
+            })
           }}
         />
       ) : (
@@ -3207,9 +3326,9 @@ function XhsPanel({ article, brand, newspic, pending, onGenerate, onDelete }) {
 
       {awaitingPersonalTemplate ? (
         personalTemplates.length > 0 ? (
-          <p className="ws-cd-vision-hint">先在上方点选一套模板，选中后可直接生成或填写本次补充要求。</p>
+          <p className="ws-cd-vision-hint">{article.isStandaloneWork ? '先在上方点选一套模板，选中后即可生成。' : '先在上方点选一套模板，选中后可直接生成或填写本次补充要求。'}</p>
         ) : null
-      ) : (
+      ) : article.isStandaloneWork ? null : (
         <>
           <div className="ws-cd-prompt-head">
             <span className="ws-cd-prompt-label is-section">
@@ -3400,6 +3519,16 @@ function XhsPanel({ article, brand, newspic, pending, onGenerate, onDelete }) {
                 {repair ? `补绘第 ${repair.page} 页…` : singleRepair && repairable.length ? `补绘第 ${repairable[0] + 1} 页` : `一键补绘 · ${repairable.length || missingPages.length} 页`}
               </button>
             )}
+            {stalePageIds.length > 0 ? (
+              <span className="ws-np-notice">
+                <span>{stalePageIds.length} 页因顺序变化需要更新</span>
+                <button type="button" className="ws-xe-btn ws-xe-repair" disabled={pageOpsLocked} onClick={redrawStalePages}>
+                  <XeIcon d={XE_ICON.refresh} />
+                  一键重画
+                </button>
+              </span>
+            ) : null}
+            {brandHiddenOnLast ? <span className="ws-np-notice is-muted">最后一页是图片页，二维码不会出现</span> : null}
             {hasAdvice ? (
               <button
                 ref={warningsTriggerRef}
@@ -3414,6 +3543,7 @@ function XhsPanel({ article, brand, newspic, pending, onGenerate, onDelete }) {
 
             {activeRun ? (
               <XhsTemplateCollectButton
+                sourceKind={article.isStandaloneWork ? 'work' : 'article'}
                 articleId={article.id}
                 run={activeRun}
                 runOrder={activeRunOrder}
@@ -3481,6 +3611,7 @@ function XhsPanel({ article, brand, newspic, pending, onGenerate, onDelete }) {
             setStylePickerTab('personal')
             setPromptPopoverOpen(true)
             void loadXhsTemplates()
+            if (!Array.isArray(newspicWorks)) void loadNewspicWorks({ includeArchived: true }).catch(() => {})
           }}
           onUndo={async ({ id, articleId: undoArticleId, runId: undoRunId }) => {
             // 撤销只针对刚建的这条记录：后台提炼或改名会推高修订号，这里不做修订校验，并按真实结果提示
@@ -3727,7 +3858,7 @@ function XhsPanel({ article, brand, newspic, pending, onGenerate, onDelete }) {
             <div className="ws-cd-floating-popover-head">
               <div>
                 <strong>换个风格</strong>
-                <div className="ws-xe-menu-sub">选一个版式或写下想法，会另外做一套，不会覆盖现在这套</div>
+                <div className="ws-xe-menu-sub">{article.isStandaloneWork ? '选一个版式，会另外做一套，不会覆盖现在这套' : '选一个版式或写下想法，会另外做一套，不会覆盖现在这套'}</div>
               </div>
               <button
                 type="button"
@@ -3821,6 +3952,7 @@ function XhsPanel({ article, brand, newspic, pending, onGenerate, onDelete }) {
                       </span>
                     </button>
                     <XhsTemplateCollectButton
+                      sourceKind={article.isStandaloneWork ? 'work' : 'article'}
                       articleId={article.id}
                       run={run}
                       runOrder={order}
@@ -4157,6 +4289,26 @@ function XhsPanel({ article, brand, newspic, pending, onGenerate, onDelete }) {
                 </button>
               </div>
 
+              {pageOpsReady && stageMode !== 'compare' ? (
+                <NewspicPageStrip
+                  cards={cards}
+                  pages={runPages}
+                  selectedIndex={safeSelected}
+                  staleIds={stalePageIds}
+                  locked={pageOpsLocked}
+                  placeholderOf={pagePlaceholder}
+                  renderThumb={thumbStyle ? index => (
+                    <NewspicPageThumb card={cards[index]} index={index} cards={cards} style={thumbStyle} author={author} palette={palette} />
+                  ) : null}
+                  onSelect={setSelectedIndex}
+                  onMove={(from, to) => void handleMovePage(from, to)}
+                  onDelete={index => void handleDeletePage(index)}
+                  onAddLibrary={() => setLibraryPickerOpen('insert')}
+                  onAddUpload={() => pageUploadInputRef.current?.click()}
+                  onAddAi={() => setAiPageOpen(true)}
+                />
+              ) : null}
+
               {/* 可自由平移的无限画布世界 */}
               <div
                 ref={worldRef}
@@ -4239,6 +4391,7 @@ function XhsPanel({ article, brand, newspic, pending, onGenerate, onDelete }) {
                             </span>
                             <div className="ws-cd-compare-row-actions">
                               <XhsTemplateCollectButton
+                                sourceKind={article.isStandaloneWork ? 'work' : 'article'}
                                 articleId={article.id}
                                 run={run}
                                 runOrder={runOrder}
@@ -4357,7 +4510,8 @@ function XhsPanel({ article, brand, newspic, pending, onGenerate, onDelete }) {
                                           type="button"
                                           className="ws-cd-act-text"
                                           aria-label={`重设计第 ${index + 1} 页卡片`}
-                                          disabled={busy || archived || isCardPending}
+                                          title={isImageCardAt(index) ? '图片页不需要 AI 出图' : undefined}
+                                          disabled={busy || archived || isCardPending || isImageCardAt(index)}
                                           onClick={() => handleRedesignCard(index, '')}
                                         >
                                           {isCardRedesigning ? '重做中…' : '重做这页'}
@@ -4523,7 +4677,13 @@ function XhsPanel({ article, brand, newspic, pending, onGenerate, onDelete }) {
                         const scaledW = Math.round(1080 * zoom)
                         const scaledH = Math.round(1440 * zoom)
                         const isCompactHead = scaledW < 235
-                        const isMissing = !card.html && !isCardPending && !xhsJob
+                        const isMissing = !card.html && !isCardPending && !xhsJob && !showPagePlaceholder(card)
+                        const hold = showPagePlaceholder(card) ? pagePlaceholder(card.id) : null
+                        // 大纲页有标题的是普通页（之前出图失败），只有无标题的才是 AI 新页
+                        const holdPage = hold ? runPages.find(p => p.id === card.id) : null
+                        const holdIsAiPage = Boolean(hold) && !holdPage?.heading
+                        const holdHeading = hold ? card.heading || holdPage?.heading || '' : ''
+                        const cardLabel = card.heading || (isImageCardAt(index) ? '图片页' : CARD_KIND_LABELS[card.kind] || card.kind || '')
 
                         return (
                           <div
@@ -4542,14 +4702,15 @@ function XhsPanel({ article, brand, newspic, pending, onGenerate, onDelete }) {
                               title="双击放大检视"
                             >
                               {qualityMark(index)}
-                              <span className="ws-cd-card-title" title={`${pageNo} ${card.heading || CARD_KIND_LABELS[card.kind] || card.kind}`}>
-                                <b className="ws-cd-card-no">{pageNo}</b> {card.heading || CARD_KIND_LABELS[card.kind] || card.kind}
+                              <span className="ws-cd-card-title" title={`${pageNo} ${cardLabel}`}>
+                                <b className="ws-cd-card-no">{pageNo}</b> {cardLabel}
                               </span>
                               <div className="ws-cd-card-actions">
                                 <button
                                   type="button"
                                   className="ws-cd-act-text"
-                                  disabled={busy || archived || isCardPending}
+                                  title={isImageCardAt(index) ? '图片页不需要 AI 出图' : undefined}
+                                  disabled={busy || archived || isCardPending || isImageCardAt(index)}
                                   onClick={() => handleRedesignCard(index, '')}
                                 >
                                   {isCardRedesigning ? '重做中…' : '重做这页'}
@@ -4577,7 +4738,31 @@ function XhsPanel({ article, brand, newspic, pending, onGenerate, onDelete }) {
                               </div>
                             </div>
 
-                            {isCardPending ? (
+                            {hold ? (
+                              <div
+                                className={`ws-cd-skeleton-card ws-np-hold ${hold === 'drawing' ? 'is-active' : ''}`}
+                                style={{ width: `${scaledW}px`, height: `${scaledH}px` }}
+                                aria-label={`第 ${index + 1} 页${hold === 'drawing' ? '出图中' : '出图失败'}`}
+                                onClick={() => setSelectedIndex(index)}
+                              >
+                                {holdIsAiPage ? <span className="ws-cd-skel-badge">AI 新页</span> : null}
+                                <strong className="ws-cd-skel-heading">{(holdIsAiPage ? '' : holdHeading) || holdPage?.body || `第 ${index + 1} 页`}</strong>
+                                <div className="ws-cd-skel-line is-short" />
+                                <div className="ws-cd-skel-block" />
+                                <div className="ws-cd-skel-status">
+                                  {hold === 'drawing' ? '出图中' : (
+                                    <button
+                                      type="button"
+                                      className="ws-xe-missing-action"
+                                      disabled={pageOpsLocked}
+                                      onClick={event => { event.stopPropagation(); void redrawWorkPages([card.id], { pages: String(index + 1) }) }}
+                                    >
+                                      出图失败，重试
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            ) : isCardPending ? (
                               <div
                                 className={`ws-cd-skeleton-card ${isCardActive ? 'is-active' : ''}`}
                                 style={{ width: `${scaledW}px`, height: `${scaledH}px` }}
@@ -4692,8 +4877,8 @@ function XhsPanel({ article, brand, newspic, pending, onGenerate, onDelete }) {
           const plusIcon = <svg {...svg}><path d="M12 5v14" /><path d="M5 12h14" /></svg>
           const imageIcon = <svg {...svg}><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="9" cy="10" r="1.8" /><path d="m21 16-5-5-9 9" /></svg>
           const cropIcon = <svg {...svg}><path d="M6 2v14a2 2 0 0 0 2 2h14" /><path d="M18 22V8a2 2 0 0 0-2-2H2" /></svg>
-          const fold = (label, body, { inline = false, aside = null } = {}) => (
-            <details key={label} className={`ws-xe-fold${inline ? ' is-inline' : ''}`}>
+          const fold = (label, body, { inline = false, aside = null, open = false } = {}) => (
+            <details key={label} open={open || undefined} className={`ws-xe-fold${inline ? ' is-inline' : ''}`}>
               <summary>
                 <span>{label}</span>
                 <span className="ws-xe-fold-aside">{aside}{chevronIcon}</span>
@@ -5073,11 +5258,63 @@ function XhsPanel({ article, brand, newspic, pending, onGenerate, onDelete }) {
               panX: 0,
               panY: 0,
             }
+            const libraryTile = article.isStandaloneWork ? (
+              <button
+                type="button"
+                className="ws-xe-img-tile is-upload"
+                aria-label="从图库选"
+                title="从图库选"
+                disabled={selectedIsImagePage ? pageOpsLocked : busy || archived}
+                onClick={() => { setLibraryChoice(null); setLibraryPickerOpen('card') }}
+              >
+                {imageIcon}
+                <span>从图库选</span>
+              </button>
+            ) : null
+            const usePendingAsset = () => {
+              const asset = pendingAsset
+              setPendingAsset(null)
+              if (selectedIsImagePage) void fillPageWithImage(safeSelected, asset)
+              else if (pageOpsReady) setLibraryChoice({ runId: activeRunId, index: safeSelected, asset })
+              else applyImageToCard(asset.url)
+            }
+            const pendingTile = pendingAsset ? (
+              <button
+                ref={pendingTileRef}
+                type="button"
+                className="ws-xe-img-tile is-on"
+                aria-label="待放：从图库带来的图"
+                title="待放：从图库带来的图"
+                disabled={selectedIsImagePage ? pageOpsLocked : busy || archived}
+                onClick={usePendingAsset}
+              >
+                <img src={apiUrl(pendingAsset.url)} alt="" />
+                <span>待放</span>
+              </button>
+            ) : null
+            const choice = libraryChoice?.runId === activeRunId && libraryChoice.index === safeSelected ? libraryChoice : null
+            if (selectedIsImagePage) {
+              return (
+                <section className="ws-xe-panel-sec" aria-label="整页图片">
+                  <span className="ws-xe-panel-label">放一张图进去</span>
+                  {pageOpsReady ? <div className="ws-xe-img-grid">{pendingTile}{libraryTile}</div> : null}
+                  {pageOpsReady ? <span className="ws-xe-panel-hint">这是一张图片页，可换图或恢复原页</span> : null}
+                  {selectedReplacedFrom && pageOpsReady ? (
+                    <div className="ws-xe-row">
+                      <button type="button" className="ws-xe-btn is-outline" disabled={pageOpsLocked} onClick={() => void restoreImagePage(safeSelected)}>
+                        恢复原页
+                      </button>
+                    </div>
+                  ) : null}
+                </section>
+              )
+            }
             return (
               <>
                 <section className="ws-xe-panel-sec" aria-label="配图">
                   <span className="ws-xe-panel-label">放一张图进去</span>
                   <div className="ws-xe-img-grid" role="radiogroup" aria-label="选一张文章里的图">
+                    {pendingTile}
                     {articleImages.map((img, idx) => {
                       const active = selectedCard.imageUrl === img.url || inspector?.imageSrc === img.url
                       const name = img.caption || (img.kind === 'cover' ? '文章封面' : '文内配图')
@@ -5092,7 +5329,7 @@ function XhsPanel({ article, brand, newspic, pending, onGenerate, onDelete }) {
                           className={`ws-xe-img-tile${active ? ' is-on' : ''}`}
                           onClick={() => applyImageToCard(active ? '' : img.url, img.caption)}
                         >
-                          <img src={apiUrl(img.url)} alt="" />
+                          <img src={apiUrl(img.url)} alt="" referrerPolicy={isWechatImageUrl(img.url) ? 'no-referrer' : undefined} />
                         </button>
                       )
                     })}
@@ -5106,7 +5343,22 @@ function XhsPanel({ article, brand, newspic, pending, onGenerate, onDelete }) {
                       {plusIcon}
                       <span>上传图片</span>
                     </button>
+                    {libraryTile}
                   </div>
+                  {choice ? (
+                    <div className="ws-xe-libchoice" role="group" aria-label="这张图怎么用">
+                      <img src={apiUrl(choice.asset.url)} alt="" />
+                      <div className="ws-xe-row">
+                        <button type="button" className="ws-xe-btn is-outline" onClick={() => { setLibraryChoice(null); applyImageToCard(choice.asset.url) }}>
+                          放进配图位
+                        </button>
+                        <button type="button" className="ws-xe-btn is-outline" disabled={pageOpsLocked} onClick={() => void fillPageWithImage(safeSelected, choice.asset)}>
+                          铺满整页
+                        </button>
+                        <button type="button" className="ws-link" onClick={() => setLibraryChoice(null)}>取消</button>
+                      </div>
+                    </div>
+                  ) : null}
                   <input
                     ref={imageInputRef}
                     type="file"
@@ -5120,7 +5372,7 @@ function XhsPanel({ article, brand, newspic, pending, onGenerate, onDelete }) {
                       type="button"
                       className="ws-xe-btn is-outline"
                       disabled={!selectedCard.imageUrl && !inspector?.imageSrc}
-                      onClick={() => setCropImageSrc(apiUrl(activeImageSrc))}
+                      onClick={() => setCropImageSrc(wechatImageFetchUrl(activeImageSrc))}
                     >
                       {cropIcon}
                       剪裁
@@ -5355,6 +5607,12 @@ function XhsPanel({ article, brand, newspic, pending, onGenerate, onDelete }) {
           )
 
           const submitRedesign = () => handleRedesignCard(safeSelected, cardPrompt, cardRefImages)
+          const imagePageRedesignHint = (
+            <div className="ws-xe-row">
+              <button type="button" className="ws-xe-btn is-outline" disabled title="图片页不需要 AI 出图">重做这页</button>
+              <span className="ws-xe-panel-hint">图片页不需要 AI 出图</span>
+            </div>
+          )
           const redesignBody = (
             <>
               <div className="ws-cd-prompt-head">
@@ -5679,7 +5937,15 @@ function XhsPanel({ article, brand, newspic, pending, onGenerate, onDelete }) {
               </div>
 
               <div className="ws-cd-inspector-body ws-view-enter" key={panelMode}>
-                {isNotes ? notesBody : selectedCard ? (
+                {isNotes ? notesBody : selectedCard && selectedIsImagePage ? (
+                  <>
+                    {renderImageBlock()}
+                    <section className="ws-xe-panel-sec" aria-label="重做这页">
+                      <span className="ws-xe-panel-label">重做这页</span>
+                      {imagePageRedesignHint}
+                    </section>
+                  </>
+                ) : selectedCard ? (
                   <>
                     {mode === 'text' ? renderTextBlock()
                       : mode === 'image' ? renderImageBlock()
@@ -5707,7 +5973,7 @@ function XhsPanel({ article, brand, newspic, pending, onGenerate, onDelete }) {
                       {fold('换一种页面版式', layoutBody, { aside: kindLabel })}
                       {mode === 'page' && st ? fold('整页样式', renderRows(['fill', 'padding', 'gap', 'width', 'height', 'grow', 'radius', 'opacity', 'textStyle', 'font', 'weight', 'size', 'spacing', 'color', 'align'])) : null}
                       {mode !== 'page' ? fold('这一页的文案', renderCopyForm()) : null}
-                      {mode !== 'image' ? fold('这一页的配图', renderImageBlock()) : null}
+                      {mode !== 'image' ? fold('这一页的配图', renderImageBlock(), { open: Boolean(pendingAsset || libraryChoice) }) : null}
                       {fold('这一页的代码', codeBody)}
                     </nav>
                   </>
@@ -5797,7 +6063,18 @@ function XhsPanel({ article, brand, newspic, pending, onGenerate, onDelete }) {
                     onClick={async () => {
                       const targetId = activeRunDelete.run?.id
                       setRunDeleteConfirm(null)
-                      if (targetId && await deleteXhsRun({ id: article.id, runId: targetId })) {
+                      if (!targetId) return
+                      if (article.isStandaloneWork) {
+                        try {
+                          await deleteNewspicRunAction({ workId: article.workId || article.id, expectedRev: article.rev, runId: targetId })
+                          clearDeriveDraft(article.id, 'xhs', targetId)
+                          toast('已删除当前版本，已自动切换到其他版本')
+                        } catch (err) {
+                          toast(err?.message || '删除版本失败', true)
+                        }
+                        return
+                      }
+                      if (await deleteXhsRun({ id: article.id, runId: targetId })) {
                         toast('已删除当前版本，已自动切换到其他版本')
                       }
                     }}
@@ -5813,7 +6090,18 @@ function XhsPanel({ article, brand, newspic, pending, onGenerate, onDelete }) {
                   onClick={async () => {
                     const targetRun = activeRunDelete.run
                     setRunDeleteConfirm(null)
-                    if (targetRun?.id && await deleteXhsRun({ id: article.id, runId: targetRun.id })) {
+                    if (!targetRun?.id) return
+                    if (article.isStandaloneWork) {
+                      try {
+                        await deleteNewspicRunAction({ workId: article.workId || article.id, expectedRev: article.rev, runId: targetRun.id })
+                        clearDeriveDraft(article.id, 'xhs', targetRun.id)
+                        toast(`已删除版本「${targetRun.styleLabel || '历史版本'}」`)
+                      } catch (err) {
+                        toast(err?.message || '删除版本失败', true)
+                      }
+                      return
+                    }
+                    if (await deleteXhsRun({ id: article.id, runId: targetRun.id })) {
                       toast(`已删除版本「${targetRun.styleLabel || '历史版本'}」`)
                     }
                   }}
@@ -5992,6 +6280,32 @@ function XhsPanel({ article, brand, newspic, pending, onGenerate, onDelete }) {
         )
       })() : null}
 
+      <LibraryPicker
+        open={Boolean(libraryPickerOpen)}
+        mode={libraryPickerOpen === 'insert' ? 'insert' : 'card'}
+        pageIndex={safeSelected}
+        pageCount={cards.length}
+        onPick={handleLibraryPick}
+        onClose={closeLibraryPicker}
+      />
+      <NewspicAiPageDialog
+        open={aiPageOpen}
+        choices={pageAssetChoices(article.inputRefs)}
+        onSubmit={handleAddAiPage}
+        onClose={closeAiPage}
+      />
+      {pageOpsReady ? (
+        <input ref={pageUploadInputRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onChange={handlePageUpload} />
+      ) : null}
+      {pageCrop ? (
+        <XhsImageCropModal
+          src={pageCrop.src}
+          initialAspect="3:4"
+          compress={false}
+          onCancel={() => setPageCrop(null)}
+          onApply={dataUrl => void handlePageCropApply(dataUrl)}
+        />
+      ) : null}
       {cropImageSrc ? (
         <XhsImageCropModal
           src={cropImageSrc}
@@ -6097,8 +6411,8 @@ export function DeriveView({ article, brand, newspic }) {
         referenceImages,
         draft,
         runId,
-        styleLabel: record?.styleLabel || '',
         target,
+        styleLabel: record?.styleLabel || '',
         reason: check.reason,
       })
       return
@@ -6139,7 +6453,7 @@ export function DeriveView({ article, brand, newspic }) {
       mode: current.mode ?? null,
       templateId: current.templateId || '',
       templateRevision: current.templateRevision ?? null,
-      target: current.target ?? 'toutiao',
+      target: current.target || 'toutiao',
     })
   }
 
@@ -6170,7 +6484,9 @@ export function DeriveView({ article, brand, newspic }) {
       <div key={tab} className={`ws-derive-body ws-view-enter ${tab === 'xhs' ? 'is-xhs-studio' : ''}`}>
         {tab === 'markdown' ? <MarkdownPanel article={article} /> : null}
         {tab === 'thread' ? <ThreadPanel article={article} pending={pending} onGenerate={handleGenerate} onDelete={handleDelete} /> : null}
-        {tab === 'xhs' ? <XhsPanel newspic={newspic} article={article} brand={brand} pending={pending} onGenerate={handleGenerate} onDelete={handleDelete} /> : null}
+        {tab === 'xhs' ? (article.xhsWorkId
+          ? <XhsMovedNotice workId={article.xhsWorkId} brand={brand} />
+          : <XhsPanel newspic={newspic} article={article} brand={brand} pending={pending} onGenerate={handleGenerate} onDelete={handleDelete} />) : null}
         {tab === 'article' ? <ArticlePanel article={article} pending={pending} onGenerate={handleGenerate} onDelete={handleDelete} /> : null}
       </div>
 
@@ -6219,6 +6535,101 @@ export function DeriveView({ article, brand, newspic }) {
           </div>
         </div>
       ) : null}
+    </div>
+  )
+}
+
+/** 将独立作品及其版本投影为共享画布（XhsPanel）可直接消费的上下文，避免复制编辑器。 */
+export function workToCanvasArticle(work, runs = [], pushJob = null) {
+  const list = Array.isArray(runs) ? runs : []
+  const activeRun = list.find(r => r.id === work?.activeRunId) ?? list.at(-1) ?? null
+  const normalizedRuns = list.map(run => ({
+    ...run,
+    platform: 'xhs',
+    active: run.id === activeRun?.id,
+    cardCount: run.payload?.cards?.length ?? 0,
+    wechatNewspic: workRunNewspicReceipt(work, run.id),
+  }))
+  return {
+    id: work?.id ?? '',
+    workId: work?.id ?? '',
+    rev: work?.rev ?? 1,
+    isStandaloneWork: true,
+    title: work?.title || activeRun?.payload?.title || '未命名贴图',
+    archivedAt: work?.archivedAt ?? null,
+    source: work?.source ?? null,
+    derivatives: activeRun ? [{ ...activeRun, platform: 'xhs', active: true }] : [],
+    xhsRuns: normalizedRuns,
+    newspicJob: pushJob,
+    // 画布页面操作：本作品渲染任务（判断本版是否在生成）与可 @ 的素材
+    newspicWorkJob: work?.jobs?.active ?? null,
+    inputRefs: work?.input?.refs ?? [],
+    blocks: [],
+    images: [],
+  }
+}
+
+export function WorkCanvasView({ work, runs = [], pushJob = null, brand, pending = null, onGenerate, onDelete, onBack }) {
+  const canvasArticle = React.useMemo(() => workToCanvasArticle(work, runs, pushJob), [work, runs, pushJob])
+  // 推草稿在服务端后台跑：推送中每 1.5 秒拉一次作品详情，进度条、成功 / 失败提示才会更新
+  const pushRunning = pushJob?.status === 'running'
+  React.useEffect(() => {
+    if (!pushRunning || !work?.id) return undefined
+    const timer = setInterval(() => { void openNewspicWork(work.id).catch(() => {}) }, 1500)
+    return () => clearInterval(timer)
+  }, [pushRunning, work?.id])
+  // 旧版迁移作品没有大纲：先按现有图卡整理成待确认大纲，确认后再生成新版本（旧版本原样保留）
+  const adoptLegacyOutline = React.useCallback(async () => {
+    await adoptNewspicOutlineFromRunAction({ workId: work.id, expectedRev: work.rev, runId: work.activeRunId })
+    toast('这是旧版作品，已按现有图卡整理出大纲，确认后会生成新版本，旧版本保留')
+  }, [work?.id, work?.rev, work?.activeRunId])
+  // 「换个风格」传来的选项要带上，否则服务端沿用作品原先冻结的风格
+  const defaultGenerate = React.useCallback(async (_platform, _extra, opts) => {
+    if (!work?.id) return
+    try {
+      if (!work.outline?.pages?.length && work.activeRunId) {
+        await adoptLegacyOutline()
+        return
+      }
+      const style = styleChoiceFromGenerate(opts)
+      const res = await renderNewspicWorkAction({ workId: work.id, ...(style ? { style } : {}) })
+      if (!res?.collab) toast('已开始重新生成贴图卡片')
+    } catch (err) {
+      if (err?.code === 'NEWSPIC_OUTLINE_MISSING') {
+        await adoptLegacyOutline().catch(e => toast(e?.message || '整理大纲失败', true))
+        return
+      }
+      toast(err?.message || '重新生成失败', true)
+    }
+  }, [work?.id, work?.outline, work?.activeRunId, adoptLegacyOutline])
+  const defaultDelete = React.useCallback(async () => {
+    if (!work?.id || !work?.activeRunId) return
+    try {
+      await deleteNewspicRunAction({ workId: work.id, expectedRev: work.rev, runId: work.activeRunId })
+      toast('已删除当前版本')
+    } catch (err) {
+      toast(err?.message || '删除版本失败', true)
+    }
+  }, [work?.id, work?.rev, work?.activeRunId])
+  return (
+    <div className="ws-derive is-newspic is-standalone-work">
+      {onBack ? (
+        <div className="ws-newspic-canvas-bar">
+          <button type="button" className="ws-btn is-ghost" onClick={onBack}>← 返回贴图作品库</button>
+          <EditableWorkTitle work={work} fallback={canvasArticle.title} />
+          <WorkScheduleButton work={work} />
+        </div>
+      ) : null}
+      <div className="ws-derive-body ws-view-enter is-xhs-studio">
+        <XhsPanel
+          newspic
+          article={canvasArticle}
+          brand={brand}
+          pending={pending}
+          onGenerate={onGenerate ?? defaultGenerate}
+          onDelete={onDelete ?? defaultDelete}
+        />
+      </div>
     </div>
   )
 }

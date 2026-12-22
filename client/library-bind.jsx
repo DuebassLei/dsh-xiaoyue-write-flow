@@ -3,7 +3,8 @@
 import React from 'react'
 import { cleanDisplayTitle } from '../src/article.js'
 import { apiUrl } from './runtime.js'
-import { libraryPost, requestLibraryBlocks, useStudio } from './state.js'
+import { bindableNewspicWorks } from './library-model.js'
+import { importLibraryImageAction, libraryPost, loadNewspicWorks, openNewspicWork, requestLibraryBlocks, setPendingNewspicImage, setState, toast, useStudio } from './state.js'
 
 const COVER_RATIO = 47 / 20
 const BAG_TYPE_LABELS = {
@@ -33,6 +34,9 @@ export function BindDialog({ card, onClose }) {
   const [blockId, setBlockId] = React.useState('')
   const [bagId, setBagId] = React.useState(library?.bags?.[0]?.id ?? '')
   const [select, setSelect] = React.useState(true)
+  const [workId, setWorkId] = React.useState('')
+  const [works, setWorks] = React.useState(null)
+  const [sending, setSending] = React.useState(false)
   const [offsetX, setOffsetX] = React.useState(0.5)
   const [offsetY, setOffsetY] = React.useState(0.5)
   const [draggingCrop, setDraggingCrop] = React.useState(false)
@@ -103,6 +107,15 @@ export function BindDialog({ card, onClose }) {
     return () => { alive = false }
   }, [target, articleId])
 
+  React.useEffect(() => {
+    if (target !== 'newspic' || works) return
+    let alive = true
+    loadNewspicWorks({ includeArchived: true })
+      .then(res => { if (alive) setWorks(bindableNewspicWorks(res.items)) })
+      .catch(() => { if (alive) setWorks([]) })
+    return () => { alive = false }
+  }, [target, works])
+
   const assetId = card.lead.ref.assetId
   const { width, height } = dims
   const ratio = width && height ? width / height : 1
@@ -167,14 +180,34 @@ export function BindDialog({ card, onClose }) {
     return list.filter(bag => String(bag.title ?? '').toLowerCase().includes(normalizedQuery))
   }, [library, normalizedQuery])
 
+  const filteredWorks = React.useMemo(
+    () => (works ?? []).filter(w => !normalizedQuery || w.title.toLowerCase().includes(normalizedQuery)),
+    [works, normalizedQuery],
+  )
   const eligibleBlocks = blocks.filter(block => ['para', 'list', 'quote', 'heading'].includes(block.kind))
   const disabled = pending === 'library/bind'
     || (target === 'inline' && !blockId)
-    || (target === 'bag' ? !bagId : !articleId)
+    || sending
+    || (target === 'newspic' ? !workId : target === 'bag' ? !bagId : !articleId)
 
   const submit = async event => {
     event.preventDefault()
     if (disabled) return
+    if (target === 'newspic') {
+      setSending(true)
+      try {
+        const { asset } = await importLibraryImageAction(assetId)
+        setPendingNewspicImage({ workId, asset })
+        setState({ module: 'newspic' })
+        await openNewspicWork(workId, { includeRuns: true })
+        onClose()
+      } catch (err) {
+        setPendingNewspicImage({ workId: null, asset: null })
+        toast(err?.message || '送进贴图失败', true)
+        setSending(false)
+      }
+      return
+    }
     const body = target === 'bag'
       ? { assetId, target, bagId }
       : {
@@ -267,18 +300,20 @@ export function BindDialog({ card, onClose }) {
               ? '绑定会复制一份到文章里，散页里的原图不动。以后删了素材，文章里的封面也还在。'
               : target === 'inline'
                 ? '会复制一份进文章插图候选，不直接改写正文；去稿面确认位置后点「插入」即可。'
-                : '会复制到备稿箱并在所选选题袋中新建一条带图纸条，散页里的原图保持不动。'}
+                : target === 'newspic'
+                  ? '会复制进贴图素材池，打开作品后在「放一张图进去」里选放进配图位或铺满整页，图库原图不动。'
+                  : '会复制到备稿箱并在所选选题袋中新建一条带图纸条，散页里的原图保持不动。'}
           </p>
         </div>
 
         <div className="ws-lib-bform">
           <header className="ws-lib-bhead">
-            <h2 id="ws-lib-bind-title">{target === 'bag' ? '放进哪个选题袋' : '用到哪篇文章'}</h2>
+            <h2 id="ws-lib-bind-title">{target === 'newspic' ? '放进哪个贴图' : target === 'bag' ? '放进哪个选题袋' : '用到哪篇文章'}</h2>
             <button type="button" className="ws-lib-lb-close" aria-label="关闭" onClick={onClose}>×</button>
           </header>
 
           <div className="ws-lib-modes" role="tablist" aria-label="绑定目标">
-            {[['cover', '封面候选'], ['inline', '正文插图'], ['bag', '选题袋']].map(([id, label]) => (
+            {[['cover', '封面候选'], ['inline', '正文插图'], ['bag', '选题袋'], ['newspic', '贴图']].map(([id, label]) => (
               <button
                 key={id}
                 type="button"
@@ -301,7 +336,7 @@ export function BindDialog({ card, onClose }) {
               <input
                 type="search"
                 value={query}
-                placeholder={target === 'bag' ? '搜选题袋标题' : '搜文章标题'}
+                placeholder={target === 'newspic' ? '搜贴图标题' : target === 'bag' ? '搜选题袋标题' : '搜文章标题'}
                 onChange={event => setQuery(event.target.value)}
               />
               {query ? (
@@ -309,7 +344,31 @@ export function BindDialog({ card, onClose }) {
               ) : null}
             </label>
 
-            {target !== 'bag' ? (
+            {target === 'newspic' ? (
+              filteredWorks.length ? (
+                <div className="ws-lib-alist" role="radiogroup" aria-label="选择贴图作品">
+                  {filteredWorks.map(work => {
+                    const checked = workId === work.id
+                    return (
+                      <label key={work.id} className={`ws-lib-arow${checked ? ' is-on' : ''}`}>
+                        <input
+                          type="radio"
+                          name="bind-work"
+                          value={work.id}
+                          disabled={work.disabled}
+                          checked={checked}
+                          onChange={() => setWorkId(work.id)}
+                        />
+                        <span className="ws-lib-arow-title" title={work.title}>{work.title}</span>
+                        {work.reason ? <span className="ws-lib-arow-meta">{work.reason}</span> : null}
+                      </label>
+                    )
+                  })}
+                </div>
+              ) : (
+                <p className="ws-lib-bempty">{works === null ? '正在读取贴图…' : query ? '没有匹配的贴图。' : '还没有可放图的贴图'}</p>
+              )
+            ) : target !== 'bag' ? (
               filteredArticles.length ? (
                 <div className={`ws-lib-alist${target === 'inline' ? ' is-compact' : ''}`} role="radiogroup" aria-label="选择文章">
                   {filteredArticles.map(article => {
@@ -406,11 +465,11 @@ export function BindDialog({ card, onClose }) {
                 ? '原封面不会丢失，随时可切回'
                 : target === 'inline'
                   ? '仅加入插图候选，不直接改动正文'
-                  : '原图保留在散页，可重复使用'}
+                  : target === 'newspic' ? '不记录绑定，可重复使用' : '原图保留在散页，可重复使用'}
             </span>
             <button type="button" className="ws-lib-bghost" onClick={onClose}>取消</button>
             <button type="submit" className="ws-lib-btn is-dark" disabled={disabled}>
-              {pending === 'library/bind' ? '绑定中…' : '绑定'}
+              {pending === 'library/bind' || sending ? '绑定中…' : target === 'newspic' ? '送去贴图' : '绑定'}
             </button>
           </footer>
         </div>

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { renderFragment, plainMd } from '../vendor/layout/layout.js'
+import { renderFragment } from '../vendor/layout/layout.js'
 import { parseTableDirective, tableDirectiveAbove, renderTableSkin, TABLE_SKIN_IDS } from '../src/table-skin.js'
 import { clipboardToMarkdownTable, htmlTableToMarkdown } from '../client/clipboard-table.js'
 

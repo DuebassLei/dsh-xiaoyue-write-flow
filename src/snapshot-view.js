@@ -20,6 +20,8 @@ import { withInlineStylePreviewUrl } from './test-jobs.js'
 import { bannerView, buildPrepPlaceholders, buildSourceBagView } from './prep-view.js'
 import { mergePendingAssets } from './asset-cleanup.js'
 import { inlineDiagramView } from './inline-jobs.js'
+import { listAllWorkSchedules } from './newspic-delivery.js'
+import { migratedXhsWorkId } from './newspic-legacy-guard.js'
 
 export function view(article, pipeline, store, inlineStyles = [], inlineStyleWarnings = [], settings = {}, prepState = PREP_EMPTY, articles = [], ownerId = null) {
   if (!article) return null
@@ -109,17 +111,22 @@ export async function renderStylePreviewMarkdown(storeRoot, profile) {
   }
 }
 
-export async function snapshotState(ctx, store, pipeline, prepStore, { selection = null, ownerId = null } = {}) {
+const withXhsWorkId = (current, xhsWorkId) => (current ? { ...current, xhsWorkId } : current)
+
+export async function snapshotState(ctx, store, pipeline, prepStore, { selection = null, ownerId = null, newspicStore = null } = {}) {
   const state = await store.read()
   const activeId = selection ? selection.get(state) : state.currentId
   const current = state.articles.find(a => a.id === activeId && !a.archivedAt) ?? null
   const info = modelInfo(ctx)
-  const [settings, inlineCatalog, styleState, modelSupportsImages, prepState] = await Promise.all([
+  const [settings, inlineCatalog, styleState, modelSupportsImages, prepState, newspicSchedules, xhsWorkId] = await Promise.all([
     readSettings(store.root),
     readInlineStyleCatalog(join(store.root, 'skills'), { storeRoot: store.root }),
     readStyleState(store.root),
     modelVisionSupport(ctx, 'derive'),
     prepStore ? prepStore.read() : Promise.resolve(PREP_EMPTY),
+    newspicStore ? listAllWorkSchedules(newspicStore).catch(() => []) : Promise.resolve([]),
+    // 卡片已迁移到贴图作品时，文章页只给「在贴图中打开」
+    current ? migratedXhsWorkId(store.root, current.id, newspicStore).catch(() => null) : Promise.resolve(null),
   ])
   return {
     brand: settings.brand,
@@ -143,8 +150,9 @@ export async function snapshotState(ctx, store, pipeline, prepStore, { selection
     hasPersonalStyle: styleState.active,
     personalStyleScopes: styleState.scopes,
     articles: state.articles.map(a => ({ ...listMeta(a), writing: Boolean(pipeline.job(a.id)) })).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
-    current: view(current, pipeline, store, inlineCatalog.styles.map(withInlineStylePreviewUrl), inlineCatalog.warnings, settings, prepStore ? prepState : PREP_EMPTY, state.articles, ownerId),
+    current: withXhsWorkId(view(current, pipeline, store, inlineCatalog.styles.map(withInlineStylePreviewUrl), inlineCatalog.warnings, settings, prepStore ? prepState : PREP_EMPTY, state.articles, ownerId), xhsWorkId),
     prepPlaceholders: buildPrepPlaceholders(prepState),
+    newspicSchedules,
     model: info ? info.model : null, modelPinned: Boolean(modelOverride()), modelSlots: modelSlotOverrides(), modelOk: modelStatus.ok, modelError: modelStatus.error, modelSupportsImages,
     storageProblems: [...store.problems, ...(prepStore?.problems ?? [])].map(p => p.message),
     lastCollab: state.lastCollab ?? null,

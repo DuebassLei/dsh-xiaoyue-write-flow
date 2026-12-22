@@ -51,6 +51,7 @@ export {
   normalizeCardImageFraming,
   sanitizeXhsPrompt,
   validateXhsPrompt,
+  normalizeXhsArtDirection,
   measureXhsPromptPaste,
   enforceXhsDarkSurfaceContrast,
   normalizeXhs,

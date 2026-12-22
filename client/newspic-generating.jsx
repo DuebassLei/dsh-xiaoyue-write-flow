@@ -1,49 +1,7 @@
-/*! dsh-wechat-studio bb6351a
-MIT License
-
-Copyright (c) 2026 林月半子的AI笔记
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-*/
 import React from 'react'
-import { NEWSPIC_TEMPLATE_KINDS, projectRenderBase } from './newspic-model.js'
-import css from './newspic-generating.css'
+import { formatElapsed, generatingView } from './newspic-generating-model.js'
+import { NewspicMiniArtboard, parseRunPayload } from './newspic-gallery.jsx'
 
-export function formatElapsed(sec) {
-  const s = Math.max(0, Math.floor(Number(sec) || 0))
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
-}
-
-export function plannerSummary(input = {}, templateName = '', projectTitle = '') {
-  const count = Number.isInteger(input.referenceCount) && input.referenceCount > 0 ? input.referenceCount : 0
-  const raw = String(input.prompt ?? '').trim() || String(projectTitle ?? '').trim()
-  const quote = raw
-    ? (raw.length > 80 ? `${raw.slice(0, 80)}…` : raw)
-    : count ? `根据 ${count} 份素材策划` : '正在策划贴图'
-  const n = input?.pageCount
-  const chips = [
-    templateName || '自动风格',
-    Number.isInteger(n) ? `${n} 页` : '页数 AI 决定',
-    ...(count ? [`${count} 份素材`] : []),
-  ]
-  return { quote, chips }
-}
 // 纸张排布：单行最多 8 页，超过换网格每行最多 7 页；宽 96–200px，窄画布减列。
 const GAP = 18
 const PAD_X = 48
@@ -63,9 +21,9 @@ const SLOT_STATUS = { blank: '策划中', queued: '排队', drawing: '显影中'
 
 const useIsoLayoutEffect = typeof window === 'undefined' ? React.useEffect : React.useLayoutEffect
 
-function Sheet({ slot, index, stage, project, author, scale, Artboard }) {
+function Sheet({ slot, index, stage, payload, cardIndex, brand, scale }) {
   const { state } = slot
-  const hasFace = state === 'done'
+  const hasFace = state === 'done' && cardIndex >= 0
   const cap = state === 'drawing' ? '显影中…'
     : state === 'queued' && stage === 'draw' ? '排队'
       : slot.kindLabel
@@ -91,9 +49,13 @@ function Sheet({ slot, index, stage, project, author, scale, Artboard }) {
         <div className="ws-ng-haze" aria-hidden="true" />
         {hasFace && (
           <div className="ws-ng-face">
-            <div className="np-page-thumb-scale" style={{ transform: 'scale(' + scale + ')' }}>
-              <Artboard page={project.pages[index]} options={projectRenderBase(project, { index, total: project.pages.length, author })} />
-            </div>
+            <NewspicMiniArtboard
+              payload={payload}
+              cardIndex={cardIndex}
+              author={brand?.author || ''}
+              palette={brand?.palette || null}
+              scale={scale}
+            />
           </div>
         )}
         {state === 'failed' && (
@@ -108,26 +70,17 @@ function Sheet({ slot, index, stage, project, author, scale, Artboard }) {
   )
 }
 
-export function NewspicGenerating({ project, job, author, Artboard, busy, onBack, onCancel, onReplan, onOutlineFirst, onEditInput }) {
+export function NewspicGenerating({
+  work, runs = [], templateName = '', brand = null,
+  local = null, busy = false,
+  onBack, onCancel, onRetry, onOpenCanvas, onReplan, onOutlineFirst, onEditInput,
+}) {
   const [nowMs, setNowMs] = React.useState(() => Date.now())
   const [canvasWidth, setCanvasWidth] = React.useState(0)
   const canvasRef = React.useRef(null)
 
-  const stage = job.status === 'succeeded' ? 'done' : job.status === 'failed' ? 'planfail' : job.stage === 'designing' ? 'draw' : 'plan'
-  const planning = stage === 'plan' || stage === 'planfail'
-  const pages = project.pages ?? []
-  const activeIndices = Array.isArray(job.activeIndices) ? job.activeIndices : []
-  // 重新进入时，绘制进度可能先于页面内容返回。
-  const total = planning ? Number(job.pageCount) || 4 : Math.max(pages.length, job.pagesTotal || 0)
-  const slots = Array.from({ length: total }, (_, index) => {
-    const page = pages[index]
-    const state = planning ? 'blank'
-      : page && (page.html || stage === 'done') ? 'done'
-        : activeIndices.includes(index) ? 'drawing' : 'queued'
-    return { key: index, no: index + 1, state, heading: page?.heading, kindLabel: NEWSPIC_TEMPLATE_KINDS.find(t => t.kind === page?.kind)?.label }
-  })
-  const doneCount = slots.filter(slot => slot.state === 'done').length
-  const view = { planner: plannerSummary(job, job.templateName, project.title), error: job.error, elapsedSec: ((job.finishedAt ?? nowMs) - job.startedAt) / 1000 }
+  const view = generatingView({ work, runs, nowMs, local, templateName })
+  const { stage, slots, doneCount, total, failedCount } = view
   const ticking = stage === 'plan' || stage === 'draw'
 
   React.useEffect(() => {
@@ -147,20 +100,50 @@ export function NewspicGenerating({ project, job, author, Artboard, busy, onBack
     return () => ro.disconnect()
   }, [])
 
+  const runId = work?.jobs?.active?.runId || work?.activeRunId
+  const run = (Array.isArray(runs) ? runs : []).find(r => r?.id === runId) || null
+  // 每次轮询都是新对象：按版本 id 与内容记忆，内容没变就不重算画板、不闪兜底卡
+  const payloadKey = run ? `${run.id}:${typeof run.payload === 'string' ? run.payload : JSON.stringify(run.payload ?? null)}` : ''
+  const payload = React.useMemo(() => parseRunPayload(run), [payloadKey])
+  const payloadCards = Array.isArray(payload?.cards) ? payload.cards : []
+
+  const planning = stage === 'plan' || stage === 'planfail'
   const { cols, w } = sheetLayout(canvasWidth, total)
   const elapsed = formatElapsed(view.elapsedSec)
-  const title = job.prompt || project.title
-  const pillStatus = stage === 'planfail' ? '策划失败' : planning ? '出图' : '出图 ' + doneCount + '/' + total
-  const actions = ticking && <button type="button" className="ws-ng-pill-btn" disabled={busy} onClick={onCancel}>取消</button>
+  const remaining = total - doneCount
+  const title = work?.title || (planning ? '未命名 · 策划中' : '')
+
+  let pillStatus
+  if (stage === 'planfail') pillStatus = '策划失败'
+  else if (planning) pillStatus = '出图'
+  else if (stage === 'cancelled') pillStatus = `已取消 · 画好 ${doneCount} 页`
+  else if (stage === 'fail') pillStatus = `出图 ${doneCount}/${total} · ${failedCount} 页没画成`
+  else pillStatus = `出图 ${doneCount}/${total}`
+
+  let actions = null
+  if (stage === 'plan' || stage === 'draw') {
+    actions = <button type="button" className="ws-ng-pill-btn" onClick={() => onCancel?.()}>取消</button>
+  } else if (stage === 'fail' || stage === 'cancelled') {
+    const more = stage === 'fail' ? failedCount : remaining
+    actions = (
+      <>
+        {more > 0 && (
+          <button type="button" className="ws-ng-pill-btn is-primary" onClick={() => onRetry?.()}>
+            {stage === 'fail' ? `补画 ${more} 页` : `继续画剩下 ${more} 页`}
+          </button>
+        )}
+        <button type="button" className="ws-ng-pill-btn" onClick={() => onOpenCanvas?.()}>去画布</button>
+      </>
+    )
+  }
   const hudHidden = stage === 'done'
   const plannerShown = planning
 
   return (
     <section className="ws-ng" data-stage={stage} aria-label="生成进度">
-      <style>{css}</style>
       <header className="ws-ng-bar">
         <button type="button" className="ws-ng-back" onClick={() => onBack?.()}>← 贴图作品库</button>
-        <span className={`ws-ng-title${title ? '' : ' is-placeholder'}`}>{title}</span>
+        <span className={`ws-ng-title${work?.title ? '' : ' is-placeholder'}`}>{title}</span>
       </header>
 
       <div className="ws-ng-canvas" ref={canvasRef}>
@@ -172,9 +155,9 @@ export function NewspicGenerating({ project, job, author, Artboard, busy, onBack
                 slot={slot}
                 index={i}
                 stage={stage}
-                project={project}
-                Artboard={Artboard}
-                author={author}
+                payload={payload}
+                cardIndex={slot.card ? payloadCards.findIndex(c => c?.id === slot.card.id) : -1}
+                brand={brand}
                 scale={w / 1080}
               />
             ))}

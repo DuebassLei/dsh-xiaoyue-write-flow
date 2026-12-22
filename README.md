@@ -133,8 +133,24 @@ dsh plugin --profile desktop remove dsh-xiaoyue-write-flow
 ```bash
 npm ci
 npm run build
-npx electron-builder --win nsis    # Windows；macOS 用 --mac dmg，Linux 用 --linux AppImage
 ```
+
+再按目标平台执行 electron-builder（与 GitHub Actions 发版一致）：
+
+```bash
+# Windows（PowerShell，单行执行）
+npx electron-builder --win nsis --publish never --config.extraMetadata.main=desktop/main.cjs --config.extraMetadata.environment.DESKTOP_ACTIVATION_SEED=<种子密钥>
+
+# macOS / Linux
+npx electron-builder --mac dmg --arm64 --publish never \
+  --config.extraMetadata.main=desktop/main.cjs \
+  --config.extraMetadata.environment.DESKTOP_ACTIVATION_SEED=<种子密钥>
+npx electron-builder --linux AppImage --x64 --publish never \
+  --config.extraMetadata.main=desktop/main.cjs \
+  --config.extraMetadata.environment.DESKTOP_ACTIVATION_SEED=<种子密钥>
+```
+
+<sub>**注意**：`DESKTOP_ACTIVATION_SEED` 必须通过 `--config.extraMetadata.environment.*` 传入（与 CI 相同），它会被写进打包后 package.json 的 `environment` 字段，运行时由 `desktop/main.cjs` 读取注入。只设 shell 环境变量是无效的，漏掉这一项打出的安装包激活码校验会全部失效。种子密钥见仓库 Secrets 的 `DESKTOP_ACTIVATION_SEED`；生成激活码用 `node scripts/gen-activation.mjs`，同样读该环境变量。</sub>
 
 </details>
 

@@ -102,3 +102,36 @@ export function buildLibrarySections(items, { kind = 'all', query = '', layout =
   }).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))
   return [...sections, ...articleSections]
 }
+
+// 选图层：只取图库自有图（ref.kind === 'asset'），最新在前
+export function pickableLibraryImages(view) {
+  return (view?.items ?? [])
+    .filter(item => item.ref?.kind === 'asset')
+    .sort((a, b) => String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')))
+    .map(item => ({ id: item.ref.assetId, title: item.title ?? '', url: item.url, width: item.width ?? 0, height: item.height ?? 0 }))
+}
+
+// 贴图页是 3:4；比例差在 0.02 内直接放入，否则放入前要裁切（与画布放图同一容差）
+const NAMED_RATIOS = [[1, 1], [4, 5], [5, 4], [2, 3], [3, 2], [4, 3], [16, 9], [9, 16]]
+export function pageFitLabel(width, height) {
+  const r = width && height ? width / height : 0
+  if (!r) return { fits: false, ratio: '' }
+  if (Math.abs(r - 3 / 4) <= 0.02) return { fits: true, ratio: '3:4' }
+  const named = NAMED_RATIOS.find(([w, h]) => Math.abs(r - w / h) <= 0.02)
+  return { fits: false, ratio: named ? `${named[0]}:${named[1]}` : '' }
+}
+
+// 贴图首页 @ 候选源
+export function libraryMentionSource(view) {
+  return pickableLibraryImages(view).map(({ id, title, url }) => ({ id, title: title || '未命名素材', thumbnail: url }))
+}
+
+// 图库「绑定」弹窗的贴图目标：只列已有版本的未归档作品（草稿、待确认大纲的不列），生成中的置灰
+export function bindableNewspicWorks(works) {
+  return (works ?? [])
+    .filter(w => !w.archivedAt && w.activeRunId && w.status !== 'draft' && w.status !== 'awaiting-review')
+    .map(w => {
+      const generating = w.status === 'generating'
+      return { id: w.id, title: w.title || '未命名贴图', disabled: generating, reason: generating ? '生成中' : '' }
+    })
+}

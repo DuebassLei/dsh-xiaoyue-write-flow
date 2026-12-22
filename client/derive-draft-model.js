@@ -1,3 +1,4 @@
+import { workKey } from '../src/newspic-model.js'
 import { contentFingerprint } from '../src/content-fingerprint.js'
 import { cardContentVersion } from '../src/derive-shared.js'
 
@@ -216,4 +217,45 @@ export function summarizeCardPreviews(settledResults) {
     }
   }
   return { status: 'ready', items, failedCount: 0, error: null }
+}
+
+export function deriveWorkDraftKey(workId, runId = '') {
+  return workKey(workId, runId)
+}
+
+export function migrateLegacyDeriveDraft(deriveDrafts, { workId, runId = '', legacyArticleId = '' } = {}) {
+  const map = deriveDrafts && typeof deriveDrafts === 'object' ? deriveDrafts : {}
+  const targetKey = deriveWorkDraftKey(workId, runId)
+  if (!workId || map[targetKey]) {
+    return { drafts: map, key: targetKey, migrated: false }
+  }
+  if (!legacyArticleId) {
+    return { drafts: map, key: targetKey, migrated: false }
+  }
+  const candidates = runId
+    ? [deriveDraftKey(legacyArticleId, 'xhs', runId), deriveDraftKey(legacyArticleId, 'xhs')]
+    : [deriveDraftKey(legacyArticleId, 'xhs')]
+  const matchedKey = candidates.find(candidate => Boolean(map[candidate]))
+  if (!matchedKey) {
+    return { drafts: map, key: targetKey, migrated: false }
+  }
+  const next = { ...map, [targetKey]: map[matchedKey] }
+  delete next[matchedKey]
+  return { drafts: next, key: targetKey, migrated: true, fromKey: matchedKey }
+}
+
+export function resolveWorkDraftEntry(deriveDrafts, { workId, runId = '', legacyArticleId = '' } = {}) {
+  const { drafts, key, migrated } = migrateLegacyDeriveDraft(deriveDrafts, { workId, runId, legacyArticleId })
+  return {
+    key,
+    entry: drafts[key] ?? null,
+    drafts,
+    migrated,
+  }
+}
+
+export function hasUnsavedWorkDraft(workId, deriveDrafts) {
+  if (!workId || !deriveDrafts || typeof deriveDrafts !== 'object') return false
+  const prefix = `["newspic",${JSON.stringify(String(workId))},`
+  return Object.entries(deriveDrafts).some(([key, entry]) => key.startsWith(prefix) && Boolean(entry))
 }

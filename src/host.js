@@ -1,7 +1,7 @@
 // dsh-xiaoyue-write-flow host 半片：/dsh-xiaoyue-write-flow/* 接口。
 import { join } from 'node:path'
 
-import { setModelOverride, setModelSlotOverrides } from './ai.js'
+import { callModel, setModelOverride, setModelSlotOverrides } from './ai.js'
 
 import { removeOrphanInlineImages } from './inline-assets.js'
 
@@ -21,6 +21,9 @@ import { isSettingsPath, routeSettings } from './settings-routes.js'
 import { isStylePath, routeStyle } from './style-routes.js'
 import { isWechatPath, routeWechat } from './wechat-routes.js'
 import { isNewspicPath, routeNewspic } from './newspic-routes.js'
+import { NewspicStore } from './newspic-store.js'
+import { createDefaultPageRenderer, reconcileInterruptedWorkJobs } from './newspic-jobs.js'
+import { createDefaultOutlinePlanner } from './newspic-plan.js'
 
 import { recoverStudioJobs } from './studio-store.js'
 
@@ -49,6 +52,7 @@ import { flushPendingAssetCleanup } from './asset-cleanup.js'
 import { COVER_STYLE_TEST_JOB_TTL_MS, INLINE_STYLE_TEST_JOB_TTL_MS, MAX_COVER_STYLE_TEST_JOB_HISTORY, MAX_INLINE_STYLE_TEST_JOB_HISTORY, pruneCoverStyleTestJobs, pruneInlineStyleTestJobs } from './test-jobs.js'
 
 import { activeCoverJob, activeDiagramJob } from './active-jobs.js'
+import { activeNewspicJob, NEWSPIC_WORK_LEASE } from './wechat-jobs.js'
 import { minimaxTimeoutHint } from './job-errors.js'
 
 import { createSelectionController } from './selection.js'
@@ -62,7 +66,7 @@ export async function route(deps, req, res) {
   const prepStore = getPrepStore(deps)
   const url = new URL(req.url, 'http://local')
   const path = url.pathname.replace(/^.*\/dsh-xiaoyue-write-flow\/?/, '')
-  const snap = () => snapshotState(ctx, store, pipeline, prepStore, { selection, ownerId })
+  const snap = () => snapshotState(ctx, store, pipeline, prepStore, { selection, ownerId, newspicStore: deps.newspicStore ?? null })
   const ok = async () => json(res, 200, await snap())
   const get = req.method === 'GET'
   const patch = req.method === 'PATCH'
@@ -98,6 +102,8 @@ export async function route(deps, req, res) {
   // 其余接口按领域拆到各自的 route 模块；helpers 只保留请求级上下文，领域函数由各模块直接 import。
   const helpers = {
     json, snap, ok, prepStore, readBuffer, readJson,
+    // 作品推草稿的任务和文章一样记在内存表里，键是作品 ID；作品详情带上它，画布才能显示推送进度
+    pushJobOf: workId => activeNewspicJob(store, workId, ownerId, NEWSPIC_WORK_LEASE),
     readBody: () => readJson(
       req,
       path === 'cover-styles/analyze' || path === 'cover-styles/test-generate' || path === 'cover-styles/save' ||
@@ -198,15 +204,19 @@ export function createHandler(ctx, {
   hostLabel = 'dsh',
   saveDownload = null,
   createCloudBackend = null,
+  newspicStore = new NewspicStore(store.root),
+  callModelFn = callModel,
 } = {}) {
   const ownerId = createJobOwner()
   const selection = createSelectionController({ isolateSelection, selectionFile })
   const pipeline = new Pipeline({ ctx, store, skillsDir: join(store.root, 'skills'), fetchImpl, hostLabel, ownerId })
   const insightsStore = new JsonStore(store.root, { file: 'insights.json', empty: INSIGHTS_EMPTY })
   const versionChecker = createVersionChecker({ currentVersion: VERSION, fetchImpl })
-  const deps = { ctx, store, prepStore, pipeline, insightsStore, versionChecker, fetchImpl, selection, ownerId, hostLabel, isolateModel, saveDownload, createCloudBackend }
+  const planNewspicOutline = createDefaultOutlinePlanner({ ctx, callModelFn })
+  const renderNewspicPage = createDefaultPageRenderer({ ctx, root: store.root, callModelFn })
+  const deps = { ctx, store, prepStore, newspicStore, pipeline, insightsStore, versionChecker, fetchImpl, selection, ownerId, hostLabel, isolateModel, saveDownload, createCloudBackend, planNewspicOutline, renderNewspicPage }
   const startupReady = (async () => {
-    const [state] = await Promise.all([store.read(), prepStore.read()])
+    const [state] = await Promise.all([store.read(), prepStore.read(), reconcileInterruptedWorkJobs({ root: store.root, newspicStore }).catch(() => {})])
     for (const problem of [...store.problems, ...prepStore.problems]) {
       const warn = ctx.get('logger')?.warn
       if (typeof warn === 'function') warn(problem.message)

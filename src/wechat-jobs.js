@@ -122,7 +122,10 @@ export function isDraftJobRunning(store, articleId, ownerId = null) {
   return activeDraftJob(store, articleId, ownerId)?.status === 'running'
 }
 
-export function activeNewspicJob(store, articleId, ownerId = null) {
+// 独立作品推草稿与渲染共用作品级租约（newspic-work），两者原子互斥；文章推送仍用 newspic
+export const NEWSPIC_WORK_LEASE = 'newspic-work'
+
+export function activeNewspicJob(store, articleId, ownerId = null, scope = 'newspic') {
   const map = newspicJobMap(store)
   const local = map.get(articleId)
   if (local) {
@@ -132,8 +135,9 @@ export function activeNewspicJob(store, articleId, ownerId = null) {
       return publicDraftJob(local)
     }
   }
-  const remote = readActiveJobLeaseSync(store?.root, articleId, 'newspic', ownerId)
-  if (!remote) return null
+  const remote = readActiveJobLeaseSync(store?.root, articleId, scope, ownerId)
+  // 作品级租约也可能是渲染任务持有：只把推送当成推送进度
+  if (!remote || remote.kind !== 'newspic') return null
   return {
     id: remote.jobId,
     kind: 'newspic',
@@ -158,8 +162,8 @@ export function activeNewspicJob(store, articleId, ownerId = null) {
   }
 }
 
-export function isNewspicJobRunning(store, articleId, ownerId = null) {
-  return activeNewspicJob(store, articleId, ownerId)?.status === 'running'
+export function isNewspicJobRunning(store, articleId, ownerId = null, scope = 'newspic') {
+  return activeNewspicJob(store, articleId, ownerId, scope)?.status === 'running'
 }
 
 export async function parseNewspicZipPayload(zipBuffer) {
@@ -230,6 +234,8 @@ export async function parseNewspicZipPayload(zipBuffer) {
 export async function startWechatNewspicJob(deps, {
   article = null,
   ownerKey = null,
+  leaseScope = 'newspic',
+  leaseKey = null,
   receiptWriter = null,
   receiptsCleaner = null,
   runId = '',
@@ -244,10 +250,11 @@ export async function startWechatNewspicJob(deps, {
   const { store, fetchImpl, ownerId = null, hostLabel = 'dsh' } = deps
   // 项目模式：article 为空，ownerKey 形如 project:<id>，回执由 receiptWriter 写入贴图项目存储。
   const mapKey = ownerKey || article?.id
+  const leaseOwnerKey = leaseKey || mapKey
   const map = newspicJobMap(store)
   const existing = map.get(mapKey)
   if (existing?.status === 'running') return existing
-  const remote = readActiveJobLeaseSync(store?.root, mapKey, 'newspic', ownerId)
+  const remote = readActiveJobLeaseSync(store?.root, leaseOwnerKey, leaseScope, ownerId)
   if (remote) {
     throw Object.assign(new Error(busyLeaseMessage(remote, '推送公众号贴图')), { status: 409 })
   }
@@ -267,7 +274,7 @@ export async function startWechatNewspicJob(deps, {
   const jobId = randomUUID()
   const now = Date.now()
   const leaseHandle = store?.root
-    ? acquireJobLeaseSync(store.root, mapKey, 'newspic', {
+    ? acquireJobLeaseSync(store.root, leaseOwnerKey, leaseScope, {
       ownerId,
       host: hostLabel,
       label: '推送公众号贴图',

@@ -35,7 +35,8 @@ import { readSettings } from './settings.js'
 import { readStyleState } from './writing-style.js'
 import { alpineReferenceFor } from './xhs-alpine-layouts.js'
 import { synthesizeCardHtml } from '../client/xhs-card-html.js'
-import { resolveXhsLayoutStyle, isStandardShanshui, resolveStyleDefaultTweaks, resolveXhsRunStyleMeta, resolveXhsStyleKit } from './xhs-style-kits.js'
+import { resolveXhsLayoutStyle, isStandardShanshui, resolveStyleDefaultTweaks, resolveXhsRunStyleMeta, resolveXhsStyleKit, resolveKitDeckStyle, resolveXhsDesignPromptOption } from './xhs-style-kits.js'
+import { QRCODE_RESERVE_PX, resolveBrandElementsForPage } from './newspic-brand.js'
 import {
   buildStage1TemplateChannel,
   buildTemplatePageGuide,
@@ -55,11 +56,11 @@ const XHS_SINGLE_CARD_TIMEOUT_MS = 240_000
 const XHS_STAGE2_CARD_TIMEOUT_MS = 120_000
 const XHS_STAGE2_CONCURRENCY = 3
 
-async function callModelWithRateLimitRetry(ctx, opts, { maxRetries = 2, baseDelayMs = 2000 } = {}) {
+async function callModelWithRateLimitRetry(ctx, opts, { maxRetries = 2, baseDelayMs = 2000, callModelFn = callModel } = {}) {
   let lastErr = null
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
-      return await callModel(ctx, opts)
+      return await callModelFn(ctx, opts)
     } catch (err) {
       lastErr = err
       if (attempt >= maxRetries || !isRateLimitError(err) || opts?.signal?.aborted) {
@@ -722,13 +723,13 @@ function buildXhsBatchCardsPrompt({ article, prepared, deck, batchIndices, userI
 }
 
 
-function buildSingleCardRedesignPrompt({ article, blocks, images, deck, cardIndex, cardPrompt = '', referenceImages = [], reason = '', skill = '' }) {
+function buildSingleCardRedesignPrompt({ article, blocks, images, deck, cardIndex, cardPrompt = '', referenceImages = [], reason = '', skill = '', hasOriginalImages = false }) {
   const targetCard = deck.cards[cardIndex]
   const templateSnapshot = deck.templateSnapshot || null
   const isPersonal = deck.mode === 'personal' || Boolean(templateSnapshot)
   const free = isPersonal || !keywordLayoutStyle(deck.designPrompt, deck.mode)
   const includeSamples = free || (reason && !targetCard.html)
-  const styleKit = isPersonal ? null : resolveXhsStyleKit(deck.designPrompt || cardPrompt, deck.artDirection, { mode: deck.mode })
+  const styleKit = isPersonal ? null : resolveXhsStyleKit(deck.designPrompt || cardPrompt, deck.artDirection, { mode: deck.mode, kitId: deck.kitId })
   const cleanRefImages = Array.isArray(referenceImages) ? referenceImages : []
   const seenForbidden = new Set()
   const forbiddenTopologies = []
@@ -779,7 +780,7 @@ function buildSingleCardRedesignPrompt({ article, blocks, images, deck, cardInde
   const scopedImages = selectArticleImagesForCards(images, [effectiveTargetCard], { styleKitId: styleKit?.id })
   const templatePageGuide = templateSnapshot
     ? buildTemplatePageGuide(templateSnapshot, effectiveTargetCard, {
-      hasImage: Boolean(effectiveTargetCard.imageUrl || scopedImages.length > 0),
+      hasImage: Boolean(hasOriginalImages || effectiveTargetCard.imageUrl || scopedImages.length > 0),
     })
     : null
   const user = JSON.stringify({
@@ -886,7 +887,7 @@ function buildSingleCardRetryInstruction(failure) {
   return '上一轮输出不完整、被截断、超出 CSS 预算或未能提取到完整闭合的 <xhs-card> HTML。请精简重复 SVG 节点（优先用 <defs><pattern>）、将 <xhs-page-style> 精简到 ≤ 800 字符或直接省略，优先输出完整闭合的 <xhs-card>...</xhs-card>，不要把 CSS 写进卡片正文。'
 }
 
-async function runSingleCardModelCall(ctx, prompt, { maxTokens = 12288, retryMaxTokens = 16384, images = [], onImageFallback, visionSupport, attachmentCache, diagnostics = null } = {}) {
+async function runSingleCardModelCall(ctx, prompt, { maxTokens = 12288, retryMaxTokens = 16384, images = [], onImageFallback, visionSupport, attachmentCache, diagnostics = null, callModelFn = callModel } = {}) {
   let lastFailure = null
   for (let attempt = 0; attempt < 2; attempt++) {
     const attemptMaxTokens = attempt === 0 ? maxTokens : Math.max(maxTokens, retryMaxTokens)
@@ -909,7 +910,7 @@ async function runSingleCardModelCall(ctx, prompt, { maxTokens = 12288, retryMax
         task: 'derive-xhs-card',
         maxTokens: attemptMaxTokens,
         signal,
-      })
+      }, { callModelFn })
     } catch (err) {
       if (signal.aborted) {
         throw fail(`单页卡片生成超过 ${XHS_SINGLE_CARD_TIMEOUT_MS / 1000} 秒仍未完成，已停止本次请求。请重试，或切换响应更快的模型。`, 504)
@@ -2636,4 +2637,116 @@ export function derivativesView(article) {
         stale: item.sourceHash !== currentHash,
       }
     })
+}
+
+// ===== 独立贴图作品（work）单页出图 =====
+
+/**
+ * 独立贴图作品的整套风格：把大纲里冻结的选择解析成渲染参数。
+ * deckStyle：个人模板 > 内置风格推荐 > 策划产出 > editorial（不退回 tech，否则配色与底纹按工程风兜底）。
+ * tweaks：个人模板按模板编译；内置风格的默认配色压过策划配色；智能匹配用策划配色。
+ */
+export function newspicDeckStyle(outline) {
+  const templateSnapshot = outline?.templateSnapshot || null
+  const kitId = templateSnapshot ? null : (outline?.kit || null)
+  const mode = templateSnapshot ? 'personal' : kitId ? 'kit' : 'auto'
+  const designPrompt = kitId ? (resolveXhsDesignPromptOption(kitId).designPrompt || '') : ''
+  const artDirection = outline?.artDirection && typeof outline.artDirection === 'object' ? structuredClone(outline.artDirection) : null
+  const planned = outline?.tweaks && typeof outline.tweaks === 'object' ? outline.tweaks : null
+  let tweaks = planned ? { ...planned } : null
+  let customCss = ''
+  if (templateSnapshot) {
+    tweaks = compileEffectivePersonalTweaks(templateSnapshot, null).effectiveTweaks
+    customCss = mergeTemplateSharedCss(templateSnapshot, '')
+  } else if (kitId) {
+    const kitTweaks = resolveStyleDefaultTweaks(designPrompt, artDirection, { mode, kitId })
+    if (kitTweaks) tweaks = { ...(tweaks || {}), ...kitTweaks }
+  }
+  const deckStyle = templateSnapshot?.spec?.deckStyle
+    || resolveKitDeckStyle(kitId)
+    || (XHS_DECK_STYLES.includes(outline?.deckStyle) ? outline.deckStyle : null)
+    || 'editorial'
+  return {
+    mode,
+    kitId,
+    ...(kitId ? { styleId: kitId } : {}),
+    designPrompt,
+    templateSnapshot,
+    deckStyle,
+    artDirection,
+    customCss,
+    ...(tweaks ? { tweaks } : {}),
+  }
+}
+
+function newspicBrandPrompt(brand, isLast, pageId = null, pageIds = []) {
+  const hasQr = resolveBrandElementsForPage(brand, pageId, pageIds).some(el => el?.kind === 'qrcode')
+  const qrReserve = hasQr ? `本页右下角约 ${QRCODE_RESERVE_PX}×${QRCODE_RESERVE_PX}px 区域由系统放品牌二维码，不要在那里放文字、图片或重要内容。` : ''
+  if (!brand?.name) return qrReserve
+  return qrReserve + [
+    `品牌：${brand.name}`,
+    brand.signature ? `署名 ${brand.signature}` : '',
+    brand.colorMode && brand.colorMode !== 'follow-template' && brand.primaryColor ? `品牌主色 ${brand.primaryColor}${brand.accentColor ? `、辅色 ${brand.accentColor}` : ''}` : '',
+    isLast && brand.cta ? `本页可放行动引导「${brand.cta}」` : '',
+  ].filter(Boolean).join('，') + '。品牌 Logo、头像与二维码由系统固定注入，不要自绘或编造。'
+}
+
+export async function renderNewspicCardWithModel(ctx, { work, outline, index, root = null, callModelFn = callModel, cardPrompt = '' } = {}) {
+  const prompt = await buildNewspicCardPrompt({ work, outline, index, root, cardPrompt })
+  const diagnostics = {}
+  const parsed = await runSingleCardModelCall(ctx, prompt, { callModelFn, diagnostics })
+  if (!parsed?.html) {
+    throw fail(`第 ${index + 1} 页设计失败：${diagnostics.failure?.label || '模型未给出合法卡片'}。${diagnostics.failure?.hint || ''}`, 502)
+  }
+  return { html: parsed.html, pageCss: parsed.pageCss || '' }
+}
+
+// 独立作品单页提示词：模型调用与 Antigravity 协作共用同一份
+export async function buildNewspicCardPrompt({ work, outline, index, root = null, cardPrompt: userCardPrompt = '' } = {}) {
+  const pages = Array.isArray(outline?.pages) ? outline.pages : []
+  const page = pages[index]
+  if (!page) throw fail('大纲中不存在该页', 400)
+  const style = newspicDeckStyle(outline)
+  const deck = {
+    cards: pages.map(p => ({
+      kind: p.kind,
+      heading: p.heading,
+      body: p.body,
+      lines: String(p.body || '').split(/\n+/).map(s => s.trim()).filter(Boolean),
+      emphasis: p.emphasis || '',
+      layoutArchetype: p.layoutArchetype || p.kind,
+      html: '',
+    })),
+    ...style,
+  }
+  const refs = Array.isArray(work?.input?.refs) ? work.input.refs : []
+  // 本页绑定的原图由系统放入：让模型在版面里留出图位，而不是出完图后硬塞到末尾
+  const originalCount = (Array.isArray(page.assetIds) ? page.assetIds : [])
+    .filter(id => refs.some(r => (r?.id === id || r?.hash === id) && r?.hash)).length
+  const blocks = [
+    { id: 'request', text: String(work?.input?.prompt ?? '').trim() },
+    ...refs
+      .filter(r => Array.isArray(r?.roles) && r.roles.includes('content'))
+      .map(r => ({ id: String(r.id ?? ''), text: String(r.extractedText ?? r.text ?? '').trim() })),
+  ].filter(b => b.text)
+  const cardPrompt = [
+    userCardPrompt ? `用户对这一页的想法（优先落实）：${userCardPrompt}` : '',
+    page.designIntent,
+    page.emphasis ? `本页强调：${page.emphasis}` : '',
+    originalCount
+      ? `本页有 ${originalCount} 张用户原图，由系统放入：在版面里给图留出醒目的位置，在放图处输出 <figure class="ws-original-slot"></figure>（每张一个，里面不要写内容），图片会按原比例填进去。`
+      : '',
+    newspicBrandPrompt(outline?.brandSnapshot, index === pages.length - 1, page.id, pages.map(p => p.id)),
+  ].filter(Boolean).join('\n')
+  const skill = await loadSkill('repurpose-xhs', root ? join(root, 'skills') : undefined).catch(() => '')
+  return buildSingleCardRedesignPrompt({
+    article: { title: outline?.title || work?.title || '' },
+    blocks,
+    images: [],
+    deck,
+    cardIndex: index,
+    cardPrompt,
+    skill,
+    hasOriginalImages: originalCount > 0,
+  })
 }

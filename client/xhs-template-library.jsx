@@ -1,6 +1,9 @@
 import React from 'react'
 import { createPortal } from 'react-dom'
+import { hasPersonalTemplateSource, locatePersonalTemplateSource } from './newspic-template-model.js'
 import { apiUrl } from './runtime.js'
+
+export { hasPersonalTemplateSource, locatePersonalTemplateSource }
 
 const ROLE_LABELS = {
   cover: '封面',

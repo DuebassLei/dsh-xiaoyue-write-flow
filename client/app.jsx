@@ -8,7 +8,7 @@ import { coverStylePreviews } from './cover-style-previews.js'
 import React from 'react'
 import { cardMarkdown, emphasisFormats, formatSelection, insertFormats } from './editor-format.js'
 import { clipboardToMarkdownTable } from './clipboard-table.js'
-import { NewspicStudio } from './newspic-studio.jsx'
+import { NewspicHomeView } from './newspic-home.jsx'
 import { ColophonSlipModal } from './colophon-slip.jsx'
 import { act, checkCloudBannerOnStartup, confirmAction, copyDetectionText, copyMarkdown, copyText, countCurrentParagraphDrafts, deleteArticle, deleteArchivedMany, deleteCustomCoverStyle, dismissCloudBanner, getState, loadCoverStyles, loadInlineStyles, loadInsights, loadLayout, loadRevisions, loadSettings, loadVersion, mutateGrowth, openColophonSlip, openCustomCoverStyleWizard, openStyleWizard, previewMarkdownReimport, refresh, reimportMarkdown, rememberArticleView, rememberLayoutPreview, replaceArticleText, retryAssetCleanup, runCloudBannerAction, setQuickCaptureOpen, setState, toast, uploadImage, uploadReport, useAllTimeReads, useStudio } from './state.js'
 import { describeCloudBanner } from './cloud-sync-model.js'
@@ -5974,7 +5974,7 @@ export function Studio({ onOpenPlugin }) {
     surfaceKey = paperHome ? 'paper-home' : `paper-doc:${data.current?.id ?? 'empty'}`
   }
   else if (item.id === 'images') content = <LibraryView />
-  else if (item.id === 'newspic') content = <NewspicStudio />
+  else if (item.id === 'newspic') content = <NewspicHomeView data={data} />
   else if (item.id === 'knowledge') content = <KnowledgeView />
   else if (item.id === 'studio') content = <StudioView data={data} promptItem={promptItem} />
   else if (item.id === 'prompts') content = <PromptLibrary onStudio={entry => { setPromptItem(entry); setState({ module: 'studio' }) }} />

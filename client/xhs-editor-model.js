@@ -27,6 +27,23 @@ export function hasSameAccountNewspic(run, mpAppId = '') {
   return !saved.appId
 }
 
+/**
+ * 独立作品的推送回执记在 work.deliveries（按版本、账号），而画布的增量复用读 run.wechatNewspic：
+ * 取该版本最近一次成功推送的回执给画布用。旧文章迁移来的 legacy 回执服务端不能原地更新，不拿来复用。
+ */
+export function workRunNewspicReceipt(work, runId) {
+  const latest = Object.values(work?.deliveries ?? {})
+    .filter(d => d?.runId === runId && d.mediaId && !d.legacy && d.status === 'succeeded')
+    .sort((a, b) => String(b.pushedAt ?? '').localeCompare(String(a.pushedAt ?? '')))[0]
+  if (!latest) return null
+  return {
+    mediaId: latest.mediaId,
+    appId: latest.appId ?? null,
+    pushedAt: latest.pushedAt ?? null,
+    cards: Array.isArray(latest.cardReceipts) ? latest.cardReceipts : [],
+  }
+}
+
 export function newspicActionLabel(run, mpAppId = '') {
   return hasSameAccountNewspic(run, mpAppId) ? '更新贴图' : '推送贴图'
 }

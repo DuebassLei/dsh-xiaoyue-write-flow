@@ -1,6 +1,7 @@
 // 排期页：左边周清单，右边待排坞，拖拽即排期。公众号发布是手动的，这里只管排哪天、够不够格发、发完标记。
 import React from 'react'
-import { act, fetchMonthStats, openColophonSlip, openPrepBag, prepAct, setState, toast, useAllTimeReads, useStudio } from './state.js'
+import { act, fetchMonthStats, openColophonSlip, openPrepBag, prepAct, setState, toast, useAllTimeReads, useStudio, workScheduleAct } from './state.js'
+import { isWorkEntry } from './schedule-entry.js'
 import { primeCraftAudio } from './sound-craft.js'
 import { addDays, atOn, dayKey, mondayOf, parseDay } from '../src/schedule-time.js'
 import { cleanDisplayTitle } from '../src/article.js'
@@ -156,7 +157,7 @@ function SchedulePicker({ data, picker, onClose, onSave, onSaved }) {
   const [id, setId] = React.useState(picker.id ?? dock[0]?.id ?? '')
   const [day, setDay] = React.useState(picker.day)
   const [selectionMessage, setSelectionMessage] = React.useState('')
-  const chosen = data.articles.find(a => a.id === id)
+  const chosen = data.articles.find(a => a.id === id) ?? (data.newspicSchedules ?? []).find(a => a.id === id)
   const dockKey = dock.map(a => a.id).join('\u0001')
   React.useEffect(() => {
     if (picker.id && (!chosen || chosen.archivedAt || chosen.publishedAt)) {
@@ -332,10 +333,14 @@ export function ScheduleView({ data }) {
   const dock = active.filter(a => !a.scheduledFor && !a.publishedAt)
   const scheduled = active.filter(a => a.scheduledFor && !a.publishedAt)
   const placeholders = Array.isArray(data.prepPlaceholders) ? data.prepPlaceholders : []
-  const week = buildWeek({ articles: data.articles, placeholders, weekKey, now })
-  const month = buildMonth({ articles: data.articles, placeholders, monthKey, now })
+  const newspicSchedules = Array.isArray(data.newspicSchedules) ? data.newspicSchedules : []
+  const calendarItems = [...data.articles, ...newspicSchedules]
+  const workEntries = newspicSchedules.filter(s => !s.archivedAt)
+  const findEntry = id => active.find(a => a.id === id) ?? workEntries.find(s => s.id === id)
+  const week = buildWeek({ articles: calendarItems, placeholders, weekKey, now })
+  const month = buildMonth({ articles: calendarItems, placeholders, monthKey, now })
   // 提示文案说的是「之前的周」：看过去的周时别处的过点稿可能在之后，就不提示。
-  const elsewhere = week.isPast ? null : overdueElsewhere({ articles: data.articles, placeholders, weekKey, now })
+  const elsewhere = week.isPast ? null : overdueElsewhere({ articles: calendarItems, placeholders, weekKey, now })
   const relation = week.isCurrent ? '本周' : weekKey === dayKey(addDays(parseDay(currentWeekKey), 7)) ? '下周' : weekKey === dayKey(addDays(parseDay(currentWeekKey), -7)) ? '上周' : null
   const weekWord = week.isCurrent ? '这周' : relation === '下周' ? '下周' : '那周'
   const { counts } = week
@@ -344,7 +349,10 @@ export function ScheduleView({ data }) {
     cardLocks.current.add(id)
     try { return await action() } finally { cardLocks.current.delete(id) }
   }
-  const saveSchedule = (id, at) => withCardLock(id, () => act('schedule/set', { id, at }))
+  const saveSchedule = (id, at) => withCardLock(id, () => {
+    const work = workEntries.find(s => s.id === id)
+    return work ? workScheduleAct('reschedule', work, { at }) : act('schedule/set', { id, at })
+  })
   const savePlaceholderDate = (placeholder, newDay) => withCardLock(placeholder.id, async () => {
     const res = await prepAct('prep/bags/update', { id: placeholder.id, targetDate: newDay })
     if (!res?.bag) return false
@@ -383,6 +391,11 @@ export function ScheduleView({ data }) {
     setState({ scheduleLocateId: null })
   }, [scheduleLocateId])
   const savePublication = (draft, at) => withCardLock(draft.id, async () => {
+    if (isWorkEntry(draft)) {
+      if (!await workScheduleAct('publish', draft, { at })) return false
+      toast('已记录发表时间')
+      return true
+    }
     const isFirstPublish = !draft.publishedAt
     const path = isFirstPublish ? 'articles/publish' : 'articles/correct-publish'
     if (!await act(path, { id: draft.id, at })) return false
@@ -438,12 +451,12 @@ export function ScheduleView({ data }) {
       document.removeEventListener('keydown', escape)
     }
   }, [draggingId])
-  const draggingDraft = draggingId ? active.find(a => a.id === draggingId) : null
+  const draggingDraft = draggingId ? findEntry(draggingId) : null
   const dropTime = draggingDraft?.scheduledFor ? timeLabel(draggingDraft.scheduledFor) : '20:00'
   const dragOrigin = draggingDraft?.scheduledFor ? safeDayKey(draggingDraft.scheduledFor) : null
   const dropOnDay = async (id, key) => {
     dragEnd()
-    const draft = active.find(a => a.id === id)
+    const draft = findEntry(id)
     if (!draft || draft.publishedAt || pending) return
     if (draft.scheduledFor && dayKey(new Date(draft.scheduledFor)) === key) return
     const old = draft.scheduledFor ? new Date(draft.scheduledFor) : null
@@ -457,12 +470,16 @@ export function ScheduleView({ data }) {
   }
   const dropOnDock = async id => {
     dragEnd()
-    const draft = active.find(a => a.id === id)
+    const draft = findEntry(id)
     if (!draft?.scheduledFor || pending) return
-    if (await withCardLock(id, () => act('schedule/clear', { id }))) toast('已移回待排')
+    const cleared = await withCardLock(id, () => isWorkEntry(draft) ? workScheduleAct('unschedule', draft) : act('schedule/clear', { id }))
+    if (cleared) toast(isWorkEntry(draft) ? '已取消排期' : '已移回待排')
   }
   const [overExpanded, setOverExpanded] = React.useState(false)
-  const unschedule = draft => withCardLock(draft.id, async () => { if (await act('schedule/clear', { id: draft.id })) toast('已取消排期，回到待排') })
+  const unschedule = draft => withCardLock(draft.id, async () => {
+    if (isWorkEntry(draft)) { if (await workScheduleAct('unschedule', draft)) toast('已取消排期'); return }
+    if (await act('schedule/clear', { id: draft.id })) toast('已取消排期，回到待排')
+  })
   const unpublishDraft = draft => withCardLock(draft.id, async () => { if (await act('articles/unpublish', { id: draft.id })) toast('已撤销发布标记') })
   const pickFor = draft => setPicker({ id: draft.id, day: draft.scheduledFor ? dayKey(new Date(draft.scheduledFor)) : todayKey })
   const publish = draft => setPublishDraft(draft)

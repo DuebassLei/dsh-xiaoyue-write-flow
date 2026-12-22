@@ -1,8 +1,10 @@
 import React from 'react'
+import { Check, Copy } from 'lucide-react'
 import { parseInline, parseKnowledgeMarkdown } from './knowledge-markdown.js'
 import { highlightCode } from './knowledge-highlight.js'
 import { buildOutlineTree, visibleOutlineRows } from './knowledge-outline.js'
 import { apiUrl } from './runtime.js'
+import { copyText } from './state.js'
 
 function renderInline(tokens, keyPrefix) {
   return tokens.map((token, index) => {
@@ -32,6 +34,34 @@ function renderInline(tokens, keyPrefix) {
 
 function alignStyle(align) {
   return align ? { textAlign: align } : undefined
+}
+
+// 预览态代码块：右上角复制按钮，点击后短暂显示「已复制」反馈。
+function CodeBlock({ text, lang }) {
+  const [copied, setCopied] = React.useState(false)
+  const timer = React.useRef(null)
+  React.useEffect(() => () => clearTimeout(timer.current), [])
+  const tokens = React.useMemo(() => highlightCode(text, lang), [text, lang])
+  const copy = () => {
+    void copyText(text, '代码已复制')
+    setCopied(true)
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => setCopied(false), 1600)
+  }
+  return <div className="kb-code-block">
+    <pre data-lang={lang || undefined}>
+      <code className={lang ? `language-${lang}` : undefined}>
+        {tokens.map((token, index) => token.type === 'plain'
+          ? token.value
+          : <span key={index} className={`kb-tok-${token.type}`}>{token.value}</span>)}
+      </code>
+    </pre>
+    <button type="button" className="kb-code-copy" title="复制代码" aria-label="复制代码"
+      aria-pressed={copied} onClick={copy}>
+      {copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+      <span>{copied ? '已复制' : '复制'}</span>
+    </button>
+  </div>
 }
 
 function renderListItems(items, key) {
@@ -64,17 +94,9 @@ function renderBlock(block, key) {
       return React.createElement(`h${block.level}`, { key }, renderInline(parseInline(block.text), key))
     case 'paragraph':
       return <p key={key}>{renderInline(parseInline(block.text), key)}</p>
-    case 'code': {
+    case 'code':
       // 零依赖词法高亮：把代码切成带类型的片段，拼回后与原文本逐字符一致。
-      const tokens = highlightCode(block.text, block.lang)
-      return <pre key={key} data-lang={block.lang || undefined}>
-        <code className={block.lang ? `language-${block.lang}` : undefined}>
-          {tokens.map((token, index) => token.type === 'plain'
-            ? token.value
-            : <span key={index} className={`kb-tok-${token.type}`}>{token.value}</span>)}
-        </code>
-      </pre>
-    }
+      return <CodeBlock key={key} text={block.text} lang={block.lang} />
     case 'quote':
       return <blockquote key={key}>
         {block.blocks.map((child, index) => renderBlock(child, `${key}-${index}`))}
