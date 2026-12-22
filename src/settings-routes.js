@@ -74,7 +74,12 @@ export async function routeSettings(deps, req, res, path, url, helpers) {
       // 桌面端自定义文本模型接入：草稿里填了就用草稿值，没填用已保存的。
       // 复用生图接口的连通性测试（同一个 /models 协议），但文案面向聊天模型。
       const settings = await readSettings(store.root)
-      const pick = (field) => typeof body[field] === 'string' && body[field].trim() ? body[field].trim() : settings[field]
+      const profile = typeof body.profileId === 'string'
+        ? settings.llmProfiles?.find(item => item.id === body.profileId)
+        : null
+      const pick = (field) => typeof body[field] === 'string' && body[field].trim()
+        ? body[field].trim()
+        : (profile?.[field] ?? settings[field])
       const baseUrl = pick('llmBaseUrl')
       const apiKey = pick('llmApiKey')
       if (!baseUrl || !apiKey) throw Object.assign(new Error('请先填写自定义模型接口的地址和 API Key。'), { status: 400 })

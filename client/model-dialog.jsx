@@ -50,180 +50,108 @@ export function RadioMark({ selected, saving }) {
 // 自定义接入：桌面端/独立运行时的文本模型配置面板。地址 + API Key + 模型名存进设置，
 // 保存后立即热生效并重新拉取模型列表；「获取模型」用 /models 协议探一次连通性。
 function CustomLlmPanel({ settings, onRefresh }) {
-  const [baseUrl, setBaseUrl] = React.useState(settings?.llmBaseUrl ?? '')
+  const publicProfiles = Array.isArray(settings?.llmProfiles) ? settings.llmProfiles : []
+  const [profiles, setProfiles] = React.useState(publicProfiles)
+  const [activeId, setActiveId] = React.useState(settings?.llmActiveId ?? '')
+  const [editingId, setEditingId] = React.useState(publicProfiles[0]?.id ?? '')
+  const [name, setName] = React.useState('')
+  const [baseUrl, setBaseUrl] = React.useState('')
   const [apiKey, setApiKey] = React.useState('')
-  const [model, setModel] = React.useState(settings?.llmModel ?? '')
+  const [model, setModel] = React.useState('')
   const [probing, setProbing] = React.useState(false)
   const [saving, setSaving] = React.useState(false)
   const [probeNote, setProbeNote] = React.useState(null)
   const [models, setModels] = React.useState([])
   const [showKey, setShowKey] = React.useState(false)
-
   const busy = probing || saving
-  const dirty = apiKey.trim() !== '' || model !== (settings?.llmModel ?? '') || baseUrl.trim() !== (settings?.llmBaseUrl ?? '')
+  const current = profiles.find(item => item.id === editingId)
 
-  const apply = async patch => {
-    if (busy) return
-    setSaving(true)
-    const ok = await saveSettings(patch)
-    if (!ok) {
-      setSaving(false)
-      return
-    }
+  const loadProfile = profile => {
+    setEditingId(profile?.id ?? '')
+    setName(profile?.name ?? '')
+    setBaseUrl(profile?.baseUrl ?? '')
     setApiKey('')
-    setShowKey(false)
+    setModel(profile?.model ?? '')
+    setProbeNote(null); setModels([]); setShowKey(false)
+  }
+  React.useEffect(() => {
+    setProfiles(publicProfiles)
+    setActiveId(settings?.llmActiveId ?? '')
+    if (publicProfiles.length && !publicProfiles.some(item => item.id === editingId)) loadProfile(publicProfiles[0])
+  }, [settings?.llmProfiles, settings?.llmActiveId])
+  React.useEffect(() => {
+    if (!current && profiles.length) loadProfile(profiles[0])
+  }, [profiles])
+
+  const makeProfile = () => ({
+    id: editingId || `llm-${Date.now()}`,
+    name: name.trim() || '模型配置',
+    baseUrl: baseUrl.trim(),
+    model: model.trim(),
+    ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
+  })
+  const save = async ({ activate = false } = {}) => {
+    if (busy) return
+    const item = makeProfile()
+    const next = profiles.some(profile => profile.id === item.id)
+      ? profiles.map(profile => profile.id === item.id ? { ...profile, ...item } : profile)
+      : [...profiles, item]
+    setSaving(true)
+    const ok = await saveSettings({ llmProfiles: next, llmActiveId: activate ? item.id : activeId })
     setSaving(false)
-    setProbeNote(null)
-    // 保存成功后让上层重新拉取模型列表（自定义接入提供方要能选）
-    if (onRefresh) onRefresh()
+    if (ok) {
+      setApiKey(''); setShowKey(false); setProbeNote(null)
+      setProfiles(next); if (activate) setActiveId(item.id)
+      if (onRefresh) onRefresh()
+    }
   }
-
-  const buildPatch = () => {
-    const patch = { llmBaseUrl: baseUrl.trim(), llmModel: model.trim() }
-    // Key 留空表示沿用已保存的，不能传空串把已存的 Key 清掉
-    if (apiKey.trim()) patch.llmApiKey = apiKey.trim()
-    return patch
+  const add = () => {
+    const id = `llm-${Date.now()}`
+    const item = { id, name: '新模型配置', baseUrl: '', model: '', keySet: false }
+    setProfiles(prev => [...prev, item]); loadProfile(item)
   }
-
+  const remove = async profile => {
+    if (busy || !profile) return
+    const next = profiles.filter(item => item.id !== profile.id)
+    const nextActive = profile.id === activeId ? (next[0]?.id ?? '') : activeId
+    setSaving(true)
+    const ok = await saveSettings({ llmProfiles: next, llmActiveId: nextActive })
+    setSaving(false)
+    if (ok) { setProfiles(next); setActiveId(nextActive); loadProfile(next[0] ?? {}); if (onRefresh) onRefresh() }
+  }
   const probe = async () => {
     if (busy) return
-    setProbing(true)
-    setProbeNote(null)
-    setModels([])
-    const patch = {}
+    setProbing(true); setProbeNote(null); setModels([])
+    const patch = { profileId: editingId }
     if (baseUrl.trim()) patch.llmBaseUrl = baseUrl.trim()
     if (apiKey.trim()) patch.llmApiKey = apiKey.trim()
     const result = await listLlmCompatModels(patch)
     setProbing(false)
-    if (result?.error) {
-      setProbeNote({ kind: 'bad', text: result.error })
-      return
-    }
-    if (result?.unsupported) {
-      setProbeNote({ kind: 'ok', text: '接口连通，但这个接口不提供模型列表，请手动填写「模型名」。' })
-      return
-    }
+    if (result?.error) return setProbeNote({ kind: 'bad', text: result.error })
+    if (result?.unsupported) return setProbeNote({ kind: 'ok', text: '接口连通，但不提供模型列表，请手动填写模型名。' })
     const found = Array.isArray(result?.models) ? result.models : []
-    if (!found.length) {
-      setProbeNote({ kind: 'bad', text: '接口连通，但没有返回任何模型。' })
-      return
-    }
-    setModels(found)
-    setProbeNote({ kind: 'ok', text: `接口连通，拉到 ${result.count ?? found.length} 个模型，点下方任一款即可填入模型名。` })
+    if (!found.length) return setProbeNote({ kind: 'bad', text: '接口连通，但没有返回任何模型。' })
+    setModels(found); setProbeNote({ kind: 'ok', text: `接口连通，拉到 ${result.count ?? found.length} 个模型。` })
   }
-
-  return (
-    <div className="ws-md-ledger">
-      <section className="ws-md-sec" aria-label="自定义模型接入">
-        <header className="ws-md-sec-head">
-          <h3>
-            <span className="ws-md-sec-mark" aria-hidden="true">
-              <DialogIcon name="terminal" size={13} />
-            </span>
-            <span>自定义接入</span>
-          </h3>
-          <span className="ws-md-sec-count">{settings?.llmKeySet ? '已配置' : '未配置'}</span>
-        </header>
-        <div className="ws-md-custom">
-          <p className="ws-md-custom-note">
-            接入任意 OpenAI 兼容协议的模型服务（如 DeepSeek、Kimi、OpenRouter、本地 Ollama 等）。保存后立即生效，打包的桌面端不再依赖启动时的环境变量。
-          </p>
-          <label className="ws-md-custom-field">
-            <span>接口地址（Base URL）</span>
-            <input
-              type="text"
-              value={baseUrl}
-              readOnly={busy}
-              spellCheck={false}
-              autoComplete="off"
-              placeholder="https://api.deepseek.com/v1"
-              onChange={event => setBaseUrl(event.target.value)}
-            />
-          </label>
-          <label className="ws-md-custom-field">
-            <span>API Key</span>
-            <span className="ws-md-custom-key">
-              <input
-                type={showKey ? 'text' : 'password'}
-                value={apiKey}
-                readOnly={busy}
-                spellCheck={false}
-                autoComplete="off"
-                placeholder={settings?.llmKeySet ? '已设置（留空则保持不变）' : 'sk-…'}
-                onChange={event => setApiKey(event.target.value)}
-              />
-              <button
-                type="button"
-                className="ws-md-custom-eye"
-                aria-label={showKey ? '隐藏 Key' : '显示 Key'}
-                onClick={() => setShowKey(prev => !prev)}
-              >
-                <DialogIcon name={showKey ? 'eyeOff' : 'eye'} size={13} />
-              </button>
-            </span>
-          </label>
-          <label className="ws-md-custom-field">
-            <span>模型名</span>
-            <input
-              type="text"
-              value={model}
-              readOnly={busy}
-              spellCheck={false}
-              autoComplete="off"
-              placeholder="deepseek-chat"
-              onChange={event => setModel(event.target.value)}
-            />
-          </label>
-          {probeNote ? (
-            <p className={`ws-md-custom-probe is-${probeNote.kind}`} role="status">
-              <DialogIcon name={probeNote.kind === 'ok' ? 'check' : 'alert'} size={13} />
-              <span>{probeNote.text}</span>
-            </p>
-          ) : null}
-          {models.length ? (
-            <div className="ws-md-custom-models">
-              <div className="ws-md-custom-models-head">
-                <span>可选模型</span>
-                <span>{models.length} 款 · 点击选用</span>
-              </div>
-              <div className="ws-md-custom-model-list" role="listbox" aria-label="可选模型">
-                {models.map(id => (
-                  <button
-                    key={id}
-                    type="button"
-                    role="option"
-                    aria-selected={model === id}
-                    className={`ws-md-custom-model${model === id ? ' is-on' : ''}`}
-                    disabled={busy}
-                    title={id}
-                    onClick={() => setModel(id)}
-                  >
-                    <span className="ws-md-custom-model-name">{id}</span>
-                    {model === id ? <DialogIcon name="check" size={12} /> : null}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : null}
-          <div className="ws-md-custom-acts">
-            <button type="button" className="ws-md-empty-btn" disabled={busy} onClick={() => void probe()}>
-              <DialogIcon name={probing ? 'sync' : 'scan'} size={13} />
-              <span>{probing ? '正在探测…' : '获取模型'}</span>
-            </button>
-            <button
-              type="button"
-              className="ws-md-custom-save"
-              disabled={busy || !dirty}
-              onClick={() => void apply(buildPatch())}
-            >
-              <DialogIcon name={saving ? 'sync' : 'check'} size={13} />
-              <span>{saving ? '保存中…' : '保存并生效'}</span>
-            </button>
-          </div>
+  return <div className="ws-md-ledger">
+    <section className="ws-md-sec" aria-label="自定义模型接入">
+      <header className="ws-md-sec-head"><h3><span className="ws-md-sec-mark"><DialogIcon name="terminal" size={13} /></span><span>自定义接入</span></h3><span className="ws-md-sec-count">{profiles.length ? `${profiles.length} 套配置` : '未配置'}</span></header>
+      <div className="ws-md-custom">
+        <p className="ws-md-custom-note">每套配置绑定独立的接口地址、API Key 和模型名。保存配置不会自动切换，点击“设为默认”后立即生效。</p>
+        <div className="ws-md-custom-profiles">
+          {profiles.map(profile => <button key={profile.id} type="button" className={`ws-md-custom-model${profile.id === editingId ? ' is-on' : ''}`} disabled={busy} onClick={() => loadProfile(profile)}><span>{profile.name || '未命名配置'}</span>{profile.id === activeId ? <b>当前生效</b> : null}</button>)}
+          <button type="button" className="ws-md-empty-btn" disabled={busy} onClick={add}><DialogIcon name="plus" size={13} /><span>新增配置</span></button>
         </div>
-      </section>
-    </div>
-  )
+        <label className="ws-md-custom-field"><span>显示名称</span><input value={name} readOnly={busy} onChange={e => setName(e.target.value)} placeholder="例如：DeepSeek" /></label>
+        <label className="ws-md-custom-field"><span>接口地址（Base URL）</span><input value={baseUrl} readOnly={busy} spellCheck={false} onChange={e => setBaseUrl(e.target.value)} placeholder="https://api.deepseek.com/v1" /></label>
+        <label className="ws-md-custom-field"><span>API Key</span><span className="ws-md-custom-key"><input type={showKey ? 'text' : 'password'} value={apiKey} readOnly={busy} placeholder={current?.keySet ? '已设置（留空则保持不变）' : 'sk-…'} onChange={e => setApiKey(e.target.value)} /><button type="button" className="ws-md-custom-eye" onClick={() => setShowKey(v => !v)}><DialogIcon name={showKey ? 'eyeOff' : 'eye'} size={13} /></button></span></label>
+        <label className="ws-md-custom-field"><span>模型名</span><input value={model} readOnly={busy} spellCheck={false} onChange={e => setModel(e.target.value)} placeholder="deepseek-chat" /></label>
+        {probeNote ? <p className={`ws-md-custom-probe is-${probeNote.kind}`} role="status"><DialogIcon name={probeNote.kind === 'ok' ? 'check' : 'alert'} size={13} /><span>{probeNote.text}</span></p> : null}
+        {models.length ? <div className="ws-md-custom-models"><div className="ws-md-custom-models-head"><span>可选模型</span><span>{models.length} 款 · 点击选用</span></div><div className="ws-md-custom-model-list" role="listbox">{models.map(id => <button key={id} type="button" className={`ws-md-custom-model${model === id ? ' is-on' : ''}`} disabled={busy} onClick={() => setModel(id)}><span>{id}</span>{model === id ? <DialogIcon name="check" size={12} /> : null}</button>)}</div></div> : null}
+        <div className="ws-md-custom-acts"><button type="button" className="ws-md-empty-btn" disabled={busy || !editingId} onClick={() => void probe()}><DialogIcon name={probing ? 'sync' : 'scan'} size={13} /><span>{probing ? '正在探测…' : '获取模型'}</span></button><button type="button" className="ws-md-empty-btn" disabled={busy || !editingId} onClick={() => void remove(current)}><span>删除配置</span></button><button type="button" className="ws-md-custom-save" disabled={busy} onClick={() => void save()}><DialogIcon name="check" size={13} /><span>保存配置</span></button><button type="button" className="ws-md-custom-save" disabled={busy} onClick={() => void save({ activate: true })}><DialogIcon name="check" size={13} /><span>保存并设为默认</span></button></div>
+      </div>
+    </section>
+  </div>
 }
 
 export function DshModelDialog({ initialSlot = 'default', headerExtra = null } = {}) {

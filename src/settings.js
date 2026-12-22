@@ -137,6 +137,47 @@ const cleanMpName = value => (typeof value === 'string' ? value.trim().slice(0, 
 const cleanMpAppId = value => (typeof value === 'string' ? value.trim().slice(0, 400) : '')
 const cleanMpSecret = value => (typeof value === 'string' ? value.trim() : '')
 
+const LLM_PROFILE_LIMIT = 20
+const cleanLlmProfileText = (value, limit) => typeof value === 'string' ? value.trim().slice(0, limit) : ''
+function normalizeLlmProfile(raw, { id = '', fallbackName = '' } = {}) {
+  const value = isRecord(raw) ? raw : {}
+  return {
+    id: cleanLlmProfileText(value.id, 80) || id,
+    name: cleanLlmProfileText(value.name, 100) || fallbackName,
+    apiKey: cleanLlmProfileText(value.apiKey, 400),
+    baseUrl: cleanLlmProfileText(value.baseUrl, 2000).replace(/\/+$/, ''),
+    model: cleanLlmProfileText(value.model, 200),
+  }
+}
+function normalizeLlmProfiles(saved) {
+  if (Array.isArray(saved?.llmProfiles)) {
+    const seen = new Set()
+    return saved.llmProfiles.slice(0, LLM_PROFILE_LIMIT).filter(isRecord).map((raw, index) => {
+      const item = normalizeLlmProfile(raw, { id: `llm-${index + 1}`, fallbackName: `模型配置 ${index + 1}` })
+      let id = item.id || `llm-${index + 1}`; let n = 2
+      while (seen.has(id)) id = `${item.id}-${n++}`
+      item.id = id; seen.add(id); return item
+    })
+  }
+  if (saved?.llmApiKey || saved?.llmBaseUrl || saved?.llmModel) {
+    return [normalizeLlmProfile({ id: 'default', name: '默认模型', apiKey: saved.llmApiKey, baseUrl: saved.llmBaseUrl, model: saved.llmModel })]
+  }
+  return []
+}
+export function llmProfilePublic(profile) {
+  return { id: profile?.id ?? '', name: profile?.name ?? '', baseUrl: profile?.baseUrl ?? '', model: profile?.model ?? '', keySet: Boolean(profile?.apiKey) }
+}
+export function listLlmProfiles(settings) { return Array.isArray(settings?.llmProfiles) ? settings.llmProfiles : [] }
+function syncLlmAlias(next) {
+  const profiles = listLlmProfiles(next)
+  const active = profiles.find(item => item.id === next.llmActiveId) ?? profiles[0] ?? null
+  next.llmActiveId = active?.id ?? ''
+  next.llmApiKey = active?.apiKey ?? ''
+  next.llmBaseUrl = active?.baseUrl ?? ''
+  next.llmModel = active?.model ?? ''
+  return next
+}
+
 function mpAccountCore(account) {
   return {
     name: typeof account?.name === 'string' ? account.name : '',
@@ -316,6 +357,8 @@ function normalizeSettings(raw) {
     zhuqueKey: typeof saved.zhuqueKey === 'string' ? saved.zhuqueKey : '',
     zhuqueEndpoint: typeof saved.zhuqueEndpoint === 'string' && saved.zhuqueEndpoint ? saved.zhuqueEndpoint : DEFAULT_ENDPOINT,
     // 桌面端自定义模型接入（独立 CLI 上下文专用；插件宿主模式下忽略）。
+    llmProfiles: normalizeLlmProfiles(saved),
+    llmActiveId: cleanLlmProfileText(saved.llmActiveId, 80),
     llmApiKey: typeof saved.llmApiKey === 'string' ? saved.llmApiKey.trim().slice(0, 400) : '',
     llmBaseUrl: typeof saved.llmBaseUrl === 'string' ? saved.llmBaseUrl.trim().slice(0, 2000) : '',
     llmModel: typeof saved.llmModel === 'string' ? saved.llmModel.trim().slice(0, 200) : '',
@@ -347,7 +390,7 @@ async function loadSettings(root) {
       )
     }
   }
-  return { settings: normalizeSettings(saved), needsMigration: main.status === 'ok' && hasLegacySettings(saved) }
+  return { settings: syncLlmAlias(normalizeSettings(saved)), needsMigration: main.status === 'ok' && hasLegacySettings(saved) }
 }
 
 export async function readSettings(root) {
@@ -481,18 +524,31 @@ export async function updateSettings(root, body) {
   if (cleanPreflightWords(body.preflightWords) !== null) next.preflightWords = cleanPreflightWords(body.preflightWords)
   if (typeof body.zhuqueKey === 'string') next.zhuqueKey = body.zhuqueKey.trim().slice(0, 400)
   if (typeof body.zhuqueEndpoint === 'string') next.zhuqueEndpoint = body.zhuqueEndpoint.trim() ? checkEndpoint(body.zhuqueEndpoint.trim()) : DEFAULT_ENDPOINT
-  // 桌面端自定义模型接入。地址允许空（表示清除）；非空时校验必须是可用 URL。
-  if (typeof body.llmApiKey === 'string') next.llmApiKey = body.llmApiKey.trim().slice(0, 400)
-  if (typeof body.llmModel === 'string') next.llmModel = body.llmModel.trim().slice(0, 200)
-  if (typeof body.llmBaseUrl === 'string') {
-    const text = body.llmBaseUrl.trim()
-    if (!text) next.llmBaseUrl = ''
-    else {
-      let url
-      try { url = new URL(text) } catch { throw Object.assign(new Error('模型接口地址不是有效的 URL。'), { status: 400 }) }
-      if (!/^https?:$/.test(url.protocol)) throw Object.assign(new Error('模型接口地址必须以 http:// 或 https:// 开头。'), { status: 400 })
-      next.llmBaseUrl = text.replace(/\/+$/, '')
-    }
+  // 桌面端支持多套 OpenAI 兼容模型配置；旧字段继续兼容读取。
+  if (body.llmProfiles !== undefined) {
+    if (!Array.isArray(body.llmProfiles) || body.llmProfiles.length > LLM_PROFILE_LIMIT) throw Object.assign(new Error(`模型配置最多 ${LLM_PROFILE_LIMIT} 套。`), { status: 400 })
+    const previous = new Map(listLlmProfiles(next).map(item => [item.id, item]))
+    const seen = new Set()
+    next.llmProfiles = body.llmProfiles.map((raw, index) => {
+      if (!isRecord(raw)) throw Object.assign(new Error('模型配置格式不正确。'), { status: 400 })
+      const id = cleanLlmProfileText(raw.id, 80) || `llm-${index + 1}`
+      if (seen.has(id)) throw Object.assign(new Error('模型配置 ID 重复。'), { status: 400 })
+      seen.add(id)
+      const old = previous.get(id)
+      const item = normalizeLlmProfile({ ...old, ...raw, apiKey: raw.apiKey === undefined ? old?.apiKey : raw.apiKey }, { id, fallbackName: `模型配置 ${index + 1}` })
+      if (item.baseUrl) { let url; try { url = new URL(item.baseUrl) } catch { throw Object.assign(new Error('模型接口地址不是有效的 URL。'), { status: 400 }) }; if (!/^https?:$/.test(url.protocol)) throw Object.assign(new Error('模型接口地址必须以 http:// 或 https:// 开头。'), { status: 400 }) }
+      if (!item.name) item.name = `模型配置 ${index + 1}`
+      return item
+    })
+    if (typeof body.llmActiveId === 'string') next.llmActiveId = cleanLlmProfileText(body.llmActiveId, 80)
+  } else if (typeof body.llmApiKey === 'string' || typeof body.llmBaseUrl === 'string' || typeof body.llmModel === 'string') {
+    const profiles = listLlmProfiles(next)
+    const active = profiles.find(item => item.id === next.llmActiveId) ?? profiles[0] ?? normalizeLlmProfile({ id: 'default', name: '默认模型' })
+    if (!profiles.length) next.llmProfiles = [active]
+    if (typeof body.llmApiKey === 'string') active.apiKey = body.llmApiKey.trim().slice(0, 400)
+    if (typeof body.llmModel === 'string') active.model = body.llmModel.trim().slice(0, 200)
+    if (typeof body.llmBaseUrl === 'string') active.baseUrl = body.llmBaseUrl.trim().replace(/\/+$/, '')
+    next.llmActiveId = active.id
   }
   if (body.brand && typeof body.brand === 'object') {
     if (typeof body.brand.author === 'string') {
@@ -678,6 +734,7 @@ export async function updateSettings(root, body) {
     next.mpDefaultId = next.mpAccounts.some(account => account.id === wanted) ? wanted : (next.mpAccounts[0]?.id ?? '')
     syncMpAlias(next)
   }
+    syncLlmAlias(next)
     await mkdir(root, { recursive: true })
     await writeJsonAtomic(file, groupedSettings(next))
     return next
@@ -702,6 +759,7 @@ export async function cacheMpHeadImg(root, expectedAppId, headImg) {
     if (target.headImg === cleanUrl) return next
     target.headImg = cleanUrl
     syncMpAlias(next)
+    syncLlmAlias(next)
     await mkdir(root, { recursive: true })
     await writeJsonAtomic(file, groupedSettings(next))
     return next
@@ -776,10 +834,14 @@ export function publicSettings(settings, chatgptSub = null) {
     modelSlots: settings.modelSlots ?? {},
     // 桌面端自定义模型接入：Key 只回「是否已设置」，地址和模型名可回显。
     llm: {
+      activeId: settings.llmActiveId ?? '',
+      profiles: listLlmProfiles(settings).map(llmProfilePublic),
       baseUrl: settings.llmBaseUrl ?? '',
       model: settings.llmModel ?? '',
       keySet: Boolean(settings.llmApiKey),
     },
+    llmProfiles: listLlmProfiles(settings).map(llmProfilePublic),
+    llmActiveId: settings.llmActiveId ?? '',
     // 兼容旧版读法：模型弹窗直接读这三个字段。
     llmBaseUrl: settings.llmBaseUrl ?? '',
     llmModel: settings.llmModel ?? '',
