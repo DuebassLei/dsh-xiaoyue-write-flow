@@ -23,6 +23,7 @@ import { readStyleLibrary, readStyleState } from './writing-style.js'
 import { resolveHotRequest } from './hot-topics.js'
 import { toPortableMarkdown } from './derive-markdown.js'
 import { PREP_ASSET_UUID_RE } from './asset-cleanup.js'
+import { buildArticleExport } from './article-export.js'
 import { mustFind } from './guards.js'
 import { json } from './http-utils.js'
 import { insightsView } from './insights-view.js'
@@ -239,6 +240,17 @@ export async function routeRead(deps, req, res, path, url, helpers) {
     return res.end(Buffer.from(preview.svg, 'utf8'))
   }
   const article = mustFind(await store.read(), url.searchParams.get('id'))
+  if (path === 'article/export') {
+    try {
+      const exported = await buildArticleExport(store.root, article, await prepStore.read())
+      res.setHeader('content-type', 'application/zip')
+      res.setHeader('content-disposition', 'attachment; filename="article-export.zip"')
+      res.setHeader('cache-control', 'private, no-store')
+      return res.end(exported.buffer)
+    } catch (err) {
+      return json(res, err.status || 500, { error: err.message || '文章导出失败。' })
+    }
+  }
   if (path === 'inline-diagrams/image') {
     if (article.archivedAt) return json(res, 409, { error: '归档稿件不能读取插图。' })
     try {

@@ -4,6 +4,10 @@ import { chmod, mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import Module from 'node:module'
+import { buildSync } from 'esbuild'
+import React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { createArticle, setBody } from '../src/article.js'
 import { generateInlineImage, inlineDiagramPrompt, readInlineAsset, readInlineImage, removeOrphanInlineImages, saveInlineImage } from '../src/inline-assets.js'
 import { listInlineStyles, readInlineStyleCatalog } from '../src/inline-skill.js'
@@ -18,6 +22,37 @@ import {
 } from '../src/inline-diagrams.js'
 import { Store } from '../src/store.js'
 import { countCurrentParagraphDrafts } from '../client/state.js'
+
+test('插图弹窗按传入段落预选，并避免手动添加占用已有候选的段落', () => {
+  const built = buildSync({
+    stdin: { contents: "export { InlineDiagramDialog } from './client/inline-diagrams.jsx'; export { setState } from './client/state.js'", resolveDir: process.cwd(), loader: 'jsx' },
+    bundle: true, write: false, platform: 'node', format: 'cjs', external: ['react', 'react-dom'], loader: { '.webp': 'dataurl' },
+  })
+  const compiled = new Module(join(process.cwd(), 'inline-diagram-test.cjs'))
+  compiled.filename = join(process.cwd(), 'inline-diagram-test.cjs')
+  compiled.paths = Module._nodeModulePaths(process.cwd())
+  compiled._compile(built.outputFiles[0].text, compiled.filename)
+  const { InlineDiagramDialog, setState } = compiled.exports
+  const article = { id: 'a', blocks: [{ id: 'b1', text: '第一段' }, { id: 'b2', text: '第二段' }], inlineDiagrams: [] }
+  const render = dialog => {
+    setState({ dialog })
+    const original = React.useSyncExternalStore
+    React.useSyncExternalStore = (_subscribe, getSnapshot) => getSnapshot()
+    try {
+      return renderToStaticMarkup(React.createElement(InlineDiagramDialog, { article }))
+    } finally {
+      React.useSyncExternalStore = original
+    }
+  }
+  const manual = render({ mode: 'manual', blockId: 'b2' })
+  assert.match(manual, /<option value="b2" selected="">/)
+  const blocks = render({ mode: 'blocks', blockId: 'b2' })
+  assert.match(blocks, /checked="" value="b2"/)
+  article.inlineDiagrams = [{ anchorId: 'b2', status: 'suggested' }]
+  const occupied = render({ mode: 'manual', blockId: 'b2' })
+  assert.match(occupied, /<option value="b1" selected="">/)
+  assert.match(occupied, /<option value="b2" disabled="">/)
+})
 
 const fixture = blocks => ({ suggestions: blocks })
 const valid = (block, extra = {}) => ({

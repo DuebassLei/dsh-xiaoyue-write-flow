@@ -56,6 +56,16 @@ function jobSummary(job) {
   }
 }
 
+export function limitStudioHistory(jobs, limit = 30) {
+  const counts = new Map()
+  return jobs.filter(job => {
+    const mode = job.mode === 'comic' && job.recipe?.comic?.book ? 'book' : job.mode
+    const count = counts.get(mode) || 0
+    counts.set(mode, count + 1)
+    return count < limit
+  })
+}
+
 function sanitizeRefsForExport(input) {
   if (!Array.isArray(input)) return []
   return input
@@ -282,7 +292,7 @@ async function handleStudio(deps, req, res, path, url, helpers) {
         options: studioOptionsView({ settings, catalog }),
         pack: view,
         characters: characters.map(characterSummary), scenes,
-        jobs: jobs.slice(0, 30).map(jobSummary),
+        jobs: limitStudioHistory(jobs).map(jobSummary),
         running: jobs.filter((j) => j.status === 'running' || j.status === 'queued'),
       })
     }

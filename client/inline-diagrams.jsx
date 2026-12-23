@@ -278,7 +278,7 @@ function DiagramCard({ article, diagram, onReviewJump, focused = false }) {
   </article>
 }
 
-export function InlineDiagramPane({ article, cloudinaryReady, onReviewJump, unsavedCount }) {
+export function InlineDiagramPane({ article, cloudinaryReady, onReviewJump, unsavedCount, focusBlockId, focusSequence }) {
   const pending = useStudio(s => s.pending)
   const diagrams = article.inlineDiagrams ?? []
   const active = React.useMemo(() => diagrams.filter(item => item.status !== 'ignored'), [diagrams])
@@ -290,12 +290,25 @@ export function InlineDiagramPane({ article, cloudinaryReady, onReviewJump, unsa
 
   const [filter, setFilter] = React.useState('all')
   const [selectedId, setSelectedId] = React.useState(null)
+  const focusDiagramId = active.find(item => item.anchorId === focusBlockId)?.id
   const rowRefs = React.useRef(new Map())
+  const paneRef = React.useRef(null)
 
   React.useEffect(() => {
     setFilter('all')
     setSelectedId(null)
   }, [article.id])
+
+  React.useEffect(() => {
+    if (!focusBlockId) return
+    setFilter('all')
+    setSelectedId(focusDiagramId ?? null)
+    const frame = requestAnimationFrame(() => {
+      const target = focusDiagramId && rowRefs.current.get(focusDiagramId)
+      ;(target || paneRef.current)?.scrollIntoView({ block: 'nearest' })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [article.id, focusBlockId, focusDiagramId, focusSequence])
 
   const filterCounts = React.useMemo(
     () => STATUS_FILTERS.map(entry => ({ ...entry, count: active.filter(entry.match).length })),
@@ -336,7 +349,7 @@ export function InlineDiagramPane({ article, cloudinaryReady, onReviewJump, unsa
   const pad2 = n => String(n).padStart(2, '0')
   const showFilterBar = isCompactMode && visibleFilters.length > 2
 
-  return <section className="ws-sec ws-inline-pane">
+  return <section ref={paneRef} className="ws-sec ws-inline-pane">
     <div className="ws-sec-head ws-il-head">
       <div className="ws-il-heading">
         <h2 className="ws-pane-title">正文插图</h2>
@@ -354,6 +367,7 @@ export function InlineDiagramPane({ article, cloudinaryReady, onReviewJump, unsa
         <button type="button" className="ws-link" disabled={!canAnalyze} onClick={() => setState({ dialog: { type: 'inline-diagram', mode: 'blocks' } })}>指定段落</button>
       </div>
     </div>
+    {focusBlockId && !active.some(item => item.anchorId === focusBlockId) ? <p className="ws-il-notice" role="status">该段落暂无可用插图候选。</p> : null}
     {unsavedCount ? <p className="ws-il-notice is-warn">有 {unsavedCount} 段未保存修改，请先保存再分析或添加插图。</p> : null}
     {article.inlineDiagramJob?.kind === 'analyze' ? <p className="ws-il-notice is-busy" role="status">正在通读正文并寻找配图节点…</p> : null}
     {article.inlineDiagramJob?.kind === 'insert' ? <p className="ws-il-notice is-busy" role="status">{article.inlineDiagramJob.stage === 'inserting' ? '正在核对锚点并插入正文…' : '正在上传图床并校验段落…'}</p> : null}
@@ -466,7 +480,10 @@ export function InlineDiagramPane({ article, cloudinaryReady, onReviewJump, unsa
         </div>
       ) : (
         <div className="ws-inline-list ws-il-list">
-          {active.map(diagram => <DiagramCard key={diagram.id} article={article} diagram={diagram} onReviewJump={onReviewJump} />)}
+          {active.map(diagram => <div key={diagram.id} ref={node => {
+            if (node) rowRefs.current.set(diagram.id, node)
+            else rowRefs.current.delete(diagram.id)
+          }}><DiagramCard article={article} diagram={diagram} onReviewJump={onReviewJump} focused={diagram.id === selectedId && Boolean(focusBlockId)} /></div>)}
         </div>
       )
     ) : !busy ? (
@@ -619,13 +636,14 @@ function GenerateDialog({ article, diagram, onClose }) {
   </InlineModal>
 }
 
-function ManualDialog({ article, onClose }) {
+function ManualDialog({ article, onClose, initialBlockId }) {
   const occupied = new Set((article.inlineDiagrams ?? []).filter(item => item.status !== 'ignored').map(item => item.anchorId))
-  const [selectedBlockId, setBlockId] = React.useState(null)
+  const [selectedBlockId, setBlockId] = React.useState(initialBlockId)
   const blockId = article.blocks.some(block => block.id === selectedBlockId && !occupied.has(block.id))
     ? selectedBlockId : article.blocks.find(block => !occupied.has(block.id))?.id
-  const [title, setTitle] = React.useState('')
-  const [brief, setBrief] = React.useState('')
+  const initialBlock = article.blocks.find(block => block.id === initialBlockId)
+  const [title, setTitle] = React.useState(() => initialBlock ? `第 ${article.blocks.indexOf(initialBlock) + 1} 段配图` : '')
+  const [brief, setBrief] = React.useState(() => initialBlock ? initialBlock.text.slice(0, 1500) : '')
   const [busy, setBusy] = React.useState(false)
   const submit = async event => {
     event.preventDefault()
@@ -641,7 +659,7 @@ function ManualDialog({ article, onClose }) {
   return <InlineModal label="手动添加正文插图" onClose={onClose}>
     {requestClose => <form onSubmit={submit}>
       <div className="ws-dialog-head"><h2 className="ws-dialog-title">手动添加插图</h2><CloseButton onClose={requestClose} /></div>
-      <p className="ws-muted ws-small">选一个正文段落，写下插图标题和画面说明，下一步会进入现有风格选择与生成流程。</p>
+      <p className="ws-muted ws-small">选一个正文段落，写下插图标题和画面说明，下一步会进入现有风格选择与生成流程。{initialBlock ? '已带入目标段落，请按需要修改画面说明。' : ''}</p>
       <label className="ws-field"><span>目标段落</span>
         <select value={blockId ?? ''} disabled={!blockId || busy} onChange={event => setBlockId(event.target.value)}>
           {!blockId ? <option value="">没有可用段落</option> : null}
@@ -655,8 +673,9 @@ function ManualDialog({ article, onClose }) {
   </InlineModal>
 }
 
-function BlockDialog({ article, diagram, onClose }) {
-  const [blockId, setBlockId] = React.useState(article.blocks.some(block => block.id === diagram?.anchorId) ? diagram.anchorId : article.blocks[0]?.id)
+function BlockDialog({ article, diagram, onClose, initialBlockId }) {
+  const preferredId = diagram?.anchorId ?? initialBlockId
+  const [blockId, setBlockId] = React.useState(article.blocks.some(block => block.id === preferredId) ? preferredId : article.blocks[0]?.id)
   const [busy, setBusy] = React.useState(false)
   const submit = async event => {
     event.preventDefault()
@@ -664,12 +683,18 @@ function BlockDialog({ article, diagram, onClose }) {
     setBusy(true)
     const ok = await act(diagram ? 'inline-diagrams/reanchor' : 'inline-diagrams/analyze', { id: article.id, blockId, ...(diagram ? { diagramId: diagram.id } : {}) })
     setBusy(false)
-    if (ok) onClose()
+    if (ok) {
+      if (!diagram && initialBlockId) setState({ illustrationFocus: { articleId: article.id, blockId, at: Date.now() } })
+      onClose()
+    }
   }
   return <InlineModal label={diagram ? '重新选择插图位置' : '指定段落分析'} onClose={onClose}>
     {requestClose => <form onSubmit={submit}>
       <div className="ws-dialog-head"><h2 className="ws-dialog-title">{diagram ? '重新选位置' : '指定段落'}</h2><CloseButton onClose={requestClose} /></div>
       {diagram?.assetId ? <p className="ws-warn">只改变插入位置，旧图不会根据新段落重新生成。</p> : <p className="ws-muted ws-small">只分析所选段落的已保存内容，最多补充一条建议。</p>}
+      {!diagram && initialBlockId ? <button type="button" className="ws-link" disabled={busy} onClick={() => {
+        setState({ dialog: { type: 'inline-diagram', mode: 'manual', blockId } })
+      }}>自己填写画面说明</button> : null}
       <div className="ws-inline-block-picker">
         {article.blocks.map((block, index) => <label key={block.id} className={blockId === block.id ? 'is-on' : ''}>
           <input type="radio" name="inline-block" value={block.id} checked={blockId === block.id} onChange={() => setBlockId(block.id)} />
@@ -913,8 +938,8 @@ export function InlineDiagramDialog({ article, cloudinaryReady }) {
   const dialog = useStudio(s => s.dialog)
   const onClose = () => setState({ dialog: null })
   const diagram = dialog.diagramId ? article.inlineDiagrams?.find(item => item.id === dialog.diagramId) : null
-  if (dialog.mode === 'blocks') return <BlockDialog article={article} onClose={onClose} />
-  if (dialog.mode === 'manual') return <ManualDialog article={article} onClose={onClose} />
+  if (dialog.mode === 'blocks') return <BlockDialog article={article} initialBlockId={dialog.blockId} onClose={onClose} />
+  if (dialog.mode === 'manual') return <ManualDialog article={article} initialBlockId={dialog.blockId} onClose={onClose} />
   if (!diagram) return null
   if (dialog.mode === 'reanchor') return <BlockDialog article={article} diagram={diagram} onClose={onClose} />
   if (dialog.mode === 'generate') return <GenerateDialog article={article} diagram={diagram} onClose={onClose} />

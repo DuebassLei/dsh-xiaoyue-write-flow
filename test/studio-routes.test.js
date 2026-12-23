@@ -2,12 +2,25 @@ import assert from 'node:assert/strict'
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { routeStudio } from '../src/studio-routes.js'
+import { limitStudioHistory, routeStudio } from '../src/studio-routes.js'
 import { updateSettings } from '../src/settings.js'
 import { createZip } from '../src/zip.js'
 import { buildStudioJob, readStudioJob, saveStudioJob, readStudioItemImage } from '../src/studio-store.js'
 import { waitForStudioIdle } from '../src/studio-runner.js'
 import { makePackFetch, makeTempDir, makeTempRoot, makeWebp, packTextFiles, TINY_PNG, writeFixturePack } from './studio-fixtures.mjs'
+
+test('历史按功能分别限制数量并保留原有排序和改图任务', () => {
+  const jobs = Array.from({ length: 35 }, (_, index) => [
+    { id: `single-${index}`, mode: 'single' },
+    { id: `series-${index}`, mode: 'series' },
+    { id: `comic-${index}`, mode: 'comic' },
+    { id: `book-${index}`, mode: 'comic', recipe: { comic: { book: {} } } },
+    { id: `edit-${index}`, mode: 'edit' },
+  ]).flat()
+  const limited = limitStudioHistory(jobs)
+  assert.equal(limited.length, 150)
+  assert.deepEqual(limited, jobs.slice(0, 150))
+})
 
 function makeRes() {
   const headers = {}

@@ -1,13 +1,88 @@
 // /dsh-xiaoyue-write-flow/chat、titles/*、headings/*、title/*、summary/*、block/*、layout/*、banner/*、job/*、notice/*、undo 接口。
+import { createHash } from 'node:crypto'
 import { fixPlan, layoutFingerprint, newId, snapshot, splitMarkdown, touch, undo } from './article.js'
 import { BANNER_CHOICES, DEFAULT_BANNER } from './banner.js'
 import { normalizeHex } from './custom-theme.js'
-import { importConflict, mustActive, mustBlock, mustFind, notBusy } from './guards.js'
+import { assertCanReimport, importConflict, mustActive, mustBlock, mustFind, notBusy } from './guards.js'
+import { markdownImageDestinations, feishuImageUrls } from './markdown-images.js'
+import { parseSvgCardBlock } from './svg-cards.js'
+import { startImageImport } from './image-jobs.js'
 import { json } from './http-utils.js'
 import { imageJobMap } from './job-stores.js'
 import { END_MARK_STYLE_IDS, IMAGE_FRAME_STYLE_IDS, STYLES, THEMES } from './layout.js'
 import { extractH2Sections } from './section-subtitles.js'
 import { MAX_DIGEST, sliceUtf16Safe } from './wechat-meta.js'
+
+const fullEditFail = (message, status = 400) => Object.assign(new Error(message), { status })
+const fullEditToken = value => createHash('sha256').update(JSON.stringify(value)).digest('hex')
+const mediaOf = (text, number, blockId) => {
+  const value = String(text ?? '')
+  if (/^```svg-[a-z]+(?:\s|$)/.test(value.trim())) {
+    let title = '动画卡'
+    try { title = parseSvgCardBlock(value).title } catch {}
+    return [{ kind: 'svg', blockId, number, title, key: `svg:${value}` }]
+  }
+  return markdownImageDestinations(value).map((image, occurrence) => ({ kind: 'image', blockId, number, caption: image.caption, src: image.src, occurrence, key: `image:${image.src}` }))
+}
+function fullEditPlan(article, markdown, expectedBlocks) {
+  if (typeof markdown !== 'string') throw fullEditFail('Markdown 必须是文本。')
+  if (!Array.isArray(expectedBlocks) || expectedBlocks.some(item => typeof item?.id !== 'string' || typeof item.text !== 'string')) throw fullEditFail('expectedBlocks 必须是当前正文块的 id 和 text。')
+  const actual = article.blocks.map(({ id, text }) => ({ id, text }))
+  if (JSON.stringify(actual) !== JSON.stringify(expectedBlocks)) throw fullEditFail('正文已有新版本，请刷新后重试。', 409)
+  const parsed = splitMarkdown(markdown, { bodyOnly: true })
+  if (!parsed.blocks.length) throw fullEditFail('正文不能为空。')
+  if (parsed.blocks.some(text => text.length > 20000)) throw fullEditFail('单块正文不能超过 20000 字符。')
+  const old = article.blocks
+  const oldCounts = new Map(), newCounts = new Map(), oldByText = new Map()
+  old.forEach((block, index) => {
+    oldCounts.set(block.text, (oldCounts.get(block.text) ?? 0) + 1)
+    oldByText.set(block.text, { block, index })
+  })
+  parsed.blocks.forEach(text => newCounts.set(text, (newCounts.get(text) ?? 0) + 1))
+  const entries = parsed.blocks.map((text, index) => ({ text, index, existing: null }))
+  const used = new Set()
+  if (old.length === parsed.blocks.length && old.every((block, index) => block.text === parsed.blocks[index])) {
+    entries.forEach((entry, index) => { entry.existing = old[index]; used.add(old[index].id) })
+  } else {
+    entries.forEach(entry => {
+      const candidate = oldByText.get(entry.text)
+      if (!candidate || oldCounts.get(entry.text) !== 1 || newCounts.get(entry.text) !== 1) return
+      entry.existing = candidate.block
+      used.add(candidate.block.id)
+    })
+    const anchors = entries.flatMap((entry, newIndex) => entry.existing ? [{ newIndex, oldIndex: oldByText.get(entry.text).index }] : [])
+    // 有段落换序时只保留精确匹配，不把相邻的新文字误接到旧段落上。
+    if (anchors.every((anchor, index) => index === 0 || anchor.oldIndex > anchors[index - 1].oldIndex)) {
+      const boundaries = [{ newIndex: -1, oldIndex: -1 }, ...anchors, { newIndex: entries.length, oldIndex: old.length }]
+      for (let i = 1; i < boundaries.length; i += 1) {
+        const before = boundaries[i - 1]
+        const after = boundaries[i]
+        if (after.newIndex - before.newIndex !== 2 || after.oldIndex - before.oldIndex !== 2) continue
+        const entry = entries[before.newIndex + 1]
+        const block = old[before.oldIndex + 1]
+        if (!used.has(block.id) && !oldCounts.has(entry.text) && !newCounts.has(block.text)) entry.existing = block
+      }
+    }
+  }
+  const incoming = new Map()
+  parsed.blocks.forEach((text, index) => mediaOf(text, index + 1).forEach(item => incoming.set(item.key, (incoming.get(item.key) ?? 0) + 1)))
+  const removedMedia = []
+  old.forEach((block, index) => mediaOf(block.text, index + 1, block.id).forEach(item => {
+    const count = incoming.get(item.key) ?? 0
+    if (count) incoming.set(item.key, count - 1)
+    else removedMedia.push(item)
+  }))
+  const newIds = new Set(entries.filter(entry => entry.existing).map(entry => entry.existing.id))
+  const lostDiagrams = (article.inlineDiagrams ?? []).filter(item => {
+    const anchorLost = item.anchorId != null && !newIds.has(item.anchorId)
+    const insertedLost = item.insertedBlockId != null && !newIds.has(item.insertedBlockId)
+    return anchorLost || insertedLost
+  }).map(item => ({ id: item.id, anchorId: item.anchorId ?? null, insertedBlockId: item.insertedBlockId ?? null }))
+  const bodyChanged = entries.length !== old.length || entries.some((entry, index) => entry.text !== old[index]?.text)
+  const updated = entries.filter(entry => entry.existing && entry.text !== entry.existing.text).length
+  const token = fullEditToken([article.id, article.blocks, article.inlineDiagrams ?? [], parsed.blocks])
+  return { token, entries, parsed, bodyChanged, updated, removedMedia, lostDiagrams, changed: bodyChanged }
+}
 
 export async function routeArticleContent(deps, req, res, path, url, helpers, body) {
   const { pipeline, selection = null, store } = deps
@@ -65,6 +140,41 @@ export async function routeArticleContent(deps, req, res, path, url, helpers, bo
         touch(article)
       })
       return ok()
+    case 'block/full-edit/preview': {
+      const article = mustFind(await store.read(), body.id)
+      assertCanReimport(deps, article)
+      const plan = fullEditPlan(article, body.markdown, body.expectedBlocks)
+      return json(res, 200, { token: plan.token, changed: plan.changed, bodyChanged: plan.bodyChanged, removedMedia: plan.removedMedia, lostDiagrams: plan.lostDiagrams, kept: plan.entries.filter(entry => entry.existing && entry.existing.text === entry.text).length, updated: plan.updated, removed: article.blocks.length - plan.entries.filter(entry => entry.existing).length, added: plan.entries.filter(entry => !entry.existing).length })
+    }
+    case 'block/full-edit': {
+      const result = await store.update(state => {
+        const article = mustFind(state, body.id)
+        assertCanReimport(deps, article)
+        const plan = fullEditPlan(article, body.markdown, body.expectedBlocks)
+        if (plan.token !== body.token) throw importConflict('正文或插图引用已变化，请重新预检。')
+        if ((plan.removedMedia.length || plan.lostDiagrams.length) && body.acknowledgeLoss !== true) throw importConflict('请先确认将移出的图片、动画卡和插图关联。')
+        if (!plan.changed) return
+        snapshot(article, '全文编辑 Markdown')
+        article.history.at(-1).reimportBefore = {
+          summary: structuredClone(article.summary),
+          zhuque: structuredClone(article.zhuque),
+          imageImport: structuredClone(article.imageImport),
+        }
+        article.blocks = plan.entries.map(entry => {
+          if (entry.existing) {
+            if (entry.existing.text !== entry.text) return { ...entry.existing, text: entry.text, check: null, prev: null }
+            return entry.existing
+          }
+          return { id: newId(), text: entry.text, check: null }
+        })
+        const urls = feishuImageUrls(article.blocks)
+        article.imageImport = urls.length ? { error: '图片转存中断，可以重试。', remaining: urls.length } : null
+        touch(article)
+        return { article, urls }
+      })
+      if (result?.urls.length) startImageImport(deps, result.article, result.urls)
+      return ok()
+    }
     case 'block/append':
       await store.update(state => {
         const article = mustFind(state, body.id)

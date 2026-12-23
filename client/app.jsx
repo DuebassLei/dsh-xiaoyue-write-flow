@@ -10,7 +10,7 @@ import { cardMarkdown, emphasisFormats, formatSelection, insertFormats } from '.
 import { clipboardToMarkdownTable } from './clipboard-table.js'
 import { NewspicHomeView } from './newspic-home.jsx'
 import { ColophonSlipModal } from './colophon-slip.jsx'
-import { act, checkCloudBannerOnStartup, confirmAction, copyDetectionText, copyMarkdown, copyText, countCurrentParagraphDrafts, deleteArticle, deleteArchivedMany, deleteCustomCoverStyle, dismissCloudBanner, getState, loadCoverStyles, loadInlineStyles, loadInsights, loadLayout, loadRevisions, loadSettings, loadVersion, mutateGrowth, openColophonSlip, openCustomCoverStyleWizard, openStyleWizard, previewMarkdownReimport, refresh, reimportMarkdown, rememberArticleView, rememberLayoutPreview, replaceArticleText, retryAssetCleanup, runCloudBannerAction, setQuickCaptureOpen, setState, toast, uploadImage, uploadReport, useAllTimeReads, useStudio } from './state.js'
+import { act, checkCloudBannerOnStartup, confirmAction, copyDetectionText, copyMarkdown, copyText, countCurrentParagraphDrafts, deleteArticle, deleteArchivedMany, deleteCustomCoverStyle, dismissCloudBanner, downloadBlob, getState, loadCoverStyles, loadInlineStyles, loadInsights, loadLayout, loadRevisions, loadSettings, loadVersion, mutateGrowth, openColophonSlip, openCustomCoverStyleWizard, openStyleWizard, postJson, previewMarkdownReimport, refresh, reimportMarkdown, rememberArticleView, rememberLayoutPreview, replaceArticleText, retryAssetCleanup, runCloudBannerAction, setQuickCaptureOpen, setState, toast, uploadImage, uploadReport, useAllTimeReads, useStudio } from './state.js'
 import { describeCloudBanner } from './cloud-sync-model.js'
 import { DshModelDialog } from './model-dialog.jsx'
 import { SettingsDialog } from './settings-dialog.jsx'
@@ -227,6 +227,7 @@ function BlockBody({ block, articleId, layoutPreferences, palette, onEdit }) {
 
 // Keep unfinished edits separate from the saved article.
 const paragraphDrafts = new Map()
+const FULL_BODY = '@full-body'
 
 function draftsFor(articleId) {
   if (!paragraphDrafts.has(articleId)) {
@@ -245,7 +246,8 @@ function draftsFor(articleId) {
 }
 
 function unsavedParagraphCount(article) {
-  return countCurrentParagraphDrafts(article.blocks, draftsFor(article.id))
+  const drafts = draftsFor(article.id)
+  return countCurrentParagraphDrafts(article.blocks, drafts) + (drafts.has(FULL_BODY) ? 1 : 0)
 }
 
 function trackParagraphDraft(articleId, id, draft) {
@@ -2281,7 +2283,125 @@ function usePaperAnnotations(wrapRef) {
   })
 }
 
-function Paper({ article, chars, reviewTarget, reviewPulse, searchMatchedIds }) {
+function FullBodyEditor({ article, onClose }) {
+  const savedDraft = React.useRef(draftsFor(article.id).get(FULL_BODY))
+  const originalBlocks = React.useRef(savedDraft.current ? JSON.parse(savedDraft.current.original) : article.blocks.map(({ id, text }) => ({ id, text })))
+  const initial = originalBlocks.current.map(block => block.text).join('\n\n')
+  const [markdown, setMarkdown] = React.useState(savedDraft.current?.text ?? initial)
+  const [preview, setPreview] = React.useState(false)
+  const [impact, setImpact] = React.useState(null)
+  const [confirmDiscard, setConfirmDiscard] = React.useState(false)
+  const [acknowledgeLoss, setAcknowledgeLoss] = React.useState(false)
+  const [busy, setBusy] = React.useState(false)
+  const [error, setError] = React.useState('')
+  const ref = React.useRef(null)
+  const menu = React.useRef(null)
+  const modal = React.useRef(null)
+  React.useEffect(() => {
+    const dialog = modal.current
+    dialog.showModal()
+    return () => { if (dialog.open) dialog.close() }
+  }, [])
+  const changed = markdown !== initial
+  const conflict = JSON.stringify(article.blocks.map(({ id, text }) => ({ id, text }))) !== JSON.stringify(originalBlocks.current)
+  const taskReason = article.publishedAt ? '已发布稿件不能覆盖正文。' : article.job || article.coverJob || article.inlineDiagramJob || article.imageImport?.total ? '请等当前任务完成后再保存。' : ''
+  React.useEffect(() => {
+    if (!changed) return undefined
+    const warn = event => { event.preventDefault(); event.returnValue = '' }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [changed])
+  const update = text => {
+    trackParagraphDraft(article.id, FULL_BODY, text === initial ? null : { text, original: JSON.stringify(originalBlocks.current) })
+    setMarkdown(text)
+    setImpact(null)
+    setAcknowledgeLoss(false)
+    setError('')
+  }
+  const insert = id => {
+    const el = ref.current
+    if (!el) return
+    const next = formatSelection(markdown, el.selectionStart, el.selectionEnd, id)
+    update(next.text)
+    if (menu.current) menu.current.open = false
+    requestAnimationFrame(() => { ref.current?.focus(); ref.current?.setSelectionRange(next.start, next.end) })
+  }
+  const discard = () => {
+    trackParagraphDraft(article.id, FULL_BODY, null)
+    onClose()
+  }
+  const close = () => {
+    if (busy) return
+    if (changed) setConfirmDiscard(true)
+    else discard()
+  }
+  const runPreview = async () => {
+    if (busy || !changed || conflict || taskReason) return
+    if (countCurrentParagraphDrafts(article.blocks, draftsFor(article.id)) || draftsFor(article.id).has(INSERT)) { setError('请先保存或取消未保存的段落修改。'); return }
+    setBusy(true)
+    setError('')
+    try {
+      const result = await postJson('block/full-edit/preview', { id: article.id, markdown, expectedBlocks: originalBlocks.current })
+      setImpact(result)
+      setAcknowledgeLoss(false)
+    } catch (err) {
+      setError(err.message)
+      if (err.status === 409) void refresh()
+    } finally { setBusy(false) }
+  }
+  const save = async () => {
+    if (!impact || busy || conflict || taskReason) return
+    setBusy(true)
+    setError('')
+    try {
+      await postJson('block/full-edit', { id: article.id, markdown, expectedBlocks: originalBlocks.current, token: impact.token, acknowledgeLoss })
+      trackParagraphDraft(article.id, FULL_BODY, null)
+      await refresh()
+      toast('全文修改已保存，可使用撤销恢复。')
+      onClose()
+    } catch (err) {
+      setError(err.message)
+      if (err.status === 409) { setImpact(null); void refresh() }
+    } finally { setBusy(false) }
+  }
+  return <dialog ref={modal} className="ws-dialog ws-full-body-dialog" aria-label="全文编辑"
+    onCancel={event => { event.preventDefault(); void close() }} onClick={event => { if (event.target === event.currentTarget) void close() }}>
+      <div className="ws-dialog-head"><div><h2 className="ws-dialog-title">全文编辑</h2><p className="ws-muted ws-small">只编辑正文，标题仍在稿面修改。保存前会检查图片和插图关联。</p></div>
+        <button type="button" className="ws-icon-btn" aria-label="关闭全文编辑" disabled={busy} onClick={() => void close()}><Icon name="close" /></button></div>
+      <div className="ws-editor ws-full-body-editor">
+        <div className="ws-editor-tools"><div className="ws-format-group" role="group" aria-label="文字强调">
+          {emphasisFormats.map(item => <button key={item.id} type="button" className={`ws-editor-fmt ws-format-${item.id}`} disabled={preview || busy} title={item.label} aria-label={item.label}
+            onMouseDown={event => event.preventDefault()} onClick={() => insert(item.id)}>{item.symbol}</button>)}
+          <details className="ws-format-insert" ref={menu}><summary className="ws-editor-tool">插入排版组件</summary>
+            <div className="ws-format-panel"><div className="ws-format-section is-cols-3"><div className="ws-fp-head"><span>引用与提示</span><em>CALLOUTS</em></div><div className="ws-fp-grid">
+              {insertFormats[0].items.map(([id, label]) => <button type="button" className="ws-fp-item" key={id} disabled={preview || busy} onClick={() => insert(id)}><span className={`ws-fp-ico is-${id}`}><InsertItemGlyph id={id} /></span><span className="ws-fp-label">{label}</span></button>)}
+            </div></div></div></details>
+        </div><button type="button" className="ws-editor-tool" disabled={busy} aria-pressed={preview} onClick={() => setPreview(!preview)}>{preview ? '继续编辑' : '预览正文'}</button></div>
+        {preview ? <div className="ws-editor-preview ws-full-body-preview">{splitMarkdown(markdown, { bodyOnly: true }).blocks.map((text, index) => <BlockBody key={index} block={{ text, kind: blockKind(text) }} layoutPreferences={article.effectiveLayoutPreferences} palette={article.xhsPalette} />)}</div>
+          : <textarea ref={ref} className="ws-edit ws-full-body-textarea" aria-label="全文正文 Markdown" value={markdown} readOnly={busy} onChange={event => update(event.target.value)} />}
+      </div>
+      {conflict ? <p className="ws-warn" role="alert">正文已有新版本，当前编辑未被覆盖。请复制内容后关闭，重新打开全文编辑。</p> : null}
+      {taskReason ? <p className="ws-warn" role="alert">{taskReason}</p> : null}
+      {impact ? <div className="ws-full-body-impact" role="status">
+        <p>保留 {impact.kept} 块，修改 {impact.updated ?? 0} 块，新增 {impact.added} 块，移出 {impact.removed} 块。已修改段落的质检结果会清除。</p>
+        {impact.removedMedia?.length || impact.lostDiagrams?.length ? <><p>有 {impact.removedMedia?.length ?? 0} 个图片或动画卡将移出，{impact.lostDiagrams?.length ?? 0} 条插图关联可能失效。</p>
+          {impact.removedMedia?.length ? <ul>{impact.removedMedia.map((item, index) => <li key={`${item.blockId}:${index}`}>原第 {item.number} 块：{item.kind === 'svg' ? `动画卡 ${item.title}` : `图片 ${item.caption || '无图注'}`}</li>)}</ul> : null}
+          {impact.lostDiagrams?.length ? <ul>{impact.lostDiagrams.map(item => <li key={item.id}>插图关联：{article.inlineDiagrams?.find(diagram => diagram.id === item.id)?.title || '正文插图'}</li>)}</ul> : null}
+          <label><input type="checkbox" checked={acknowledgeLoss} onChange={event => setAcknowledgeLoss(event.target.checked)} /> 我已确认这些变化</label></> : null}
+      </div> : null}
+      {error ? <p className="ws-warn" role="alert">{error}</p> : null}
+      {confirmDiscard ? <p className="ws-warn" role="alert">要放弃尚未保存的全文修改吗？</p> : null}
+      {impact && !impact.changed ? <p className="ws-muted" role="status">正文内容无变化。</p> : null}
+      <div className="ws-dialog-foot">{confirmDiscard ? <>
+        <button type="button" className="ws-btn" onClick={() => setConfirmDiscard(false)}>继续编辑</button>
+        <button type="button" className="ws-btn" onClick={discard}>放弃修改</button>
+      </> : <><button type="button" className="ws-btn" disabled={busy} onClick={close}>取消</button>
+        {!impact ? <button type="button" className="ws-btn is-primary" disabled={busy || !changed || !markdown.trim() || conflict || Boolean(taskReason)} onClick={() => void runPreview()}>{busy ? '正在检查…' : '检查修改'}</button>
+          : <button type="button" className="ws-btn is-primary" disabled={busy || !impact.changed || conflict || Boolean(taskReason) || Boolean((impact.removedMedia?.length || impact.lostDiagrams?.length) && !acknowledgeLoss)} onClick={() => void save()}>{busy ? '正在保存…' : '确认保存'}</button>}</>}</div>
+  </dialog>
+}
+
+function Paper({ article, chars, reviewTarget, reviewPulse, searchMatchedIds, onIllustration }) {
   const wrapRef = React.useRef(null)
   usePaperAnnotations(wrapRef)
   const editing = useStudio(s => s.editing)
@@ -2380,7 +2500,11 @@ function Paper({ article, chars, reviewTarget, reviewPulse, searchMatchedIds }) 
                     {draftsFor(article.id).has(block.id) ? <span className="ws-unsaved">有未保存的修改</span> : null}
                   </button>}
               </div>
-              <div className="ws-margin"><Annotation block={block} job={job} number={index + 1} /></div>
+              <div className="ws-margin"><div className="ws-paper-note-group">
+                <Annotation block={block} job={job} number={index + 1} />
+                {block.kind !== 'media' && block.kind !== 'rule' ? <button type="button" className="ws-link ws-paper-illustration" disabled={busy || Boolean(article.inlineDiagramJob)}
+                  aria-label={`第 ${index + 1} 段配图`} onClick={() => onIllustration(block)}>{article.inlineDiagrams?.some(item => item.anchorId === block.id && item.status !== 'ignored') ? '查看本段配图' : '为本段配图'}</button> : null}
+              </div></div>
             </div>
             {insertingAfter === block.id ? (
               <div className="ws-row">
@@ -3947,7 +4071,7 @@ function QualityPane({ article, ready, reviewTarget, onReviewJump, unsavedCount 
 
 const SIDE_TABS = [['article', '文章'], ['images', '配图'], ['quality', '质检']]
 
-function SidePane({ article, tab, onTab, tabId, plan, onStep, flagged, retest, ready, reviewTarget, onReviewJump, cloudinaryReady, unsavedCount }) {
+function SidePane({ article, tab, onTab, tabId, plan, onStep, flagged, retest, ready, reviewTarget, onReviewJump, cloudinaryReady, unsavedCount, illustrationFocus }) {
   const pendingCount = flagged + retest + (article.preflight?.counts?.blocking ?? 0)
   return <aside className="ws-side" aria-label="稿面工具">
     <div className="ws-side-tabs">
@@ -3972,7 +4096,7 @@ function SidePane({ article, tab, onTab, tabId, plan, onStep, flagged, retest, r
       aria-labelledby={tabId + '-' + id} className={`ws-side-content ${id === 'images' ? 'ws-images-panel' : ''}`} hidden={tab !== id} tabIndex={0}>
       {id === 'article' ? <ArticleInfoPane article={article} cloudinaryReady={cloudinaryReady} unsavedCount={unsavedCount} /> : id === 'images' ? <>
         <CoverPane article={article} />
-        <InlineDiagramPane article={article} cloudinaryReady={cloudinaryReady} onReviewJump={onReviewJump} unsavedCount={unsavedCount} />
+        <InlineDiagramPane article={article} cloudinaryReady={cloudinaryReady} onReviewJump={onReviewJump} unsavedCount={unsavedCount} focusBlockId={illustrationFocus?.blockId} focusSequence={illustrationFocus?.at} />
         <SvgCardsPane article={article} reviewTarget={reviewTarget} unsavedCount={unsavedCount} onReviewJump={onReviewJump} />
       </> : <QualityPane article={article} ready={ready} reviewTarget={reviewTarget} onReviewJump={onReviewJump} unsavedCount={unsavedCount} />}
     </div>)}
@@ -5110,6 +5234,9 @@ function PaperModule({ data }) {
   const [side, setSide] = React.useState(() => getState().sideTabSeed ?? null)
   // 今日台留下的一次性信标：读进初始值后立即清空，不影响之后打开的稿件。
   React.useEffect(() => { if (getState().sideTabSeed) setState({ sideTabSeed: null }) }, [])
+  const illustrationFocus = useStudio(s => s.illustrationFocus)
+  const [fullEditing, setFullEditing] = React.useState(false)
+  const [exporting, setExporting] = React.useState(false)
   const [searchOpen, setSearchOpen] = React.useState(false)
   const [searchQuery, setSearchQuery] = React.useState('')
   const [searchCase, setSearchCase] = React.useState(false)
@@ -5219,7 +5346,23 @@ function PaperModule({ data }) {
     requestAnimationFrame(() => jumpToReview(id, true))
   }
   const model = modelLabel(data, { kind: 'dsh' })
+  const exportArticle = async () => {
+    if (exporting) return
+    if (draftsFor(article.id).size && !await confirmAction('稿面存在未保存修改，导出包只包含已保存内容。是否继续？', { title: '导出已保存的稿件', confirmText: '继续导出' })) return
+    setExporting(true)
+    try {
+      const response = await fetch(apiUrl(`article/export?${new URLSearchParams({ id: article.id })}`))
+      if (!response.ok) {
+        const result = await response.json().catch(() => null)
+        throw new Error(result?.error || '导出失败，请稍后重试。')
+      }
+      const name = (cleanDisplayTitle(article.title) || '未命名稿件').replace(/[\\/:*?"<>|\x00-\x1f]/g, '-').slice(0, 80)
+      await downloadBlob(await response.blob(), `${name}.zip`)
+      toast('稿件包已导出；外链图片的状态请查看包内清单。')
+    } catch (error) { toast(error.message, true) } finally { setExporting(false) }
+  }
   const moreItems = [
+    { label: exporting ? '正在导出…' : '导出稿件包', disabled: exporting, onSelect: () => void exportArticle() },
     ...(article.canUndo ? [{ label: '改稿对比', disabled: Boolean(article.job), onSelect: () => setState({ dialog: 'revisions' }) }] : []),
   ]
   const stepSearch = delta => {
@@ -5252,6 +5395,11 @@ function PaperModule({ data }) {
           </button>
           <button type="button" role="tab" aria-selected={view === 'derive'} className={view === 'derive' ? 'is-on' : ''} onClick={() => setState({ view: 'derive', editing: null })}>一稿多发{hasUnsavedDeriveDrafts(article.id, deriveDrafts) ? <i className="ws-derive-tab-dot" aria-label="有未保存修改" /> : null}</button>
         </SlidingTabs>
+        {view === 'paper' && article.blocks.length ? <button type="button" className="ws-pp-text-btn" disabled={Boolean(article.job || article.publishedAt)} onClick={() => {
+          if (countCurrentParagraphDrafts(article.blocks, draftsFor(article.id)) || draftsFor(article.id).has(INSERT)) { toast('请先保存或取消未保存的段落修改。', true); return }
+          setState({ editing: null })
+          setFullEditing(true)
+        }}>{draftsFor(article.id).has(FULL_BODY) ? '继续全文编辑（未保存）' : '编辑全文'}</button> : null}
         {view === 'paper' && article.blocks.length ? <PaperOutline key={`outline:${article.id}`} article={article} onJump={jumpToReview} /> : null}
         {view === 'paper' && article.blocks.length ? (
           <button type="button" className="ws-icon-btn" aria-label="文内查找与替换" title="文内查找与替换（⌘ / Ctrl + F）" aria-pressed={searchOpen}
@@ -5262,6 +5410,7 @@ function PaperModule({ data }) {
         {model.warn ? <button type="button" className="ws-pp-warn" title={model.title} onClick={() => setState({ dialog: 'model' })}>{model.warnText}</button> : null}
         {moreItems.length ? <MoreMenu label="稿面更多操作" items={moreItems} /> : null}
       </header>
+      {fullEditing ? <FullBodyEditor key={article.id} article={article} onClose={() => setFullEditing(false)} /> : null}
       <CloudUpdateBanner />
       {storageFailed && unsaved.length ? <div className="ws-banner is-error" role="alert">本地暂存失败，离开工作区前请保存修改。</div> : null}
       {view !== 'paper' && unsaved.length ? (
@@ -5322,9 +5471,15 @@ function PaperModule({ data }) {
           ) : null}
           {view === 'layout' ? <LayoutView article={article} brand={data.brand} mp={data.mp} />
             : (view === 'derive' || view === 'newspic') ? <DeriveView newspic={view === 'newspic'} article={article} brand={data.brand} />
-              : <Paper article={article} chars={draft?.chars} reviewTarget={reviewTarget} reviewPulse={reviewPulse} searchMatchedIds={searchMatchedIds} />}
+              : <Paper article={article} chars={draft?.chars} reviewTarget={reviewTarget} reviewPulse={reviewPulse} searchMatchedIds={searchMatchedIds} onIllustration={block => {
+                if (unsavedParagraphCount(article)) { toast('请先保存或取消正文修改，再为段落配图。', true); return }
+                const existing = article.inlineDiagrams?.find(item => item.anchorId === block.id && item.status !== 'ignored')
+                selectSideTab('images')
+                setState({ illustrationFocus: { articleId: article.id, blockId: block.id, at: Date.now() } })
+                if (!existing) setState({ dialog: { type: 'inline-diagram', mode: 'blocks', blockId: block.id } })
+              }} />}
         </main>
-        {view === 'paper' ? <SidePane key={article.id} article={article} tab={sideTab} onTab={selectSideTab} tabId={sideTabId} plan={resolveHeroPlan(draft)} onStep={selectStep} flagged={flagged} retest={retest} ready={data.zhuqueReady} reviewTarget={reviewTarget} onReviewJump={jumpToReview} cloudinaryReady={data.cloudinaryReady} unsavedCount={unsavedParagraphCount(article)} /> : null}
+        {view === 'paper' ? <SidePane key={article.id} article={article} tab={sideTab} onTab={selectSideTab} tabId={sideTabId} plan={resolveHeroPlan(draft)} onStep={selectStep} flagged={flagged} retest={retest} ready={data.zhuqueReady} reviewTarget={reviewTarget} onReviewJump={jumpToReview} cloudinaryReady={data.cloudinaryReady} unsavedCount={unsavedParagraphCount(article)} illustrationFocus={illustrationFocus?.articleId === article.id ? illustrationFocus : null} /> : null}
       </div>
     </>
   )

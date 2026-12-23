@@ -6,18 +6,18 @@ import { StoryCast } from './story-cast.jsx'
 import { ConsistencyCheck } from './consistency.jsx'
 import { SceneLibrary } from './scene-library.jsx'
 import { BookExport } from './book-export.jsx'
-import { useStudioCanvas, StudioBoardCanvas } from './studio-canvas.jsx'
+import { StudioBoardCanvas } from './studio-canvas.jsx'
 import { confirmAction, copyText, postJson, saveSettings, toast } from './state.js'
 import { brushRadius, maskDataUrl, renderMaskOverlay } from './canvas-mask.js'
 import {
   COMIC_CHARACTER_LIMIT, COMIC_LAYOUT_MODE_OPTIONS, COMIC_LAYOUT_RECOMMENDATIONS, COMIC_TOGGLE_OPTIONS,
   SERIES_LAYOUT_MODE_OPTIONS, STUDIO_MODE_GUIDES, STUDIO_MODES_VIEW, applyPayload, catalogListFor, clampComicCount, clampSeriesCount,
-  comicCharacterPayloads, comicPagePayload, createComicCharacter, createComicPage, createDraftCard,
+  comicCharacterPayloads, comicPagePayload, createComicCharacter, createComicPage, createDraftCard, createModePrompts, patchModePrompts,
   attributionText, describePack, draftCardPayload, editPayload, filterCatalogItems, firstModelFor, groupOptions, jobModeLabel,
   layoutVariantLabel, layoutVariantOptions, moveDraftCard, normalizeLayoutVariant, providerModelList, studioScreenState, studioStateError,
   parseImportedRecipe, pickStageItem, progressLabel, recommendedText, selectionName, shareRecipeText,
   stitchFilename, studioImageUrl, studioVersionUrl,
-  studioStatusLabel, validateComicCharacters, validateComicPages, validateDraftCards, zipFilename,
+  isCurrentStudioEdit, resultCanvasDrag, resultCanvasFit, studioJobMode, studioStatusLabel, validateComicCharacters, validateComicPages, validateDraftCards, zipFilename,
 } from './studio-model.js'
 
 const STUDIO_REQUEST_TIMEOUT_MS = 20_000
@@ -373,6 +373,47 @@ function HistoryPreviewDialog({ preview, onClose, onSave }) {
             <button type="button" className="ws-btn ws-btn-line" onClick={onClose}>关闭</button>
           </div>
         </aside>
+      </div>
+    </div>
+  )
+}
+
+function ResultCanvas({ job, selectedId, onSelect }) {
+  const viewport = React.useRef(null)
+  const drag = React.useRef(null)
+  const suppressClick = React.useRef(false)
+  const [scale, setScale] = React.useState(1)
+  const items = job.items || []
+  const columns = Math.min(items.length, 4)
+  const fit = () => {
+    const width = viewport.current?.clientWidth || 600
+    const height = viewport.current?.clientHeight || 290
+    setScale(resultCanvasFit(width, height, items.length))
+    if (viewport.current) { viewport.current.scrollLeft = 0; viewport.current.scrollTop = 0 }
+  }
+  React.useEffect(() => { fit() }, [job.id, items.length])
+  return (
+    <div className="ws-studio-result-canvas">
+      <div className="ws-studio-result-tools" aria-label="画布缩放">
+        <button type="button" onClick={() => setScale(v => Math.max(0.25, v - 0.15))} aria-label="缩小画布">−</button>
+        <span>{Math.round(scale * 100)}%</span>
+        <button type="button" onClick={() => setScale(v => Math.min(2, v + 0.15))} aria-label="放大画布">＋</button>
+        <button type="button" onClick={fit}>适配</button>
+        <span>拖动画布平移</span>
+      </div>
+      <div className="ws-studio-result-viewport" ref={viewport} role="region" aria-label="生成结果画布"
+        onPointerDown={event => { if (!event.isPrimary || event.button !== 0) return; suppressClick.current = false; drag.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, left: event.currentTarget.scrollLeft, top: event.currentTarget.scrollTop, moved: false } }}
+        onPointerMove={event => { const d = drag.current; if (!d || d.pointerId !== event.pointerId) return; const next = resultCanvasDrag(d, event.clientX, event.clientY); if (!d.moved && next.moved) { d.moved = true; event.currentTarget.setPointerCapture(event.pointerId) } if (next.moved) { event.currentTarget.scrollLeft = next.left; event.currentTarget.scrollTop = next.top } }}
+        onPointerUp={event => { if (drag.current?.pointerId === event.pointerId) { suppressClick.current = drag.current.moved; drag.current = null } }}
+        onPointerCancel={() => { drag.current = null; suppressClick.current = false }}
+        onClickCapture={event => { if (suppressClick.current) { event.preventDefault(); event.stopPropagation(); suppressClick.current = false } }}
+        onDragStart={event => event.preventDefault()}>
+        <div className="ws-studio-result-grid" style={{ gridTemplateColumns: `repeat(${columns}, ${200 * scale}px)`, gap: 12 * scale }}>
+          {items.map(item => <button type="button" key={item.id} className={`ws-studio-result-board${selectedId === item.id ? ' is-active' : ''}`} aria-label={`第 ${item.index + 1} 张 · ${item.title || '未命名'} · ${studioStatusLabel(item.status)}`} aria-pressed={selectedId === item.id} onClick={() => onSelect(item.id)} style={{ height: 220 * scale }}>
+            {item.status === 'succeeded' && item.file ? <img src={apiUrl(studioImageUrl(job.id, item.id, item.updatedAt || item.attempts || item.createdAt || ''))} alt={item.title || `第 ${item.index + 1} 张`} /> : <span>{studioStatusLabel(item.status)}</span>}
+            <small>{item.index + 1} · {item.title || studioStatusLabel(item.status)}</small>
+          </button>)}
+        </div>
       </div>
     </div>
   )
@@ -817,15 +858,35 @@ function useStoryDraft() {
 export function StudioView({ data, promptItem = null }) {
   const [state, setState] = React.useState(null)
   const [loadError, setLoadError] = React.useState('')
-  const [recipe, setRecipe] = React.useState(null)
+  const [sharedRecipe, setRecipe] = React.useState(null)
+  const [modePrompts, setModePrompts] = React.useState(null)
   const [picker, setPicker] = React.useState(null)
   const [activeJobId, setActiveJobId] = React.useState('')
   const [activeJob, setActiveJob] = React.useState(null)
   const [selectedItemId, setSelectedItemId] = React.useState('')
   const [busy, setBusy] = React.useState('')
-  const [creativeMode, setModeView] = React.useState('single')
+  const [creativeMode, setCreativeMode] = React.useState('single')
+  const currentMode = React.useRef('single')
+  const modeJobs = React.useRef({})
+  const setModeView = mode => {
+    if (mode === currentMode.current) return
+    currentMode.current = mode
+    activeJobRequest.current += 1
+    requestedJobId.current = ''
+    setActiveJobId('')
+    setActiveJob(null)
+    setSelectedItemId('')
+    setStageVersionId('')
+    setApplyDialog(null)
+    setEditTarget(null)
+    setHistoryPreview(null)
+    setCreativeMode(mode)
+  }
   const isBook = creativeMode === 'book'
   const modeView = isBook ? 'comic' : creativeMode
+  const recipe = sharedRecipe && modePrompts ? { ...sharedRecipe, ...modePrompts[creativeMode] } : null
+  const activeJobRequest = React.useRef(0)
+  const requestedJobId = React.useRef('')
   const storyLabel = isBook ? '绘本' : '漫图'
   const [multiTab, setMultiTab] = React.useState('plan')
   const [advanced, setAdvanced] = React.useState(false)
@@ -838,10 +899,6 @@ export function StudioView({ data, promptItem = null }) {
   const [layoutRequirement, setLayoutRequirement] = React.useState('')
   const [seriesOutline, setSeriesOutline] = React.useState('')
   const [draftCards, setDraftCards] = React.useState([])
-  // 分镜画布的平移/缩放状态（视觉位置只影响排布，生成顺序仍按数组）
-  const [canvasZoom, setCanvasZoom] = React.useState(1)
-  const [canvasPanX, setCanvasPanX] = React.useState(0)
-  const [canvasPanY, setCanvasPanY] = React.useState(0)
   const [recommended, setRecommended] = React.useState(null)
   const [csvOpen, setCsvOpen] = React.useState(false)
   const [csvText, setCsvText] = React.useState('')
@@ -854,32 +911,6 @@ export function StudioView({ data, promptItem = null }) {
   const drafts = { single: singleDraft, series: seriesDraft, comic: regularDraft, book: bookDraft }
   const { title, setTitle, topic, setTopic, articleId, setArticleId } = drafts[creativeMode]
   const { chapter, setChapter, pageKey, setPageKey, comicPages, setComicPages, comicOutline, setComicOutline, comicCharacters, setComicCharacters, sceneIds, setSceneIds, comicCount, setComicCount } = isBook ? bookDraft : regularDraft
-  // 分镜画布实例：系列与漫图/绘本各一份，共享同一套 zoom/pan 状态。
-  // 漫图/绘本用 pageKey 做「逐页聚焦」：聚焦页正常渲染，其余页是幽灵缩略卡。
-  const seriesCanvas = useStudioCanvas({
-    count: draftCards.length,
-    fitKey: `series:${draftCards.map(card => card.key).join(',')}`,
-    worldRef: React.useRef(null),
-    onZoom: setCanvasZoom,
-    onPanX: setCanvasPanX,
-    onPanY: setCanvasPanY,
-  })
-  const comicCanvas = useStudioCanvas({
-    count: comicPages.length,
-    fitKey: `comic:${comicPages.map(card => card.key).join(',')}`,
-    worldRef: React.useRef(null),
-    onZoom: setCanvasZoom,
-    onPanX: setCanvasPanX,
-    onPanY: setCanvasPanY,
-  })
-  const patchCardAt = (key, patch) => {
-    setDraftCards(prev => prev.map(item => item.key === key ? { ...item, ...patch } : item))
-    setComicPages(prev => prev.map(item => item.key === key ? { ...item, ...patch } : item))
-  }
-  const moveCardByKey = (key, toIndex) => {
-    if (modeView === 'series') setDraftCards(prev => moveCardTo(prev, key, toIndex))
-    else setComicPages(prev => moveCardTo(prev, key, toIndex))
-  }
   const [showHistory, setShowHistory] = React.useState(false)
   const [seriesList, setSeriesList] = React.useState(false)
   const [storyCastOpen, setStoryCastOpen] = React.useState(false)
@@ -902,9 +933,12 @@ export function StudioView({ data, promptItem = null }) {
     return !query || [character.name, character.identity, character.description, character.outfit, character.palette, ...(character.tags || [])].some(value => String(value ?? '').toLowerCase().includes(query))
   })
   const [replanKey, setReplanKey] = React.useState('')
+  const [pageFocusRequest, setPageFocusRequest] = React.useState(null)
   const [stageVersionId, setStageVersionId] = React.useState('')
   const [applyDialog, setApplyDialog] = React.useState(null)
-  const [editTarget, setEditTarget] = React.useState(null)
+  const [editTarget, setEditTargetState] = React.useState(null)
+  const editTargetRef = React.useRef(null)
+  const setEditTarget = target => { editTargetRef.current = target; setEditTargetState(target) }
   const [zipStitch, setZipStitch] = React.useState(false)
   const [packGuideOpen, setPackGuideOpen] = React.useState(false)
   const [howtoOpen, setHowtoOpen] = React.useState(false)
@@ -924,17 +958,26 @@ export function StudioView({ data, promptItem = null }) {
     [data?.articles],
   )
 
-  const openJob = React.useCallback(async (id) => {
+  const openJob = React.useCallback(async (id, mode = currentMode.current) => {
+    modeJobs.current[mode] = id
+    if (mode !== currentMode.current) return
+    const request = ++activeJobRequest.current
+    if (requestedJobId.current !== id) {
+      setApplyDialog(null)
+      setEditTarget(null)
+    }
+    requestedJobId.current = id
     if (!id) { setActiveJobId(''); setActiveJob(null); setSelectedItemId(''); setStageVersionId(''); return }
     setActiveJobId(id)
+    setActiveJob(prev => prev?.id === id ? prev : null)
     setSelectedItemId('')
     setStageVersionId('')
     setZoomed(false)
     try {
       const result = await getJson(`studio/job?id=${encodeURIComponent(id)}`)
-      setActiveJob(result.job)
+      if (request === activeJobRequest.current && mode === currentMode.current && studioJobMode(result.job) === mode) setActiveJob(result.job)
     } catch (err) {
-      toast(err?.message || '读取任务失败', true)
+      if (request === activeJobRequest.current) toast(err?.message || '读取任务失败', true)
     }
   }, [])
 
@@ -947,6 +990,7 @@ export function StudioView({ data, promptItem = null }) {
       setCharacterLibrary(Array.isArray(next.characters) ? next.characters : [])
       setLoadError('')
       setRecipe(prev => prev ?? recipeFromDefaults(next.options))
+      setModePrompts(prev => prev ?? createModePrompts(next.options?.defaults))
       return next
     } catch (err) {
       if (!quiet) setLoadError(err?.message || '加载图室失败')
@@ -955,15 +999,16 @@ export function StudioView({ data, promptItem = null }) {
   }, [])
 
   React.useEffect(() => {
-    let alive = true
-    void (async () => {
-      const next = await refresh()
-      if (!alive || !next) return
-      const target = next.running?.[0]?.id || next.jobs?.[0]?.id || ''
-      if (target) void openJob(target)
-    })()
-    return () => { alive = false }
-  }, [refresh, openJob])
+    void refresh()
+  }, [refresh])
+
+  React.useEffect(() => {
+    if (!state || currentMode.current !== creativeMode) return
+    const jobs = (state.jobs || []).filter(job => studioJobMode(job) === creativeMode)
+    const remembered = modeJobs.current[creativeMode]
+    const target = remembered === undefined ? jobs[0]?.id : remembered
+    if (target && requestedJobId.current !== target) void openJob(target, creativeMode)
+  }, [creativeMode, state, openJob])
 
   // 首次加载失败时自动重试，避免停在只有报错、无法恢复的界面。
   React.useEffect(() => {
@@ -972,16 +1017,18 @@ export function StudioView({ data, promptItem = null }) {
     return () => { clearInterval(timer) }
   }, [loadError, state, refresh])
 
+  const modeHistory = (state?.jobs ?? []).filter(job => studioJobMode(job) === creativeMode)
   const hasRunning = (state?.running?.length ?? 0) > 0
   const activeBusy = Boolean(activeJob && (activeJob.status === 'running' || activeJob.status === 'queued'))
   React.useEffect(() => {
     if (!hasRunning && !activeBusy) return undefined
     let stopped = false
     const tick = async () => {
+      const request = activeJobRequest.current
       try {
         if (activeJobId) {
           const result = await getJson(`studio/job?id=${encodeURIComponent(activeJobId)}`)
-          if (!stopped) setActiveJob(result.job)
+          if (!stopped && request === activeJobRequest.current && activeJobId === requestedJobId.current) setActiveJob(result.job)
         }
         const next = await getJson('studio/state')
         if (!stopped) setState(next)
@@ -1004,7 +1051,11 @@ export function StudioView({ data, promptItem = null }) {
   const stageItem = pickStageItem(activeJob, selectedItemId)
   const packReady = packInfo.ready
 
-  const patchRecipe = (patch) => setRecipe(prev => (prev ? { ...prev, ...patch } : prev))
+  const patchRecipe = (patch, mode = creativeMode) => {
+    const { extra, mood, promptLibraryText, promptLibraryMode, ...shared } = patch
+    setRecipe(prev => (prev ? { ...prev, ...shared } : prev))
+    setModePrompts(prev => patchModePrompts(prev, mode, { extra, mood, promptLibraryText, promptLibraryMode }))
+  }
   const target = promptLibrary?.target
   const selectedPage = target && (target.mode === 'series' ? draftCards : comicPages).find(row => row.key === target.key)
   const promptBindings = { 主题: selectedPage?.theme || topic, 标题: selectedPage?.title || title, 内容: selectedPage?.text || topic, 比例: recipe?.ratio || '1:1' }
@@ -1021,9 +1072,9 @@ export function StudioView({ data, promptItem = null }) {
     } else {
       if (!fragment && (previous || (mode === 'raw' && promptBindings.主题)) && !await confirmAction(
         mode === 'raw' ? '原始模式仅使用新提示词，不拼接主题和画风。保留原主题，继续应用？' : '替换已选提示词？原主题和分镜将保留。', { confirmText: '应用' })) return false
-      const original = previous || recipe.promptLibraryText
+      const original = previous || ''
       const patch = fragment && original
-        ? { promptLibraryText: `${original}\n${value}`, promptLibraryMode: selectedPage?.promptLibraryMode || recipe.promptLibraryMode }
+        ? { promptLibraryText: `${original}\n${value}`, promptLibraryMode: selectedPage ? selectedPage.promptLibraryMode : recipe.promptLibraryMode }
         : { promptLibraryText: value, promptLibraryMode: mode }
       if (patch.promptLibraryText.length > 16000) { toast('追加后提示词超过 16000 字，请先精简。', true); return false }
       if (!target) patchRecipe(patch)
@@ -1097,7 +1148,7 @@ export function StudioView({ data, promptItem = null }) {
       items: [{ title: jobTitle, theme: promptText, extra: recipe.extra || '' }],
     })
     await postJson('studio/start', { id: job.id })
-    await openJob(job.id)
+    await openJob(job.id, 'single')
     await refresh({ quiet: true })
   }
 
@@ -1430,8 +1481,8 @@ export function StudioView({ data, promptItem = null }) {
         page: { sampleOnly: !!sampleOnly, anchorIndex: 0 },
       })
       await postJson('studio/start', { id: job.id, sampleOnly: !!sampleOnly })
-      await openJob(job.id)
-      setMultiTab('preview')
+      await openJob(job.id, isBook ? 'book' : 'comic')
+      if (currentMode.current === (isBook ? 'book' : 'comic')) setMultiTab('preview')
       await refresh({ quiet: true })
       toast(sampleOnly ? '样张生成中，完成后可确认再生成其余页' : `已开始生成${storyLabel}`)
     } catch (err) {
@@ -1495,8 +1546,8 @@ export function StudioView({ data, promptItem = null }) {
         page: { sampleOnly: !!sampleOnly, anchorIndex: 0 },
       })
       await postJson('studio/start', { id: job.id, sampleOnly: !!sampleOnly })
-      await openJob(job.id)
-      setMultiTab('preview')
+      await openJob(job.id, 'series')
+      if (currentMode.current === 'series') setMultiTab('preview')
       await refresh({ quiet: true })
       toast(sampleOnly ? '样张生成中，完成后可确认再生成其余' : '已开始生成系列套图')
     } catch (err) {
@@ -1537,6 +1588,9 @@ export function StudioView({ data, promptItem = null }) {
         return
       }
       const rawComic = doc?.recipe?.comic ?? doc?.comic
+      const importingBook = parsed.characters && rawComic?.book === true
+      const destinationMode = parsed.characters ? (importingBook ? 'book' : 'comic') : parsed.cards.length ? 'series' : creativeMode
+      patchRecipe(parsed.fields, destinationMode)
       setRecipe(prev => {
         if (!prev) return prev
         const next = { ...prev, ...parsed.fields }
@@ -1549,7 +1603,6 @@ export function StudioView({ data, promptItem = null }) {
         }
         return next
       })
-      const importingBook = parsed.characters && rawComic?.book === true
       const destination = parsed.characters ? (importingBook ? bookDraft : regularDraft) : parsed.cards.length ? seriesDraft : drafts[creativeMode]
       if (parsed.title) destination.setTitle(parsed.title.slice(0, 120))
       if (parsed.topic) destination.setTopic(parsed.topic.slice(0, parsed.characters ? 8000 : 4000))
@@ -1598,7 +1651,7 @@ export function StudioView({ data, promptItem = null }) {
     setBusy(kind)
     try {
       await postJson(`studio/${kind}`, { id: activeJob.id, ...payload })
-      await openJob(activeJob.id)
+      if (currentMode.current === studioJobMode(activeJob) && requestedJobId.current === activeJob.id) await openJob(activeJob.id, studioJobMode(activeJob))
       await refresh({ quiet: true })
     } catch (err) {
       toast(err?.message || '操作失败', true)
@@ -1615,7 +1668,7 @@ export function StudioView({ data, promptItem = null }) {
     setBusy('retry')
     try {
       await postJson('studio/retry', { id: activeJob.id, itemId: item.id, all: false })
-      await openJob(activeJob.id)
+      if (currentMode.current === studioJobMode(activeJob) && requestedJobId.current === activeJob.id) await openJob(activeJob.id, studioJobMode(activeJob))
       await refresh({ quiet: true })
     } catch (err) {
       toast(err?.message || '重试失败', true)
@@ -1643,8 +1696,9 @@ export function StudioView({ data, promptItem = null }) {
     setBusy('delete')
     try {
       await postJson('studio/delete', { id: activeJob.id })
-      setActiveJob(null)
-      setActiveJobId('')
+      const mode = studioJobMode(activeJob)
+      if (modeJobs.current[mode] === activeJob.id) modeJobs.current[mode] = ''
+      if (currentMode.current === mode && requestedJobId.current === activeJob.id) void openJob('', mode)
       await refresh({ quiet: true })
       toast('任务已删除')
     } catch (err) {
@@ -1746,10 +1800,6 @@ export function StudioView({ data, promptItem = null }) {
   const generateBatch = modeView === 'series' ? generateSeries : generateComic
   const isSeries = modeView === 'series'
   const currentPage = comicPages.find(page => page.key === pageKey) || comicPages[0]
-  // 画布只挂载可见的那一份：系列一套、漫图/绘本一套；漫图/绘本带聚焦页
-  const canvasFor = modeView === 'series'
-    ? { ...seriesCanvas, panX: canvasPanX, panY: canvasPanY }
-    : { ...comicCanvas, panX: canvasPanX, panY: canvasPanY, focus: currentPage?.key || '' }
   const planDraft = isSeries ? planSeriesDraft : planComicDraft
   const planLabel = isSeries ? 'AI 规划套图' : isBook ? 'AI 故事分页' : 'AI 规划分镜'
   const needsPlan = isMulti && !visibleCount
@@ -1949,10 +1999,7 @@ export function StudioView({ data, promptItem = null }) {
             {draftCards.length ? (
               <StudioBoardCanvas
                 cards={draftCards}
-                canvas={canvasFor}
-                label="系列分镜画布"
-                onPatchCard={patchCardAt}
-                onMoveCard={moveCardByKey}
+                label="系列分镜列表"
                 renderCard={(card, index) => (
                   <div className="ws-studio-draft-card-body">
                     <input
@@ -2199,17 +2246,15 @@ export function StudioView({ data, promptItem = null }) {
               <div className="ws-studio-page-editor">
               <nav aria-label="页面目录" className="ws-studio-page-index">
                 {comicPages.map((page, index) => (
-                  <button key={page.key} type="button" aria-current={page === currentPage ? 'page' : undefined} onClick={() => setPageKey(page.key)}>
+                  <button key={page.key} type="button" aria-current={page === currentPage ? 'page' : undefined} onClick={() => { setPageKey(page.key); setPageFocusRequest({ key: page.key }) }}>
                     <span>{String(index + 1).padStart(2, '0')}</span>{page.title || '未命名'}
                   </button>
                 ))}
               </nav>
               <StudioBoardCanvas
                 cards={comicPages}
-                canvas={canvasFor}
-                label={`${storyLabel}分镜画布`}
-                onPatchCard={patchCardAt}
-                onMoveCard={moveCardByKey}
+                label={`${storyLabel}分镜列表`}
+                focusRequest={pageFocusRequest}
                 onFocusCard={setPageKey}
                 renderCard={(page, index) => (
                   <div className="ws-studio-draft-card-body">
@@ -2350,7 +2395,7 @@ export function StudioView({ data, promptItem = null }) {
                 setResultSource({ job: activeJob.id, item: stageItem.id, version: stageVersionId || '' })
                 setCharacterManagerOpen(true)
               }}>设为角色标准形象</button>
-              <button type="button" className="ws-btn ws-btn-line" onClick={() => setEditTarget(stageItem)}>改图</button>
+              <button type="button" className="ws-btn ws-btn-line" onClick={() => setEditTarget({ item: stageItem, jobId: activeJob.id, mode: creativeMode, request: activeJobRequest.current })}>改图</button>
               {activeJob.mode === 'comic' && !stageVersionId && !activeBusy && <ConsistencyCheck key={activeJob.id} job={activeJob} item={stageItem} onSelect={id => { setSelectedItemId(id); setZoomed(false) }} />}
               {activeJob.recipe?.comic?.book && !activeBusy && <BookExport key={`book-${activeJob.id}`} job={activeJob} />}
               {stageVersionId ? (
@@ -2358,6 +2403,7 @@ export function StudioView({ data, promptItem = null }) {
               ) : null}
             </div>
           ) : null}
+          {activeJob && activeItems.length ? <ResultCanvas key={activeJob.id} job={activeJob} selectedId={stageItem?.id} onSelect={id => { setSelectedItemId(id); setStageVersionId(''); setZoomed(false) }} /> : null}
           <StagePreview
             job={activeJob}
             item={stageItem}
@@ -2568,7 +2614,7 @@ export function StudioView({ data, promptItem = null }) {
                   className={`ws-studio-work-tab${multiTab === 'preview' ? ' is-active' : ''}`}
                   onClick={() => setMultiTab('preview')}
                 >
-                  {activeJob && activeJob.mode !== modeView ? '上次作品' : '画面预览'}{activeJob ? <span className="ws-studio-work-count">{okCount}/{activeItems.length}</span> : null}
+                  {activeJob && (activeJob.recipe?.comic?.book ? 'book' : activeJob.mode) !== creativeMode ? '上次作品' : '画面预览'}{activeJob ? <span className="ws-studio-work-count">{okCount}/{activeItems.length}</span> : null}
                 </button>
               </div>
               {multiTab === 'plan' ? (
@@ -2666,9 +2712,9 @@ export function StudioView({ data, promptItem = null }) {
           </section>
           <section className="ws-studio-panel">
             <h2>历史结果</h2>
-            {(state?.jobs ?? []).length ? (
+            {modeHistory.length ? (
               <ul className="ws-studio-history">
-                {(state.jobs ?? []).flatMap(job => {
+                {modeHistory.flatMap(job => {
                   const previews = Array.isArray(job.previews) ? job.previews : []
                   const rows = previews.length ? previews : [null]
                   return rows.map((preview, rowIndex) => {
@@ -2750,12 +2796,14 @@ export function StudioView({ data, promptItem = null }) {
       {editTarget && activeJob ? (
         <EditDialog
           job={activeJob}
-          item={editTarget}
-          onClose={() => setEditTarget(null)}
+          item={editTarget.item}
+          onClose={() => { if (editTargetRef.current === editTarget) setEditTarget(null) }}
           onDone={async () => {
-            setEditTarget(null)
-            setStageVersionId('')
-            await openJob(activeJob.id)
+            if (isCurrentStudioEdit(editTarget, { edit: editTargetRef.current, jobId: requestedJobId.current, mode: currentMode.current, request: activeJobRequest.current })) {
+              setEditTarget(null)
+              setStageVersionId('')
+              await openJob(editTarget.jobId, editTarget.mode)
+            }
             await refresh({ quiet: true })
           }}
         />

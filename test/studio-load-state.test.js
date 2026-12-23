@@ -1,7 +1,73 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { build } from 'esbuild'
-import { attributionText, describePack, firstModelFor, providerModelList, studioScreenState, studioStateError } from '../client/studio-model.js'
+import { readFile } from 'node:fs/promises'
+import { isCurrentStudioEdit, resultCanvasDrag, resultCanvasFit, studioJobMode, attributionText, createModePrompts, describePack, firstModelFor, parseImportedRecipe, patchModePrompts, providerModelList, studioScreenState, studioStateError } from '../client/studio-model.js'
+
+test('任务摘要和完整任务正确区分四模式，改图不归入漫画', () => {
+  assert.equal(studioJobMode({ mode: 'single' }), 'single')
+  assert.equal(studioJobMode({ mode: 'series' }), 'series')
+  assert.equal(studioJobMode({ mode: 'comic' }), 'comic')
+  assert.equal(studioJobMode({ mode: 'comic', book: true }), 'book')
+  assert.equal(studioJobMode({ mode: 'comic', recipe: { comic: { book: {} } } }), 'book')
+  assert.equal(studioJobMode({ mode: 'edit', recipe: { comic: { book: {} } } }), 'single')
+})
+
+test('改图回调仅在原任务、请求和弹窗仍为当前上下文时生效', () => {
+  const edit = { jobId: 'a', mode: 'single', request: 2 }
+  const current = { edit, jobId: 'a', mode: 'single', request: 2 }
+  assert.equal(isCurrentStudioEdit(edit, current), true)
+  for (const change of [{ edit: { ...edit } }, { jobId: 'b' }, { mode: 'comic' }, { request: 3 }, { edit: null }]) {
+    assert.equal(isCurrentStudioEdit(edit, { ...current, ...change }), false)
+  }
+})
+
+test('画板区分点击和拖动并计算平移位置', () => {
+  const start = { x: 20, y: 30, left: 100, top: 60, moved: false }
+  assert.equal(resultCanvasDrag(start, 22, 31).moved, false)
+  assert.deepEqual(resultCanvasDrag(start, 30, 40), { moved: true, left: 90, top: 50 })
+  assert.equal(resultCanvasDrag({ ...start, moved: true }, 20, 30).moved, true)
+})
+
+test('结果画布适配同时计算间距、宽度及多行高度', () => {
+  assert.equal(resultCanvasFit(868, 252, 4), 1)
+  assert.ok(Math.abs(resultCanvasFit(832, 252, 4) - 800 / 836) < 1e-10)
+  assert.ok(Math.abs(resultCanvasFit(1000, 300, 8) - 268 / 452) < 1e-10)
+  assert.equal(resultCanvasFit(800, 300, 0), 1)
+})
+
+test('四种模式独立维护情绪、补充说明与提示词，导入只覆盖目标模式', () => {
+  let modes = createModePrompts({ mood: '默认', extra: '默认说明' })
+  for (const mode of ['single', 'series', 'comic', 'book']) {
+    modes = patchModePrompts(modes, mode, { mood: `${mode}情绪`, extra: `${mode}说明`, promptLibraryText: `${mode}提示`, promptLibraryMode: 'raw' })
+  }
+  const fields = parseImportedRecipe({ recipe: { mood: '新情绪', promptLibraryText: ' 新提示 ', promptLibraryMode: 'raw' } }).fields
+  modes = patchModePrompts(modes, 'book', fields)
+  assert.deepEqual(modes.book, { mood: '新情绪', extra: 'book说明', promptLibraryText: '新提示', promptLibraryMode: 'raw' })
+  for (const mode of ['single', 'series', 'comic']) assert.deepEqual(modes[mode], { mood: `${mode}情绪`, extra: `${mode}说明`, promptLibraryText: `${mode}提示`, promptLibraryMode: 'raw' })
+  modes = patchModePrompts(modes, 'book', parseImportedRecipe({ recipe: {} }).fields)
+  assert.equal(modes.book.promptLibraryText, '')
+  assert.equal(modes.book.promptLibraryMode, '')
+  assert.equal(modes.book.mood, '新情绪')
+})
+
+test('导入提示词限制长度并规范模式和无效值', () => {
+  assert.equal(parseImportedRecipe({ promptLibraryText: 'x'.repeat(16000), promptLibraryMode: 'raw' }).fields.promptLibraryMode, 'raw')
+  assert.throws(() => parseImportedRecipe({ promptLibraryText: 'x'.repeat(16001) }), /16000/)
+  assert.deepEqual(parseImportedRecipe({ promptLibraryText: ' 文本 ', promptLibraryMode: 'invalid' }).fields, { promptLibraryText: '文本', promptLibraryMode: 'merge' })
+  assert.deepEqual(parseImportedRecipe({ promptLibraryText: {}, promptLibraryMode: 'raw' }).fields, { promptLibraryText: '', promptLibraryMode: '' })
+})
+
+test('图室隔离提示词并保护历史任务请求', async () => {
+  const source = await readFile(new URL('../client/studio.jsx', import.meta.url), 'utf8')
+  assert.match(source, /modePrompts\[creativeMode\]/)
+  assert.match(source, /patchRecipe\(parsed\.fields, destinationMode\)/)
+  assert.match(source, /const original = previous \|\| ''/)
+  assert.doesNotMatch(source, /const original = previous \|\| recipe\.promptLibraryText/)
+  assert.match(source, /activeJob\.recipe\?\.comic\?\.book \? 'book' : activeJob\.mode/)
+  assert.match(source, /request === activeJobRequest\.current/)
+  assert.match(source, /activeJobId === requestedJobId\.current/)
+})
 
 test('画室加载状态：读取失败进错误态，不再停在「正在读取资源包…」', () => {
   assert.equal(studioScreenState(null, ''), 'loading')

@@ -7,6 +7,31 @@ export const STUDIO_MODES_VIEW = [
   { id: 'book', label: '绘本' },
 ]
 
+export function studioJobMode(job) {
+  if (!job) return ''
+  if (job.mode === 'comic') return job.book || job.recipe?.comic?.book ? 'book' : 'comic'
+  if (job.mode === 'edit') return 'single'
+  return job.mode === 'single' || job.mode === 'series' ? job.mode : ''
+}
+
+export function resultCanvasFit(width, height, count) {
+  const columns = Math.min(count, 4)
+  if (!columns) return 1
+  const rows = Math.ceil(count / columns)
+  return Math.min(1, Math.max(0.25, Math.min((width - 32) / (columns * 200 + (columns - 1) * 12), (height - 32) / (rows * 220 + (rows - 1) * 12))))
+}
+
+export function resultCanvasDrag(start, x, y) {
+  const dx = x - start.x
+  const dy = y - start.y
+  const moved = start.moved || Math.hypot(dx, dy) >= 5
+  return { moved, left: start.left - dx, top: start.top - dy }
+}
+
+export function isCurrentStudioEdit(context, current) {
+  return Boolean(context && context === current.edit && context.jobId === current.jobId && context.mode === current.mode && context.request === current.request)
+}
+
 export const STUDIO_MODE_GUIDES = [
   {
     id: 'single',
@@ -212,12 +237,29 @@ export function pickRecipeImportFields(source) {
   return out
 }
 
+export function createModePrompts(defaults = {}) {
+  return Object.fromEntries(['single', 'series', 'comic', 'book'].map(mode => [mode, {
+    extra: defaults.extra || '', mood: defaults.mood || '', promptLibraryText: '', promptLibraryMode: '',
+  }]))
+}
+
+export function patchModePrompts(prompts, mode, patch) {
+  if (!prompts) return prompts
+  const fields = Object.fromEntries(['extra', 'mood', 'promptLibraryText', 'promptLibraryMode']
+    .filter(key => patch[key] !== undefined).map(key => [key, patch[key]]))
+  return { ...prompts, [mode]: { ...prompts[mode], ...fields } }
+}
+
 export function parseImportedRecipe(doc, max = 12) {
   if (!doc || typeof doc !== 'object' || Array.isArray(doc)) {
     throw new Error('配方文件格式不正确：需要 JSON 对象')
   }
   const src = doc.recipe && typeof doc.recipe === 'object' && !Array.isArray(doc.recipe) ? doc.recipe : doc
   const fields = pickRecipeImportFields(src)
+  const prompt = typeof src.promptLibraryText === 'string' ? src.promptLibraryText.trim() : ''
+  if (prompt.length > 16000) throw new Error('提示词超过 16000 字，请精简后再导入。')
+  fields.promptLibraryText = prompt
+  fields.promptLibraryMode = prompt ? (src.promptLibraryMode === 'raw' ? 'raw' : 'merge') : ''
   const items = Array.isArray(doc.items) ? doc.items : (Array.isArray(src.items) ? src.items : [])
   const comic = doc.mode === 'comic' || (Boolean(src.comic) && !['single', 'series', 'edit'].includes(doc.mode))
   const cards = items.slice(0, max).map(item => comic ? createComicPage(item) : createDraftCard(item))
