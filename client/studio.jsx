@@ -6,6 +6,7 @@ import { StoryCast } from './story-cast.jsx'
 import { ConsistencyCheck } from './consistency.jsx'
 import { SceneLibrary } from './scene-library.jsx'
 import { BookExport } from './book-export.jsx'
+import { useStudioCanvas, StudioBoardCanvas } from './studio-canvas.jsx'
 import { confirmAction, copyText, postJson, saveSettings, toast } from './state.js'
 import { brushRadius, maskDataUrl, renderMaskOverlay } from './canvas-mask.js'
 import {
@@ -837,6 +838,10 @@ export function StudioView({ data, promptItem = null }) {
   const [layoutRequirement, setLayoutRequirement] = React.useState('')
   const [seriesOutline, setSeriesOutline] = React.useState('')
   const [draftCards, setDraftCards] = React.useState([])
+  // 分镜画布的平移/缩放状态（视觉位置只影响排布，生成顺序仍按数组）
+  const [canvasZoom, setCanvasZoom] = React.useState(1)
+  const [canvasPanX, setCanvasPanX] = React.useState(0)
+  const [canvasPanY, setCanvasPanY] = React.useState(0)
   const [recommended, setRecommended] = React.useState(null)
   const [csvOpen, setCsvOpen] = React.useState(false)
   const [csvText, setCsvText] = React.useState('')
@@ -849,6 +854,32 @@ export function StudioView({ data, promptItem = null }) {
   const drafts = { single: singleDraft, series: seriesDraft, comic: regularDraft, book: bookDraft }
   const { title, setTitle, topic, setTopic, articleId, setArticleId } = drafts[creativeMode]
   const { chapter, setChapter, pageKey, setPageKey, comicPages, setComicPages, comicOutline, setComicOutline, comicCharacters, setComicCharacters, sceneIds, setSceneIds, comicCount, setComicCount } = isBook ? bookDraft : regularDraft
+  // 分镜画布实例：系列与漫图/绘本各一份，共享同一套 zoom/pan 状态。
+  // 漫图/绘本用 pageKey 做「逐页聚焦」：聚焦页正常渲染，其余页是幽灵缩略卡。
+  const seriesCanvas = useStudioCanvas({
+    count: draftCards.length,
+    fitKey: `series:${draftCards.map(card => card.key).join(',')}`,
+    worldRef: React.useRef(null),
+    onZoom: setCanvasZoom,
+    onPanX: setCanvasPanX,
+    onPanY: setCanvasPanY,
+  })
+  const comicCanvas = useStudioCanvas({
+    count: comicPages.length,
+    fitKey: `comic:${comicPages.map(card => card.key).join(',')}`,
+    worldRef: React.useRef(null),
+    onZoom: setCanvasZoom,
+    onPanX: setCanvasPanX,
+    onPanY: setCanvasPanY,
+  })
+  const patchCardAt = (key, patch) => {
+    setDraftCards(prev => prev.map(item => item.key === key ? { ...item, ...patch } : item))
+    setComicPages(prev => prev.map(item => item.key === key ? { ...item, ...patch } : item))
+  }
+  const moveCardByKey = (key, toIndex) => {
+    if (modeView === 'series') setDraftCards(prev => moveCardTo(prev, key, toIndex))
+    else setComicPages(prev => moveCardTo(prev, key, toIndex))
+  }
   const [showHistory, setShowHistory] = React.useState(false)
   const [seriesList, setSeriesList] = React.useState(false)
   const [storyCastOpen, setStoryCastOpen] = React.useState(false)
@@ -1145,6 +1176,15 @@ export function StudioView({ data, promptItem = null }) {
   }
 
   const moveComicPage = (key, dir) => setComicPages(prev => moveDraftCard(prev, key, dir))
+  // 画布拖拽落点换算：把 key 卡片移动到目标序号（与 ↑↓ 按钮同一套数组语义）
+  const moveCardTo = (list, key, toIndex) => {
+    const from = list.findIndex(item => item.key === key)
+    if (from < 0 || toIndex < 0 || toIndex >= list.length || from === toIndex) return list
+    const next = [...list]
+    const [item] = next.splice(from, 1)
+    next.splice(toIndex, 0, item)
+    return next
+  }
 
   const removeComicPage = (key) => setComicPages(prev => prev.filter(page => page.key !== key))
 
@@ -1706,6 +1746,10 @@ export function StudioView({ data, promptItem = null }) {
   const generateBatch = modeView === 'series' ? generateSeries : generateComic
   const isSeries = modeView === 'series'
   const currentPage = comicPages.find(page => page.key === pageKey) || comicPages[0]
+  // 画布只挂载可见的那一份：系列一套、漫图/绘本一套；漫图/绘本带聚焦页
+  const canvasFor = modeView === 'series'
+    ? { ...seriesCanvas, panX: canvasPanX, panY: canvasPanY }
+    : { ...comicCanvas, panX: canvasPanX, panY: canvasPanY, focus: currentPage?.key || '' }
   const planDraft = isSeries ? planSeriesDraft : planComicDraft
   const planLabel = isSeries ? 'AI 规划套图' : isBook ? 'AI 故事分页' : 'AI 规划分镜'
   const needsPlan = isMulti && !visibleCount
@@ -1903,27 +1947,23 @@ export function StudioView({ data, promptItem = null }) {
               </div>
             ) : null}
             {draftCards.length ? (
-              <ol className="ws-studio-draft-list">
-                {draftCards.map((card, index) => (
-                  <li key={card.key} className="ws-studio-draft-card">
-                    <div className="ws-studio-draft-row">
-                      <span className="ws-studio-draft-index">{index + 1}</span>
-                      <input
-                        className="ws-studio-input ws-studio-draft-title"
-                        type="text"
-                        value={card.title}
-                        maxLength={60}
-                        placeholder="标题（可选）"
-                        aria-label={`第 ${index + 1} 张标题`}
-                        onChange={(event) => patchCard(card.key, { title: event.target.value })}
-                      />
-                      <div className="ws-studio-draft-ops">
-                        <button type="button" className="ws-btn ws-btn-line" title="前移" aria-label={`第 ${index + 1} 张前移`} disabled={index === 0} onClick={() => moveCard(card.key, -1)}>↑</button>
-                        <button type="button" className="ws-btn ws-btn-line" title="后移" aria-label={`第 ${index + 1} 张后移`} disabled={index === draftCards.length - 1} onClick={() => moveCard(card.key, 1)}>↓</button>
-                        <button type="button" className="ws-btn ws-btn-line" aria-label={`复制第 ${index + 1} 张`} onClick={() => copyCard(card.key)}>复制</button>
-                        <button type="button" className="ws-btn ws-btn-line" aria-label={`删除第 ${index + 1} 张`} onClick={() => removeCard(card.key)}>删除</button>
-                      </div>
-                    </div>
+              <StudioBoardCanvas
+                cards={draftCards}
+                canvas={canvasFor}
+                label="系列分镜画布"
+                onPatchCard={patchCardAt}
+                onMoveCard={moveCardByKey}
+                renderCard={(card, index) => (
+                  <div className="ws-studio-draft-card-body">
+                    <input
+                      className="ws-studio-input ws-studio-draft-title"
+                      type="text"
+                      value={card.title}
+                      maxLength={60}
+                      placeholder="标题（可选）"
+                      aria-label={`第 ${index + 1} 张标题`}
+                      onChange={(event) => patchCard(card.key, { title: event.target.value })}
+                    />
                     <textarea
                       className="ws-studio-input ws-studio-textarea ws-studio-draft-theme"
                       value={card.theme}
@@ -1964,9 +2004,15 @@ export function StudioView({ data, promptItem = null }) {
                         </div>
                       ) : null}
                     </div>
-                  </li>
-                ))}
-              </ol>
+                    <div className="ws-studio-draft-ops">
+                      <button type="button" className="ws-btn ws-btn-line" title="前移" aria-label={`第 ${index + 1} 张前移`} disabled={index === 0} onClick={() => moveCard(card.key, -1)}>↑</button>
+                      <button type="button" className="ws-btn ws-btn-line" title="后移" aria-label={`第 ${index + 1} 张后移`} disabled={index === draftCards.length - 1} onClick={() => moveCard(card.key, 1)}>↓</button>
+                      <button type="button" className="ws-btn ws-btn-line" aria-label={`复制第 ${index + 1} 张`} onClick={() => copyCard(card.key)}>复制</button>
+                      <button type="button" className="ws-btn ws-btn-line" aria-label={`删除第 ${index + 1} 张`} onClick={() => removeCard(card.key)}>删除</button>
+                    </div>
+                  </div>
+                )}
+              />
             ) : (
               <div className="ws-studio-board-empty">
                 <strong>计划制作 {seriesCount} 张图</strong>
@@ -2158,33 +2204,24 @@ export function StudioView({ data, promptItem = null }) {
                   </button>
                 ))}
               </nav>
-              <ol className="ws-studio-draft-list ws-studio-comic-pages">
-                {comicPages.map((page, index) => page === currentPage && (
-                  <li key={page.key} className="ws-studio-draft-card">
-                    <div className="ws-studio-draft-row">
-                      <span className="ws-studio-draft-index">{index + 1}</span>
-                      <input
-                        className="ws-studio-input ws-studio-draft-title"
-                        type="text"
-                        value={page.title}
-                        maxLength={60}
-                        placeholder="标题（可选）"
-                        aria-label={`第 ${index + 1} 页标题`}
-                        onChange={(event) => patchComicPage(page.key, { title: event.target.value })}
-                      />
-                      <div className="ws-studio-draft-ops">
-                        <button
-                          type="button"
-                          className="ws-btn ws-btn-line"
-                          disabled={busy === 'replan'}
-                          onClick={() => void replanComicPageAt(page, index)}
-                        >{busy === 'replan' && replanKey === page.key ? '重规划中…' : '重规划'}</button>
-                        <button type="button" className="ws-btn ws-btn-line" title="前移" aria-label={`第 ${index + 1} 页前移`} disabled={index === 0} onClick={() => moveComicPage(page.key, -1)}>↑</button>
-                        <button type="button" className="ws-btn ws-btn-line" title="后移" aria-label={`第 ${index + 1} 页后移`} disabled={index === comicPages.length - 1} onClick={() => moveComicPage(page.key, 1)}>↓</button>
-                        <button type="button" className="ws-btn ws-btn-line" aria-label={`复制第 ${index + 1} 页`} onClick={() => copyComicPage(page.key)}>复制</button>
-                        <button type="button" className="ws-btn ws-btn-line" aria-label={`删除第 ${index + 1} 页`} onClick={() => removeComicPage(page.key)}>删除</button>
-                      </div>
-                    </div>
+              <StudioBoardCanvas
+                cards={comicPages}
+                canvas={canvasFor}
+                label={`${storyLabel}分镜画布`}
+                onPatchCard={patchCardAt}
+                onMoveCard={moveCardByKey}
+                onFocusCard={setPageKey}
+                renderCard={(page, index) => (
+                  <div className="ws-studio-draft-card-body">
+                    <input
+                      className="ws-studio-input ws-studio-draft-title"
+                      type="text"
+                      value={page.title}
+                      maxLength={60}
+                      placeholder="标题（可选）"
+                      aria-label={`第 ${index + 1} 页标题`}
+                      onChange={(event) => patchComicPage(page.key, { title: event.target.value })}
+                    />
                     <textarea
                       className="ws-studio-input ws-studio-textarea ws-studio-draft-theme"
                       value={page.theme}
@@ -2257,9 +2294,21 @@ export function StudioView({ data, promptItem = null }) {
                         </div>
                       ) : null}
                     </div>
-                  </li>
-                ))}
-              </ol>
+                    <div className="ws-studio-draft-ops">
+                      <button
+                        type="button"
+                        className="ws-btn ws-btn-line"
+                        disabled={busy === 'replan'}
+                        onClick={() => void replanComicPageAt(page, index)}
+                      >{busy === 'replan' && replanKey === page.key ? '重规划中…' : '重规划'}</button>
+                      <button type="button" className="ws-btn ws-btn-line" title="前移" aria-label={`第 ${index + 1} 页前移`} disabled={index === 0} onClick={() => moveComicPage(page.key, -1)}>↑</button>
+                      <button type="button" className="ws-btn ws-btn-line" title="后移" aria-label={`第 ${index + 1} 页后移`} disabled={index === comicPages.length - 1} onClick={() => moveComicPage(page.key, 1)}>↓</button>
+                      <button type="button" className="ws-btn ws-btn-line" aria-label={`复制第 ${index + 1} 页`} onClick={() => copyComicPage(page.key)}>复制</button>
+                      <button type="button" className="ws-btn ws-btn-line" aria-label={`删除第 ${index + 1} 页`} onClick={() => removeComicPage(page.key)}>删除</button>
+                    </div>
+                  </div>
+                )}
+              />
               </div>
             ) : (
               <div className="ws-studio-board-empty">

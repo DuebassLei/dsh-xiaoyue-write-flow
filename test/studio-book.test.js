@@ -12,7 +12,7 @@ const characterRefs = [{ characterId: 'cat', name: '阿喵', description: '白�
 const recipe = { comic: { book: true, characterRefs } }
 const source = '阿喵出发了。海风吹起树叶。小船靠岸了。'
 
-test('绘本规划：故事旁白、跨页、角色与场景白名单，不接收分镜模板和对白', async () => {
+test('绘本规划：默认每页一图，角色与场景白名单，不接收分镜模板和对白', async () => {
   let prompt
   const result = await planComic({ recipe, source, scenes, count: 2, layoutMode: 'fixed' }, {
     callModelFn: async request => {
@@ -24,10 +24,11 @@ test('绘本规划：故事旁白、跨页、角色与场景白名单，不接�
     },
   })
   assert.match(prompt, /纯旁白/)
+  assert.match(prompt, /默认每页一图.*spread 一律为 false/)
   assert.match(prompt, /蓝色灯塔/)
   assert.doesNotMatch(prompt, /SB-/)
   assert.equal(result.mode, 'comic')
-  assert.deepEqual(result.pages[0], { title: '第 1 页', theme: '猫登船', text: '出发了。', characterIds: ['cat'], spread: true, sceneId: 'sea', layout: 'none' })
+  assert.deepEqual(result.pages[0], { title: '第 1 页', theme: '猫登船', text: '出发了。', characterIds: ['cat'], spread: false, sceneId: 'sea', layout: 'none' })
   assert.equal(result.pages[1].sceneId, undefined)
   assert.equal(result.pages[1].spread, false)
   assert.deepEqual(result.pages[1].characterIds, [])
@@ -37,12 +38,23 @@ test('无模型时按原文分段；单页重规划保留手动跨页、空镜�
   const { pages } = await planComic({ recipe, source, count: 3 })
   assert.deepEqual(pages.map(p => p.text), ['阿喵出发了。', '海风吹起树叶。', '小船靠岸了。'])
   assert.deepEqual(pages[0].characterIds, ['cat'])
+  assert.deepEqual(pages.map(p => p.spread), [false, false, false])
   Object.assign(pages[0], { sceneId: 'sea', spread: true, characterIds: [] })
   for (const runtime of [{}, { callModelFn: async () => JSON.stringify({ theme: '海浪', cast: [1], spread: false, sceneId: '' }) }]) {
     const { page } = await replanComicPage({ recipe, source, scenes, pages, pageIndex: 0 }, runtime)
     assert.equal(page.sceneId, 'sea')
     assert.equal(page.spread, true)
     assert.deepEqual(page.characterIds, [])
+  }
+})
+
+test('单页重规划保留手动单页设置，未设置时忽略模型跨页', async () => {
+  for (const current of [{ spread: false }, {}]) {
+    const pages = [current, {}]
+    const { page } = await replanComicPage({ recipe, source, pages, pageIndex: 0 }, {
+      callModelFn: async () => JSON.stringify({ theme: '海浪', spread: true }),
+    })
+    assert.equal(page.spread, false)
   }
 })
 

@@ -650,18 +650,65 @@ export function DshModelDialog({ initialSlot = 'default', headerExtra = null } =
           </div>
         ) : showCustom ? (
           <div className="ws-md-body">
-            <nav className="ws-md-rail" aria-label="模型提供方">
+            <nav
+              ref={railRef}
+              className={`ws-md-rail ws-seg-host${railHasThumb ? ' has-thumb' : ''}`}
+              aria-label="模型提供方"
+            >
+              <span {...railThumbProps} className={`${railThumbProps.className} ws-md-rail-thumb`} />
+
               <button
                 type="button"
-                className="ws-md-rail-item"
+                className="ws-md-rail-item is-all"
+                aria-current={undefined}
+                onClick={() => { setShowCustom(false); selectScope('all') }}
+              >
+                <span className="ws-md-seal is-grid" aria-hidden="true">
+                  <DialogIcon name="grid" size={12} />
+                </span>
+                <span className="ws-md-rail-name">全部模型</span>
+                <span className="ws-md-rail-count">{catalog.railItems[0]?.count ?? 0}</span>
+              </button>
+
+              <button
+                type="button"
+                className={`ws-md-rail-item is-custom-entry${customConfigured ? ' has-active' : ''}`}
                 aria-current="true"
+                title="接入 OpenAI 兼容协议的自定义模型服务"
                 onClick={openCustom}
               >
                 <span className="ws-md-seal is-active" aria-hidden="true">
                   <DialogIcon name="terminal" size={12} />
                 </span>
                 <span className="ws-md-rail-name">自定义接入</span>
+                {customConfigured ? <span className="ws-md-rail-dot" aria-label="已配置" /> : null}
               </button>
+
+              <div className="ws-md-rail-label">
+                <span>接入提供方</span>
+                <span>{catalog.totalProviders}</span>
+              </div>
+
+              {catalog.railItems.slice(1).map(item => (
+                <button
+                  type="button"
+                  key={item.id}
+                  className={`ws-md-rail-item${item.hasActive ? ' has-active' : ''}${catalog.hasQuery && item.count === 0 ? ' is-dim' : ''}`}
+                  aria-current={undefined}
+                  title={item.id !== item.label ? `${item.label} (${item.id})` : item.label}
+                  onClick={() => { setShowCustom(false); selectScope(item.id) }}
+                >
+                  <span
+                    className={`ws-md-seal${item.isSerifMonogram ? ' is-serif' : ''}${item.hasActive ? ' is-active' : ''}`}
+                    aria-hidden="true"
+                  >
+                    {item.monogram}
+                  </span>
+                  <span className="ws-md-rail-name">{item.label}</span>
+                  {item.hasActive ? <span className="ws-md-rail-dot" aria-label="包含当前模型" /> : null}
+                  <span className="ws-md-rail-count">{item.count}</span>
+                </button>
+              ))}
             </nav>
             <CustomLlmPanel
               settings={appSettings}

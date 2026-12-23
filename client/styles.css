@@ -26219,6 +26219,36 @@ body[data-ds-dark-theme] dialog.ws-dialog.ws-dp-dialog {
 .ws-studio-csv-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .ws-studio-draft-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .ws-studio-draft-card { display: flex; flex-direction: column; gap: 6px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+
+/* 图室分镜画布：视口沿用贴图 ws-cd-canvas 的点阵背景与抓手光标 */
+.ws-studio-canvas { position: relative; height: clamp(360px, 52vh, 560px); overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background-color: var(--bg); background-image: radial-gradient(color-mix(in srgb, var(--ink) 8%, transparent) 1px, transparent 1px); background-size: 22px 22px; cursor: grab; touch-action: none; }
+.ws-studio-canvas.is-hand { cursor: grab; }
+.ws-studio-canvas.is-panning { cursor: grabbing; }
+.ws-studio-canvas-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.ws-studio-canvas-card { position: absolute; left: var(--drag-x, 0); top: var(--drag-y, 0); display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); box-shadow: 0 2px 10px color-mix(in srgb, var(--ink) 7%, transparent); transition: box-shadow 140ms, border-color 140ms; }
+.ws-studio-canvas-card:hover { border-color: color-mix(in srgb, var(--ink) 26%, var(--line)); }
+.ws-studio-canvas-card.is-focus { border-color: color-mix(in srgb, var(--accent) 46%, var(--line)); box-shadow: 0 4px 18px color-mix(in srgb, var(--accent) 14%, transparent); }
+.ws-studio-canvas-card.is-dragging { box-shadow: 0 10px 28px color-mix(in srgb, var(--ink) 16%, transparent); z-index: 4; opacity: 0.94; }
+.ws-studio-canvas-card.is-ghost { opacity: 0.4; border-style: dashed; box-shadow: none; cursor: pointer; }
+.ws-studio-canvas-card.is-ghost:hover { opacity: 0.85; }
+.ws-studio-canvas-card-head { display: flex; align-items: center; gap: 6px; padding: 7px 10px; border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent); cursor: grab; user-select: none; }
+.ws-studio-canvas-card.is-ghost .ws-studio-canvas-card-head { cursor: pointer; }
+.ws-studio-canvas-card-head:active { cursor: grabbing; }
+.ws-studio-canvas-grip { color: var(--ink3, var(--ink2)); font-size: 12px; line-height: 1; }
+.ws-studio-canvas-card-no { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 20px; border-radius: 5px; background: var(--hover); color: var(--ink2); font-size: 11px; font-weight: 650; }
+.ws-studio-canvas-card-title { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-size: 12.5px; font-weight: 650; }
+.ws-studio-canvas-card-hint { flex: none; color: var(--accent); font-size: 11px; }
+.ws-studio-canvas-card-body { display: flex; flex-direction: column; gap: 6px; padding: 9px 10px; }
+.ws-studio-canvas-card-body .ws-studio-draft-meta { margin-top: 0; }
+.ws-studio-canvas-hud { position: absolute; right: 12px; bottom: 12px; z-index: 5; display: flex; align-items: center; gap: 2px; padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); box-shadow: 0 4px 14px color-mix(in srgb, var(--ink) 10%, transparent); }
+.ws-studio-canvas-hud > button { height: 26px; min-width: 28px; padding: 0 8px; border: 0; border-radius: 7px; background: transparent; color: var(--ink2); font-size: 12px; cursor: pointer; }
+.ws-studio-canvas-hud > button:hover { background: var(--hover); color: var(--ink); }
+.ws-studio-canvas-hud > span { min-width: 42px; text-align: center; color: var(--ink2); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.ws-studio-canvas-tip { position: absolute; left: 12px; bottom: 12px; z-index: 5; padding: 4px 10px; border-radius: 999px; background: color-mix(in srgb, var(--bg) 88%, transparent); color: var(--ink3, var(--ink2)); font-size: 11px; pointer-events: none; }
+@media (max-width: 620px) {
+  .ws-studio-canvas { height: 320px; }
+  .ws-studio-canvas-tip { display: none; }
+}
 .ws-studio-draft-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .ws-studio-draft-index { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 4px; background: var(--hover); color: var(--ink2); font-size: 11px; font-weight: 650; }
 .ws-studio-draft-title { flex: 1 1 140px; min-width: 120px; }

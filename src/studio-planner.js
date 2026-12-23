@@ -526,7 +526,7 @@ function pageInstructions({ book, layoutMode, fixedLayout, catalog, scenes }, cu
   const lines = book ? [
     '每页是一幅连续的绘本插画。title 为短标题；theme 描述一个可见的场景、动作和情绪，不要分格、气泡或画面文字。',
     'text 仅写适合朗读的纯旁白，独立于插画，不含标题、对白、标签或绘画指令。按原文顺序推进故事，避免重复，注意翻页节奏。',
-    typeof current.spread === 'boolean' ? `本页固定 spread=${current.spread}。` : 'spread 必须是布尔值，只有需要全景展开的重要场面才用跨页 true，其余为 false。',
+    typeof current.spread === 'boolean' ? `本页固定 spread=${current.spread}。` : '默认每页一图，spread 一律为 false，不要自动规划跨页。',
   ] : [
     layoutMode === 'fixed' ? `图型固定为 ${fixedLayout}，layout 一律填 "${fixedLayout}"。`
       : `每页的 layout 从以下漫画分镜图型编号中选择：${comicLayoutPromptList(catalog) || 'SB-002'}`,
@@ -573,7 +573,7 @@ function normalizeComicPage(raw, index, { source, layoutMode, fixedLayout, baseL
   const sceneId = typeof current.sceneId === 'string' ? current.sceneId : src.sceneId
   if (scenes.some(s => s.id === sceneId)) page.sceneId = sceneId
   if (book) {
-    page.spread = typeof current.spread === 'boolean' ? current.spread : src.spread === true
+    page.spread = typeof current.spread === 'boolean' ? current.spread : false
     return page
   }
   const narration = studioTrim(compact(src.narration), STUDIO_COMIC_TEXT_MAX)
