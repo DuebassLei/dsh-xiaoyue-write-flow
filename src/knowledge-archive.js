@@ -2,7 +2,7 @@ import { createZip } from './zip.js'
 import { readZipEntries } from './zip-reader.js'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import { assetsRoot, assertKnowledgeId, checkedFolders, decodeText, detectImageType, documentsRoot, encodeText, isKnowledgeAssetName, knowledgeStoreFor, listKnowledgeAssetNames, normalizeFolderPath, readKnowledgeAsset, readKnowledgeDocument, writeKnowledgeAsset, writeKnowledgeDocument } from './knowledge-store.js'
+import { assetsRoot, assertKnowledgeId, checkedFolders, decodeText, detectImageType, documentMetadata, documentsRoot, encodeText, isKnowledgeAssetName, knowledgeStoreFor, listKnowledgeAssetNames, normalizeFolderPath, readKnowledgeAsset, readKnowledgeDocument, writeKnowledgeAsset, writeKnowledgeDocument } from './knowledge-store.js'
 import { rm } from 'node:fs/promises'
 import { withFileLock } from './store.js'
 import { writeJsonAtomic } from './fs-json.js'
@@ -82,6 +82,7 @@ export async function importKnowledgeZip(store, buffer) {
       id,
       title,
       folder,
+      ...documentMetadata(item),
       createdAt: validTime(item.createdAt, now),
       updatedAt: validTime(item.updatedAt, now),
     })

@@ -77,7 +77,7 @@ function activeHeading(doc, head, outline) {
   return current
 }
 
-export function KnowledgeEditor({ source, preview, disabled, onChange }) {
+export function KnowledgeEditor({ source, preview, split = false, disabled, onChange, onAiAction }) {
   const host = React.useRef(null)
   const editor = React.useRef(null)
   const imageInput = React.useRef(null)
@@ -86,6 +86,8 @@ export function KnowledgeEditor({ source, preview, disabled, onChange }) {
   const [info, setInfo] = React.useState(null)
   const [emojiOpen, setEmojiOpen] = React.useState(false)
   const [uploading, setUploading] = React.useState(false)
+  const [aiPreview, setAiPreview] = React.useState(null)
+  const [selection, setSelection] = React.useState(null)
   const uploadingRef = React.useRef(false)
   const [collapsedOutline, setCollapsedOutline] = React.useState(() => new Set())
 
@@ -135,6 +137,8 @@ export function KnowledgeEditor({ source, preview, disabled, onChange }) {
           if (update.docChanged) onChange(update.state.doc.toString())
           if (update.docChanged || update.selectionSet) {
             setInfo(status(update.state))
+            const range = update.state.selection.main
+            setSelection(range.to > range.from ? { from: range.from, to: range.to } : null)
             setActive(activeHeading(update.state.doc, update.state.selection.main.head, outlineRef.current))
           }
         }),
@@ -241,6 +245,26 @@ export function KnowledgeEditor({ source, preview, disabled, onChange }) {
     }
   }
 
+  async function runAi(action) {
+    const view = editor.current
+    if (!view || !selection || disabled) return
+    const text = view.state.doc.sliceString(selection.from, selection.to)
+    try {
+      const output = await onAiAction?.(action, text)
+      if (typeof output === 'string' && output.trim()) setAiPreview({ from: selection.from, to: selection.to, action, original: text, output })
+    } catch (error) {
+      toast(error.message, true)
+    }
+  }
+
+  function applyAi() {
+    const view = editor.current
+    if (!view || !aiPreview) return
+    view.dispatch({ changes: { from: aiPreview.from, to: aiPreview.to, insert: aiPreview.output }, selection: { anchor: aiPreview.from + aiPreview.output.length } })
+    setAiPreview(null)
+    view.focus()
+  }
+
   pasteRef.current = (event, view) => {
     const files = clipboardImageFiles(event)
     if (!files.length) return false
@@ -312,10 +336,12 @@ export function KnowledgeEditor({ source, preview, disabled, onChange }) {
           if (files.length) void uploadAndInsert(files)
         }} />
     </div>}
-    <div className="kb-body">
+    <div className={`kb-body${split ? ' is-split' : ''}`}>
+      {!preview && selection && !aiPreview && <div className="kb-selection-tools"><button type="button" disabled={disabled} onClick={() => void runAi('edit')}>AI 编辑</button><button type="button" disabled={disabled} onClick={() => void runAi('polish')}>润色</button><button type="button" disabled={disabled} onClick={() => void runAi('summarize')}>总结</button></div>}
+      {aiPreview && <div className="kb-ai-preview" role="dialog" aria-label="AI 结果预览"><strong>{aiPreview.action === 'edit' ? 'AI 编辑' : aiPreview.action === 'polish' ? '润色结果' : '总结结果'}</strong><div>{aiPreview.output}</div><button type="button" onClick={applyAi}>应用替换</button><button type="button" onClick={() => setAiPreview(null)}>取消</button></div>}
       <div className="kb-source" hidden={preview} ref={host} />
-      {preview && <KnowledgeMarkdown source={source} />}
-      {!preview && renderOutline()}
+      {(preview || split) && <KnowledgeMarkdown source={source} showToc={preview || split} />}
+      {!preview && !split && renderOutline()}
     </div>
     {info && <footer className="kb-status">
       <span>Markdown</span><span>约 {words.toLocaleString()} 字</span><span>{info.length.toLocaleString()} 字符</span>

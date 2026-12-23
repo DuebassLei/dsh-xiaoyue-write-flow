@@ -55,6 +55,16 @@ export function assertKnowledgeId(id) {
   return id
 }
 
+export function documentMetadata(item = {}) {
+  return {
+    tags: Array.isArray(item.tags) ? item.tags.filter(tag => typeof tag === 'string') : [],
+    favorite: item.favorite === true,
+    pinned: item.pinned === true,
+    lastOpenedAt: typeof item.lastOpenedAt === 'string' ? item.lastOpenedAt : null,
+    status: typeof item.status === 'string' ? item.status : 'active',
+  }
+}
+
 export function normalizeDocument(input, existing = {}) {
   const title = String(input?.title ?? existing.title ?? '').trim().slice(0, 200)
   const markdown = String(input?.markdown ?? '').slice(0, 2_000_000)
@@ -66,6 +76,7 @@ export function normalizeDocument(input, existing = {}) {
     title,
     folder,
     markdown,
+    ...documentMetadata({ ...documentMetadata(existing), ...Object.fromEntries(['tags', 'favorite', 'pinned', 'status'].filter(key => input?.[key] !== undefined).map(key => [key, input[key]])) }),
     createdAt: existing.createdAt ?? now,
     updatedAt: now,
   }

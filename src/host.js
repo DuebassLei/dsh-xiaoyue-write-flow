@@ -214,7 +214,7 @@ export function createHandler(ctx, {
   const versionChecker = createVersionChecker({ currentVersion: VERSION, fetchImpl })
   const planNewspicOutline = createDefaultOutlinePlanner({ ctx, callModelFn })
   const renderNewspicPage = createDefaultPageRenderer({ ctx, root: store.root, callModelFn })
-  const deps = { ctx, store, prepStore, newspicStore, pipeline, insightsStore, versionChecker, fetchImpl, selection, ownerId, hostLabel, isolateModel, saveDownload, createCloudBackend, planNewspicOutline, renderNewspicPage }
+  const deps = { ctx, store, prepStore, newspicStore, pipeline, insightsStore, versionChecker, fetchImpl, selection, ownerId, hostLabel, isolateModel, saveDownload, createCloudBackend, planNewspicOutline, renderNewspicPage, callModelFn }
   const startupReady = (async () => {
     const [state] = await Promise.all([store.read(), prepStore.read(), reconcileInterruptedWorkJobs({ root: store.root, newspicStore }).catch(() => {})])
     for (const problem of [...store.problems, ...prepStore.problems]) {

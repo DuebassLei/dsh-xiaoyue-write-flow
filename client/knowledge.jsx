@@ -1,7 +1,7 @@
 import React from 'react'
 import { apiUrl } from './runtime.js'
 import { confirmAction, downloadBlob, postJson, request, toast } from './state.js'
-import { Folder, FolderOpen, FolderPlus, FilePlus2, FileText, Download, ChevronDown, Check, X, Trash2 } from 'lucide-react'
+import { Folder, FolderOpen, FolderPlus, FilePlus2, FileText, Download, ChevronDown, ChevronLeft, ChevronRight, Check, X, Trash2, Star, Pin, History, Command, Search, Tags } from 'lucide-react'
 import { KnowledgeEditor } from './knowledge-editor.jsx'
 import { sanitizeFileName } from './knowledge-markdown.js'
 import { openPrintDocument } from './knowledge-export.js'
@@ -25,6 +25,12 @@ function toDraft(source) {
     title: source.title ?? '',
     folder: source.folder ?? '',
     markdown: source.markdown ?? '',
+    tags: Array.isArray(source.tags) ? source.tags : [],
+    favorite: source.favorite === true,
+    pinned: source.pinned === true,
+    status: source.status ?? 'active',
+    updatedAt: source.updatedAt ?? null,
+    createdAt: source.createdAt ?? null,
   }
 }
 
@@ -139,7 +145,16 @@ export function KnowledgeView() {
   const [draft, setDraft] = React.useState(null)
   const [baseline, setBaseline] = React.useState(null)
   const [query, setQuery] = React.useState('')
+  const [searchResults, setSearchResults] = React.useState(null)
   const [folders, setFolders] = React.useState([])
+  const [treeOpen, setTreeOpen] = React.useState(true)
+  const [commandOpen, setCommandOpen] = React.useState(false)
+  const [historyOpen, setHistoryOpen] = React.useState(false)
+  const [history, setHistory] = React.useState([])
+  const [historyLoading, setHistoryLoading] = React.useState(false)
+  const searchTimer = React.useRef(null)
+  const saveTimer = React.useRef(null)
+  const saveInFlight = React.useRef(false)
   const [collapsed, setCollapsed] = React.useState(new Set())
   const reveal = path => {
     setQuery('')
@@ -242,14 +257,15 @@ export function KnowledgeView() {
     }
   }, [])
 
-  const refreshDocuments = React.useCallback(async () => {
+  const refreshDocuments = React.useCallback(async (search = '') => {
     const seq = ++listSeq.current
     const revision = folderRevision.current
-    const result = await request('knowledge')
+    const result = await request(`knowledge${search ? `?${new URLSearchParams({ q: search })}` : ''}`)
     if (seq !== listSeq.current) return null
     const list = result.documents ?? []
     setDocuments(list)
     if (revision === folderRevision.current) setFolders(result.folders ?? [])
+    if (search) setSearchResults(list)
     return list
   }, [])
 
@@ -310,11 +326,25 @@ export function KnowledgeView() {
     return () => { cancelled = true }
   }, [refreshDocuments, openDocument])
 
+  React.useEffect(() => {
+    const keyword = query.trim()
+    clearTimeout(searchTimer.current)
+    if (!keyword) {
+      setSearchResults(null)
+      return undefined
+    }
+    searchTimer.current = setTimeout(() => {
+      refreshDocuments(keyword).catch(error => toast(error.message, true))
+    }, 260)
+    return () => clearTimeout(searchTimer.current)
+  }, [query, refreshDocuments])
+
   const visibleDocuments = React.useMemo(() => {
+    if (searchResults) return searchResults
     const keyword = query.trim().toLowerCase()
     if (!keyword) return documents
     return documents.filter(item => item.title.toLowerCase().includes(keyword) || (item.folder ?? '').toLowerCase().includes(keyword))
-  }, [documents, query])
+  }, [documents, query, searchResults])
 
   const emptyText = documents.length || folders.length
     ? '没有匹配的文档'
@@ -370,12 +400,73 @@ export function KnowledgeView() {
       try { await refreshDocuments() } catch {
         // 保存已成功，列表刷新失败不影响当前编辑区
       }
-      toast('文档已保存')
     } catch (error) {
       toast(error.message, true)
     } finally {
       setSaving(false)
     }
+  }
+
+  React.useEffect(() => {
+    clearTimeout(saveTimer.current)
+    if (!dirty || !draft?.id || importing || busy) return undefined
+    saveTimer.current = setTimeout(() => { void save() }, 900)
+    return () => clearTimeout(saveTimer.current)
+  }, [draft, dirty, importing, busy])
+
+  const runAiAction = React.useCallback(async (action, text) => {
+    let instruction = ''
+    if (action === 'edit') {
+      const value = window.prompt('告诉 AI 你希望如何编辑这段文字（可留空）：', '')
+      if (value === null) return ''
+      instruction = value
+    }
+    const res = await fetch(apiUrl('knowledge/ai'), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action, text, instruction }),
+    })
+    const body = await res.json().catch(() => null)
+    if (!res.ok) throw new Error(body?.error || `AI 操作失败（${res.status}）`)
+    return body.output
+  }, [])
+
+  const updateMetadata = async patch => {
+    if (!draft?.id || saving || importing) return
+    try {
+      const result = await postJson('knowledge/metadata', { id: draft.id, ...patch })
+      const metadata = { tags: result.document.tags ?? [], favorite: result.document.favorite === true, pinned: result.document.pinned === true, status: result.document.status ?? 'active', lastOpenedAt: result.document.lastOpenedAt ?? null }
+      setDraft(current => current ? { ...current, ...metadata } : current)
+      setDocuments(list => list.map(item => item.id === draft.id ? { ...item, ...result.document } : item))
+    } catch (error) { toast(error.message, true) }
+  }
+
+  const restoreHistory = async item => {
+    if (!draft?.id || saving || importing) return
+    const accepted = await confirmAction('恢复后会覆盖当前正文，确认恢复这个版本？', { title: '恢复版本', confirmText: '恢复', danger: true })
+    if (!accepted) return
+    try {
+      const result = await postJson('knowledge/version/restore', { id: draft.id, versionId: item.versionId })
+      const restored = toDraft(result.document)
+      setDraft(restored)
+      setBaseline(restored)
+      setHistoryOpen(false)
+      await refreshDocuments()
+      toast('版本已恢复')
+    } catch (error) { toast(error.message, true) }
+  }
+
+  const loadHistory = async () => {
+    if (!draft?.id) return
+    setHistoryOpen(true)
+    setHistoryLoading(true)
+    try {
+      const result = await request(`knowledge/versions?${new URLSearchParams({ id: draft.id })}`)
+      setHistory(result.versions ?? [])
+    } catch (error) {
+      setHistory([])
+      toast(`版本历史暂不可用：${error.message}`, true)
+    } finally { setHistoryLoading(false) }
   }
 
   const remove = async () => {
@@ -421,6 +512,25 @@ export function KnowledgeView() {
     } catch (error) {
       toast(error.message, true)
     }
+  }
+
+  const importText = async event => {
+    const files = Array.from(event.target.files ?? [])
+    event.target.value = ''
+    if (!files.length || importing) return
+    const accepted = await confirmAction(`将导入 ${files.length} 个文本文件并新建文档，确认继续？`, { title: '导入文本', confirmText: '导入' })
+    if (!accepted) return
+    setImporting(true)
+    try {
+      for (const file of files) {
+        if (file.size > 2_000_000) throw new Error(`${file.name} 超过 2MB，无法导入`)
+        await postJson('knowledge/import-file', { filename: file.name, content: await file.text() })
+      }
+      const list = await refreshDocuments()
+      if (list?.[0]) await openDocument(list[0].id, { skipDirtyCheck: true })
+      toast(`已导入 ${files.length} 个文本文件`)
+    } catch (error) { toast(error.message, true) }
+    finally { setImporting(false) }
   }
 
   const importZip = async event => {
@@ -477,14 +587,15 @@ export function KnowledgeView() {
         <p className="ws-muted">本地独立存储 · 不关联稿件、排版与发布</p>
       </div>
       <div className="ws-knowledge-actions">
-        <input value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索文档" aria-label="搜索文档" disabled={importing} />
+        <label className="kb-search"><Search size={15} aria-hidden="true" /><input value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索标题、正文、标签" aria-label="搜索知识库" disabled={importing} /></label>
+        <button type="button" className="ws-btn" onClick={() => setCommandOpen(true)} title="命令面板"><Command size={15} />命令</button>
         <button type="button" className="ws-btn" disabled={importing || busy} onClick={exportZip}>导出知识库</button>
         <button type="button" className="ws-btn" disabled={importing} onClick={() => fileRef.current?.click()}>{importing ? '导入中…' : '导入知识库'}</button>
-        <input ref={fileRef} hidden type="file" accept=".zip,application/zip" disabled={importing} onChange={importZip} />
+        <input ref={fileRef} hidden type="file" accept=".zip,application/zip,.md,.txt,text/markdown,text/plain" multiple disabled={importing} onChange={event => event.target.files?.[0]?.name?.match(/\.zip$/i) ? importZip(event) : importText(event)} />
       </div>
     </header>
-    <div className="ws-knowledge-layout">
-      <Tree
+    <div className={`ws-knowledge-layout${treeOpen ? '' : ' is-tree-collapsed'}`}>
+      {treeOpen ? <Tree
         documents={visibleDocuments}
         emptyText={emptyText}
         query={query.trim().toLowerCase()}
@@ -496,7 +607,10 @@ export function KnowledgeView() {
         onSelect={selectDocument}
         onNew={create}
         disabled={importing}
-      />
+      /> : null}
+      <button type="button" className="kb-tree-toggle" aria-expanded={treeOpen} aria-label={treeOpen ? '收起文档目录' : '展开文档目录'} title={treeOpen ? '收起文档目录' : '展开文档目录'} onClick={() => setTreeOpen(open => !open)}>
+        {treeOpen ? <ChevronLeft size={15} aria-hidden="true" /> : <ChevronRight size={15} aria-hidden="true" />}
+      </button>
       <main className="ws-knowledge-editor" onKeyDownCapture={event => {
         if (!draft || event.nativeEvent.isComposing || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return
         const key = event.key.toLowerCase()
@@ -520,10 +634,18 @@ export function KnowledgeView() {
               <input value={draft.folder ?? ''} maxLength={120} onChange={event => setDraft({ ...draft, folder: event.target.value })} placeholder="目录，如 素材/选题" aria-label="目录" disabled={importing} />
             </label>
             <span className={`ws-knowledge-dirty${saving ? ' is-saving' : dirty ? ' is-dirty' : ' is-saved'}`} role="status">{saving ? '保存中' : dirty ? '未保存' : '已保存'}</span>
-            <div className="ws-knowledge-mode" role="group" aria-label="编辑或预览" title="切换编辑与预览（Ctrl / ⌘ + Enter）">
+            <div className="kb-meta-actions">
+              <button type="button" className={`kb-icon-btn${draft.favorite ? ' is-on' : ''}`} title="收藏" onClick={() => void updateMetadata({ favorite: !draft.favorite })}><Star size={15} fill={draft.favorite ? 'currentColor' : 'none'} /></button>
+              <button type="button" className={`kb-icon-btn${draft.pinned ? ' is-on' : ''}`} title="置顶" onClick={() => void updateMetadata({ pinned: !draft.pinned })}><Pin size={15} /></button>
+              <select value={draft.status} onChange={event => void updateMetadata({ status: event.target.value })} aria-label="文档状态"><option value="active">进行中</option><option value="draft">草稿</option><option value="archived">已归档</option></select>
+              <label className="kb-tags"><Tags size={14} /><input value={(draft.tags ?? []).join(', ')} placeholder="标签" onChange={event => setDraft({ ...draft, tags: event.target.value.split(',').map(tag => tag.trim()).filter(Boolean) })} onBlur={event => void updateMetadata({ tags: event.target.value.split(',').map(tag => tag.trim()).filter(Boolean) })} /></label>
+            </div>
+            <div className="ws-knowledge-mode" role="group" aria-label="编辑、预览或分栏">
               <button type="button" className={`ws-knowledge-mode-btn${mode === 'edit' ? ' is-on' : ''}`} aria-pressed={mode === 'edit'} disabled={importing} onClick={() => setMode('edit')}>编辑</button>
+              <button type="button" className={`ws-knowledge-mode-btn${mode === 'split' ? ' is-on' : ''}`} aria-pressed={mode === 'split'} disabled={importing} onClick={() => setMode('split')}>分栏</button>
               <button type="button" className={`ws-knowledge-mode-btn${mode === 'preview' ? ' is-on' : ''}`} aria-pressed={mode === 'preview'} disabled={importing} onClick={() => setMode('preview')}>预览</button>
             </div>
+            <button type="button" className="ws-btn" title="版本历史" onClick={() => void loadHistory()}><History size={15} /></button>
             <div className="kb-export" ref={exportRef}>
               <button type="button" className="ws-btn kb-export-btn" title="导出当前文档" aria-haspopup="menu" aria-expanded={exportOpen}
                 disabled={exporting || importing} onClick={() => setExportOpen(open => !open)}>
@@ -541,8 +663,10 @@ export function KnowledgeView() {
             <button type="button" className="ws-btn is-primary" title="保存（Ctrl / ⌘ + S）" disabled={saving || busy || importing} onClick={save}>{saving ? '保存中…' : '保存'}</button>
           </div>
           <input className="kb-title" value={draft.title} maxLength={200} onChange={event => setDraft({ ...draft, title: event.target.value })} placeholder="文档标题" aria-label="文档标题" disabled={importing} />
-          <KnowledgeEditor key={seqRef.current} source={draft.markdown} preview={mode === 'preview'} disabled={importing}
-            onChange={markdown => setDraft(current => ({ ...current, markdown }))} />
+          <KnowledgeEditor key={seqRef.current} source={draft.markdown} preview={mode === 'preview'} split={mode === 'split'} disabled={importing}
+            onChange={markdown => setDraft(current => ({ ...current, markdown }))} onAiAction={runAiAction} />
+          {historyOpen && <div className="kb-history-panel"><div className="kb-history-head"><strong>版本历史</strong><button type="button" onClick={() => setHistoryOpen(false)}>关闭</button></div>{historyLoading ? <p>正在读取版本…</p> : history.length ? history.map(item => <div className="kb-history-row" key={item.versionId}><span>{new Date(item.savedAt).toLocaleString()}</span><span>{item.title}</span><button type="button" onClick={() => void restoreHistory(item)}>恢复</button></div>) : <p>暂无版本历史</p>}</div>}
+          {commandOpen && <div className="kb-command-panel" role="dialog" aria-label="命令面板"><button type="button" onClick={() => { setCommandOpen(false); setMode('edit') }}>编辑模式</button><button type="button" onClick={() => { setCommandOpen(false); setMode('split') }}>分栏模式</button><button type="button" onClick={() => { setCommandOpen(false); setMode('preview') }}>预览模式</button><button type="button" onClick={() => setCommandOpen(false)}>关闭（Esc）</button></div>}
         </>}
       </main>
     </div>

@@ -125,7 +125,7 @@ function renderBlock(block, key) {
   }
 }
 
-export function KnowledgeMarkdown({ source }) {
+export function KnowledgeMarkdown({ source, showToc = true }) {
   const blocks = React.useMemo(() => parseKnowledgeMarkdown(source), [source])
   // 预览正文里所有标题（一到六级）按出现顺序编号生成锚点；目录取其中一到三级。
   const anchors = React.useMemo(() => {
@@ -166,7 +166,7 @@ export function KnowledgeMarkdown({ source }) {
           renderInline(parseInline(block.text), `block-${index}`))
       })}
     </div>
-    {toc.length > 1 && <nav className="kb-toc" aria-label="文档目录">
+    {showToc && toc.length > 1 && <nav className="kb-toc" aria-label="文档目录">
       <h2>目录</h2>
       <ul>
         {tocRows.map(({ node, depth, hasChildren, open }) => <li key={node.key} className="kb-toc-row" style={{ paddingLeft: depth * 14 }}>
